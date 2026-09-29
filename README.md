@@ -5,6 +5,8 @@ and seven policy pages. `/login` leads to the server-authenticated `/app` worksp
 Public pricing remains under review: see the [unit economics and model strategy](docs/UNIT_ECONOMICS_AND_MODEL_STRATEGY.md)
 before changing the existing billing contract or enabling checkout. The operator is Techizta
 Services Private Limited, with support/privacy contact `info@techizta.com`.
+See the [public site implementation report](docs/PUBLIC_SITE_IMPLEMENTATION_REPORT.md) for
+the deployed revision, tests, auth acceptance and remaining commercial launch dependencies.
 
 The primary interface is now [Creator Studio](docs/CREATOR_STUDIO.md): select a category,
 create a saved influencer, prepare sourced content, review the carousel design and connect
