@@ -1,5 +1,12 @@
 # Build Plan — First Influencer (roadmap reconciliation)
 
+September 29 product review: the owner requests an agent-led customer journey with multiple
+influencers/content categories, researched story proposals, editable drafts, posting and results.
+Additional influencers are USD 49/month with 10 videos and 10 carousels per paid influencer;
+the first influencer has a smaller free allowance to be finalized. This expands the earlier
+billing deferral into planned scope, not delivered functionality. See
+[the customer platform gap analysis and sequence](CUSTOMER_PLATFORM_PLAN.md).
+
 September 23 follow-up: the public `42773ea` implementation passed hosted CI, including Docker
 startup and persisted API acceptance. Migrations 0016/0017 add reviewed business identity and
 signed handoff/revocation delivery plus media rate freshness/failure correlation. The console now

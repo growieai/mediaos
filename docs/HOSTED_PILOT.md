@@ -42,6 +42,11 @@ named OPERATOR invitation was provisioned for the owner; its single-use setup pa
 the owner to set their password. No password was selected on their behalf, and no email was sent.
 See [user sign-in](USER_LOGIN.md) for setup, expiry and administrator-managed recovery.
 
+On the owner's subsequent explicit request, that named account was granted the existing
+workspace ADMIN role through scoped maintenance. The private operational record preserves the
+before/after membership; prior browser sessions were revoked and the password was unchanged.
+This does not implement a platform-wide billing exemption or enable paid/social features.
+
 Paid AI/media and social dispatch remain disabled. The checks saved or published no editorial
 content. The earlier commissioning results below are historical evidence for the initial release;
 their console-wide network restriction was replaced by this authenticated-user access policy.
