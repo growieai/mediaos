@@ -1,6 +1,6 @@
 # Growie Media OS
 
-**Hire your AI influencer. Build a digital presence for your business or your clients.**
+**Create your AI influencer. Build a digital presence for your business or your clients.**
 The public story now leads with this outcome, with the live pilot and upcoming video/social
 capabilities distinguished. The [quality-first model strategy](docs/QUALITY_FIRST_MODEL_STRATEGY.md)
 defines the first finished-video target, candidate providers, evaluation criteria and the

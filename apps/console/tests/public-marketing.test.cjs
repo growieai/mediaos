@@ -87,7 +87,9 @@ test("outcome-led influencer and video vision keeps current availability beside 
   const hero = html.match(/<section class="hero">([\s\S]*?)<\/section>/)?.[1];
   assert.ok(hero);
   const headline = hero.match(/<h1>([\s\S]*?)<\/h1>/)?.[1].replace(/<br\s*\/?\s*>/g, " ").replace(/<[^>]+>/g, "");
-  assert.equal(headline, "Hire your AI influencer.");
+  assert.equal(headline, "Create your AI influencer.");
+  assert.match(html, /What does it mean to create an AI influencer\?/);
+  assert.doesNotMatch(html, /hire an AI influencer|employment service|talent booking/i);
   assert.match(hero, /your business or your clients/);
   assert.match(hero, /next video, carousel and social post/);
   assert.match(hero, /Live video and social publishing are not enabled yet/);

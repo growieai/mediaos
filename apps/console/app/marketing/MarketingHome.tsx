@@ -35,7 +35,7 @@ const roles = [
 ];
 
 const questions = [
-  { question: "What does it mean to hire an AI influencer?", answer: "You shape a digital creator around your brand: their identity, voice, audience and editorial mission. An agent team supports their content workflow. This is an AI character, not a real-person talent booking or employment service. Early access is by invitation; video and live social publishing are not enabled yet." },
+  { question: "What does it mean to create an AI influencer?", answer: "You shape a digital creator around your brand: their identity, voice, audience and editorial mission. An agent team supports their content workflow. Your influencer is a fictional AI character with its own clearly disclosed identity. Early access is by invitation; video and live social publishing are not enabled yet." },
   { question: "Can I use Media OS for my clients?", answer: "You can discuss a client brand’s content needs during early access and configure distinct influencer identities and missions. You need authority to use its brand, content and accounts. Dedicated agency client administration, client billing and approval portals are not included in the current pilot." },
   { question: "Is Media OS fully autonomous?", answer: "It is an agent-led workspace with deliberate checkpoints. Agents can research supported sources, recommend stories and prepare drafts. You retain control over approvals and publishing. Continuous scheduling and wider source coverage are still being developed." },
   { question: "Can I create more than one influencer?", answer: "The workspace supports multiple influencers, with their own missions, voices, audiences and content categories. Final customer pricing and allowances are being evaluated before paid enrollment opens." },
@@ -49,7 +49,7 @@ export default function MarketingHome() {
     <section className={styles.hero}>
       <div className={styles.heroCopy}>
         <div className={styles.eyebrow}><span className={styles.statusDot} /> A NEW FACE FOR YOUR BRAND</div>
-        <h1>Hire your<br /><em>AI influencer.</em></h1>
+        <h1>Create your<br /><em>AI influencer.</em></h1>
         <p>Build a digital presence for your business or your clients. Give your influencer a voice, a point of view and a team working toward your next video, carousel and social post.</p>
         <div className={styles.heroActions}><a className={styles.primaryButton} href="mailto:info@techizta.com?subject=Media%20OS%20early%20access">Ask about early access <Arrow /></a><a className={styles.textLink} href="#how-it-works">See the vision <span aria-hidden="true">↘</span></a></div>
         <div className={styles.heroAvailability}><strong>Invitation-only pilot</strong><span>Create and review carousels today. Live video and social publishing are not enabled yet.</span></div>
