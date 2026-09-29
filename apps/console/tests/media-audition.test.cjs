@@ -25,6 +25,7 @@ async function environment(work, status = "CREATED", heygen = false) {
 test("voice-only audition works without HeyGen and never starts avatar generation", async () => environment(async ({ host, calls }) => {
   assert.match(text(host.tree), /ElevenLabs credential: Configured \(access unverified\)/);
   assert.match(text(host.tree), /HeyGen credential: Missing/);
+  assert.match(text(host.tree), /Generating speech reserves this request’s video allowance, including a free video trial/);
   assert.equal(button(host, "Generate voice preview").props.disabled, true);
   assert.ok(!button(host, "Continue to paid video"));
   change(host, "I authorize this exact saved voice preview", true);
