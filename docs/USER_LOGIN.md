@@ -4,6 +4,14 @@ The hosted console uses email/password sign-in and an opaque, server-revocable s
 An administrator provisions each account in an existing workspace. There is no anonymous
 signup, automatic tenant creation or public role selection.
 
+The public website lives at `/`; pricing and policies are also public. The product lives at
+`/app`, and `/login` is the dedicated sign-in/setup page. Before rendering any product UI,
+the Next.js server validates the session with the private API using a no-store request.
+A missing, forged, expired or revoked cookie redirects to sign-in. An authentication service
+outage shows a retry page without rendering the product. Product HTML and sign-in responses
+are private/no-store and excluded from indexing. The page does not accept bearer credentials
+or caller-selected return URLs as a substitute for a browser session.
+
 ## First access
 
 1. Open the private setup link supplied by the administrator.
@@ -17,6 +25,8 @@ not sent in HTTP request targets. The UI removes the fragment after reading it. 
 setup links in public tickets, screenshots, repository files or analytics. There is no email
 delivery dependency: an administrator distributes the private link through an approved channel.
 For a lost password, ask the workspace administrator for a replacement setup link.
+New setup links use `/login#setup=…`. Older `/#setup=…` links are bridged to the dedicated
+page without putting the token in a query string or sending it to the marketing server.
 
 Signing out revokes the current session on the server. Refreshing the page restores a valid
 session. Sessions expire after eight hours; reset/revocation invalidates existing sessions.
@@ -38,8 +48,8 @@ python -m app.auth_admin revoke --email USER_EMAIL
 ```
 
 Protect the output directory and file. Keep existing service tokens and ingestion/social
-identities separate from named user accounts. The advanced bearer login remains available
-for existing internal tooling; it is not the normal user sign-in path.
+identities separate from named user accounts. Bearer access remains supported by the API for
+internal tools and CLIs; the protected browser product uses named-user cookie sessions only.
 
 ## Security boundary
 
@@ -67,6 +77,10 @@ The sign-in page and console proxy are accessible from ordinary networks. Authen
 operations still require a valid account and tenant membership. Raw `/v1/*` operator API paths
 remain limited to configured operator CIDRs, except the existing explicitly public provider
 callback/webhook/media routes. The private API and PostgreSQL have no public host ports.
+The product clears private state on sign-out before revoking the server session and redirects
+only after confirmed revocation. Failed sign-out stays on a retry screen. Expiry, authenticated
+JSON API 401 responses, and session revalidation on focus/every minute return the user to
+sign-in; connection failures clear the product and offer revalidation without fabricating access.
 
 ## Operational scope
 

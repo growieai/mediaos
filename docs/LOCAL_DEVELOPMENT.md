@@ -1,12 +1,17 @@
 # Local development
 
+The console root is the public marketing site. Use `/login` for an administrator-invited
+account and `/app` for the protected workspace. Keep `AUTH_PUBLIC_ORIGIN` equal to the exact
+browser origin and `INTERNAL_API_URL` equal to the server-side API address. The authenticated
+page fails closed if the backend cannot validate the session. See [public site](PUBLIC_SITE_AND_LAUNCH_READINESS.md).
+
 For the source-draft helper, run `python scripts/dev.py migrate` (migration `0020`), rebuild the
 console and restart the API/console. No package, external service or credential is added. Keep
 `AI_MOCK_MODE=true` to use **Create content → story title → Generate draft → Use draft**. The
 preview uses local templates. Its saved source is always test material and cannot be approved;
 paste real source evidence into a new story for the normal publication workflow.
 
-The current schema head is 0021. Run migrate and seed after updating this branch, then rebuild
+The current schema head is 0023. Run migrate and seed after updating this branch, then rebuild
 and restart the API/console. Seed creates `.local/media` and `.local/social` for private bind mounts; no paid
 profile or budget is seeded. On this prepared Windows host the standalone PostgreSQL service
 uses port 55432 and `mediaos_dev`; the Docker example uses port 55433 and database `mediaos`.

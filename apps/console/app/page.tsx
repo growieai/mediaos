@@ -1,2 +1,6 @@
-import CreatorStudio from "./studio/CreatorStudio";
-export default function Home() { return <CreatorStudio/>; }
+import LegacySetupBridge from "./auth/LegacySetupBridge";
+import MarketingHome from "./marketing/MarketingHome";
+
+export default function Home() {
+  return <><LegacySetupBridge /><MarketingHome /></>;
+}

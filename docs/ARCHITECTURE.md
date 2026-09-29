@@ -5,8 +5,10 @@
 The primary console is a modal-first creator workspace: Overview, Influencers, Content Studio,
 Channels and Insights. Typed category/influencer APIs persist configuration; source forms and
 official discovery reuse existing workflow services. Named users sign in through a server-managed
-HttpOnly session; advanced bearer access remains in tab memory. Switching
-access clears the workspace and aborts pending requests. Source attestation, QA, content approval,
+HttpOnly session. Public marketing, pricing and policy pages are separate from `/app`, whose
+server page validates the session before rendering. `/login` handles invited account access;
+the product route does not expose the old advanced bearer form. Operator APIs retain bearer
+support separately. Switching access clears the workspace and aborts pending requests. Source attestation, QA, content approval,
 visual approval and exact social dispatch remain separate server-protected steps.
 
 Migration `0021` adds administrator-provisioned email/password accounts, single-use setup links,

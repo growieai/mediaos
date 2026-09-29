@@ -1,5 +1,11 @@
 # Growie Media OS
 
+The public website now presents the product at `/`, proposed plan structure at `/pricing`,
+and seven policy pages. `/login` leads to the server-authenticated `/app` workspace.
+Public pricing remains under review: see the [unit economics and model strategy](docs/UNIT_ECONOMICS_AND_MODEL_STRATEGY.md)
+before changing the existing billing contract or enabling checkout. The operator is Techizta
+Services Private Limited, with support/privacy contact `info@techizta.com`.
+
 The primary interface is now [Creator Studio](docs/CREATOR_STUDIO.md): select a category,
 create a saved influencer, prepare sourced content, review the carousel design and connect
 Instagram through the existing protected publishing flow. The [new design system](docs/SOCIAL_DESIGN.md)
@@ -61,7 +67,8 @@ python scripts/dev.py dev
 python scripts/dev.py acceptance
 ```
 
-Console: http://127.0.0.1:3000. API: http://127.0.0.1:8000/v1/health.
+Public site: http://127.0.0.1:3000. Workspace: http://127.0.0.1:3000/app.
+API: http://127.0.0.1:8000/v1/health.
 Use [email/password sign-in](docs/USER_LOGIN.md) with an administrator-provisioned account.
 Set `AUTH_PUBLIC_ORIGIN` consistently on API and console if using another origin. The hosted
 sign-in screen is accessible from ordinary networks; protected data still requires membership.

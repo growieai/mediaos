@@ -204,7 +204,7 @@ def main():
                     roles=getattr(args, "role", None),
                     reset=args.action == "reset",
                 )
-                info["setup_url"] = args.origin + "/#setup=" + info.pop("setup_token")
+                info["setup_url"] = args.origin + "/login#setup=" + info.pop("setup_token")
                 fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 with os.fdopen(fd, "w", encoding="utf-8") as output:
                     json.dump(info, output, indent=2)

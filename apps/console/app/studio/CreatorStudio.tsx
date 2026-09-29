@@ -12,7 +12,7 @@ import AgentWorkspace from "./AgentWorkspace";
 import AgentTeam from "./AgentTeam";
 import Billing from "./Billing";
 import PlatformProfiles from "./PlatformProfiles";
-import { accountRequest, accountSession, SignInRequired, currentConnections, label, request, stateTone, type Accounts, type Category, type Identity, type Influencer, type Overview, type Session, type StudioData, type Workflow } from "./types";
+import { accountRequest, accountSession, SignInRequired, currentConnections, label, request, stateTone, type AccountIdentity, type Accounts, type Category, type Identity, type Influencer, type Overview, type Session, type StudioData, type Workflow } from "./types";
 
 const navigation = [{ name: "Overview", icon: "grid" }, { name: "Influencers", icon: "people" }, { name: "Content studio", icon: "layers" }, { name: "Channels", icon: "link" }, { name: "Insights", icon: "chart" }, { name: "AI team", icon: "spark" }, { name: "Plan & usage", icon: "business" }];
 const starterCategories: Category[] = [
@@ -85,7 +85,7 @@ function EditorialPreview() {
   return <div className="hero-art" aria-label="Illustrative carousel layout, not generated content"><div className="art-orbit"/><div className="sample-card sample-back"><div className="sample-top">YOUR NEXT CHAPTER<span>02 / 05</span></div><span className="sample-category">A LITTLE PERSPECTIVE</span><h3>Make room<br/>for <em>better</em><br/>ideas.</h3><div className="sample-sun"/><div className="sample-bottom">A story worth saving.<Icon name="arrow" size={17}/></div></div><div className="sample-card sample-front"><div className="sample-top">THE CREATOR’S NOTE<span>01 / 05</span></div><span className="sample-category">A FRESH POINT OF VIEW</span><h3>Less noise.<br/>More <span>you.</span></h3><div className="sample-doodle"><span/><span/><span/></div><div className="sample-bottom">Turn a good idea into a great story.<Icon name="arrow" size={17}/></div></div><span className="art-caption">LAYOUT EXPLORATION · 4:5 CAROUSEL</span></div>;
 }
 
-export default function CreatorStudio() {
+export default function CreatorStudio({ protectedAccount }: { protectedAccount?: AccountIdentity } = {}) {
   const [page, setPage] = useState("Overview"); const [session, setSession] = useState<Session | null>(null); const [data, setData] = useState<StudioData | null>(null);
   const [login, setLogin] = useState(false); const [setupToken, setSetupToken] = useState<string | null>(null); const [checkingSession, setCheckingSession] = useState(true); const [signingOut, setSigningOut] = useState(false); const [signOutError, setSignOutError] = useState(false); const [wizard, setWizard] = useState<string | null>(null); const [composer, setComposer] = useState<string | null>(null); const [agentCreator, setAgentCreator] = useState<string | null>(null); const [discovery, setDiscovery] = useState(false); const [selected, setSelected] = useState<Workflow | null>(null); const [creatorDetail, setCreatorDetail] = useState<Influencer | null>(null);
   const [query, setQuery] = useState(""); const [filter, setFilter] = useState("all"); const [message, setMessage] = useState(""); const [messageIsError, setMessageIsError] = useState(true); const [busy, setBusy] = useState(false); const [scopeId, setScopeId] = useState(0);
@@ -102,7 +102,10 @@ export default function CreatorStudio() {
         const next = accountSession(identity); const nextData = await loadStudio(next, controller.signal);
         if (!controller.signal.aborted && generation === loginGeneration.current) connect(next, nextData);
       } catch (cause) {
-        if (!controller.signal.aborted && generation === loginGeneration.current && !(cause instanceof SignInRequired)) setMessage("Could not restore your workspace. Please sign in again.");
+        if (!controller.signal.aborted && generation === loginGeneration.current) {
+          if (protectedAccount && cause instanceof SignInRequired) window.location.replace("/login");
+          else if (!(cause instanceof SignInRequired)) setMessage("Could not restore your workspace. Please try again.");
+        }
       } finally { if (!controller.signal.aborted && generation === loginGeneration.current) setCheckingSession(false); }
     })();
     return () => { controller.abort(); scope.current?.controller.abort(); };
@@ -115,9 +118,31 @@ export default function CreatorStudio() {
   }, []);
   useEffect(() => {
     if (!session?.expiresAt) return;
-    const timer = setTimeout(() => { clearWorkspace(); setMessage("Your session expired. Sign in again to continue."); setLogin(true); }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
+    const timer = setTimeout(() => { clearWorkspace(); if (protectedAccount) window.location.replace("/login"); else { setMessage("Your session expired. Sign in again to continue."); setLogin(true); } }, Math.max(0, Date.parse(session.expiresAt) - Date.now()));
     return () => clearTimeout(timer);
   }, [session]);
+  useEffect(() => {
+    if (!protectedAccount || !session) return;
+    const controller = new AbortController(); let verifying = false;
+    const expire = () => { clearWorkspace(); window.location.replace("/login"); };
+    const unauthorized = (event: Event) => { if ((event as CustomEvent<{ tenant: string }>).detail?.tenant === session.tenant) expire(); };
+    const verify = async () => {
+      if (verifying || controller.signal.aborted) return; verifying = true;
+      try {
+        const identity = await accountRequest("session", undefined, controller.signal);
+        if (!controller.signal.aborted && (!identity || identity.tenant_id !== session.tenant || identity.email !== session.email)) expire();
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          if (cause instanceof SignInRequired) expire();
+          else { clearWorkspace(); setMessage("Your workspace connection was interrupted. Reconnect to verify your session."); }
+        }
+      } finally { verifying = false; }
+    };
+    const focus = () => { void verify(); };
+    const timer = setInterval(focus, 60000);
+    window.addEventListener("focus", focus); window.addEventListener("mediaos:session-expired", unauthorized);
+    return () => { controller.abort(); clearInterval(timer); window.removeEventListener("focus", focus); window.removeEventListener("mediaos:session-expired", unauthorized); };
+  }, [protectedAccount, session]);
   useEffect(() => { if (typeof window !== "undefined") window.scrollTo?.(0, 0); }, [page]);
   const categories = data?.categories ?? starterCategories; const creators = data?.influencers ?? []; const runs = data?.overview.workflows ?? [];
   const roles = data?.identity.memberships.flatMap(row => row.roles) ?? []; const operator = roles.includes("OPERATOR") || roles.includes("ADMIN");
@@ -129,12 +154,14 @@ export default function CreatorStudio() {
     const token = new URLSearchParams(window.location.hash.slice(1)).get("setup");
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
     clearWorkspace();
+    if (protectedAccount) { window.location.replace(token && /^[a-zA-Z0-9_-]{20,512}$/.test(token) ? `/login#setup=${encodeURIComponent(token)}` : "/login#setup=invalid"); return true; }
     if (token && /^[a-zA-Z0-9_-]{20,512}$/.test(token)) { invitation.current = token; setSetupToken(token); }
     else setMessage("This setup link is invalid. Ask your administrator for a fresh link.");
     setLogin(true); return true;
   }
   function openLogin() {
     if (logoutLock.current || logoutAccount.current) return;
+    if (protectedAccount) { clearWorkspace(); window.location.replace("/login"); return; }
     loginGeneration.current += 1; restoration.current?.abort(); setCheckingSession(false); setLogin(true);
   }
   function connect(next: Session, nextData: StudioData) {
@@ -157,7 +184,7 @@ export default function CreatorStudio() {
     if (!cookieSession) return;
     logoutAccount.current = true; setSignOutError(false);
     logoutLock.current = true; setSigningOut(true);
-    try { await accountRequest("logout", {}); logoutAccount.current = false; }
+    try { await accountRequest("logout", {}); logoutAccount.current = false; if (protectedAccount) window.location.replace("/login"); }
     catch { setSignOutError(true); setMessage("Could not confirm server sign-out. Please reconnect and try signing out again before leaving a shared device."); }
     finally { logoutLock.current = false; setSigningOut(false); }
   }
@@ -200,6 +227,7 @@ export default function CreatorStudio() {
     return <div className="content-grid">{rows.map((run, index) => { const creator = creators.find(row => row.id === run.influencer_id); return <button className="content-card" key={run.id} onClick={() => setSelected(run)}><div className={`content-thumbnail category-${creator?.category_id ?? "business"} variant-${index % 3}`}><div className="thumbnail-meta"><span>{creator?.name ?? "AI CREATOR"}</span><Icon name="layers" size={16}/></div><h3>{run.title || "Untitled source story"}</h3><span className="thumbnail-foot">STRUCTURED CAROUSEL DRAFT <Icon name="arrow" size={17}/></span></div><div className="content-card-info"><span className={`pill ${stateTone(run.state)}`}>{label(run.state)}</span><p>{creator?.name ?? "Workspace influencer"}<span>{new Date(run.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></p></div></button>; })}</div>;
   }
   const needsLogin = !session && page !== "Overview";
+  if (protectedAccount && (!session || !data)) return <main className="workspace-main" style={{ maxWidth: 600, margin: "12vh auto", padding: 32 }}><a className="wordmark" href="/">mediaos</a><h1>{signingOut ? "Signing out securely…" : checkingSession ? "Opening your workspace…" : "Workspace connection needed."}</h1>{message && <p className="notice" role="alert">{message}</p>}{signOutError ? <button className="button primary" disabled={signingOut} onClick={() => void logout()}>Retry sign out</button> : !checkingSession && !signingOut && <a className="button primary" href="/app">Try again</a>}</main>;
   return <div className="studio-shell"><a className="skip-link" href="#workspace-main">Skip to workspace</a><aside className="studio-sidebar"><button className="wordmark" onClick={() => changePage("Overview")} aria-label="Media OS home"><span className="logo-mark"><span/><span/><span/></span>media<span className="wordmark-os">os</span><span className="wordmark-dot"/></button><button className="workspace-switch" onClick={() => session ? void refreshClick() : openLogin()}><span className="workspace-avatar">{(data?.overview.tenant_name ?? "M").slice(0, 1)}</span><span><strong>{data?.overview.tenant_name ?? "Your workspace"}</strong><small>{session ? "Creator workspace" : "Let’s make something"}</small></span><Icon name="chevron" size={16}/></button><span className="nav-label">WORKSPACE</span><nav aria-label="Main navigation">{navigation.map(item => <button key={item.name} className={page === item.name ? "active" : ""} aria-current={page === item.name ? "page" : undefined} onClick={() => changePage(item.name)}><Icon name={item.icon}/><span>{item.name}</span>{item.name === "Content studio" && !!data?.overview.counts.awaiting_approval && <span className="nav-count">{data.overview.counts.awaiting_approval}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="human-note"><Icon name="shield" size={20}/><strong>Creativity, with you in control.</strong><p>You approve the story.<br/>You choose when it goes live.</p></div><button className="account-button" onClick={() => session ? logout() : openLogin()}><Icon name={session ? "settings" : "link"} size={18}/>{session ? "Sign out / switch access" : "Open workspace"}<Icon name="arrow" size={15}/></button></div></aside>
     <div className="studio-body"><header className="studio-topbar"><div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={13}/><strong>{page}</strong></div><div className="topbar-actions">{!session && <button className="button secondary compact" disabled={checkingSession || signingOut || signOutError} onClick={openLogin}>Sign in</button>}{session && <button className="icon-button" title="Sign out / switch access" aria-label="Sign out / switch access" onClick={() => void logout()}><Icon name="settings" size={18}/></button>}{session && <button className="icon-button" title="Refresh workspace" aria-label="Refresh workspace" disabled={busy} onClick={() => void refreshClick()}><Icon name="clock" size={18}/></button>}<span className="workspace-status"><span/>{session ? "Workspace connected" : "Creator workspace"}</span><button className="button primary compact" onClick={() => create()}><Icon name="plus" size={16}/>Create new</button></div></header>
     <main id="workspace-main" className="workspace-main">{checkingSession && <p className="notice" role="status">Checking your saved session…</p>}{signingOut && <p className="notice" role="status">Signing out securely…</p>}{signOutError && <button className="button secondary" disabled={signingOut} onClick={() => void logout()}>Retry sign out</button>}{message && <p className={`notice ${messageIsError ? "error" : ""}`} role={messageIsError ? "alert" : "status"}>{message}</p>}
@@ -214,7 +242,7 @@ export default function CreatorStudio() {
       </>}
       <footer className="workspace-footer"><span>MADE TO CREATE. BUILT TO BE ACCOUNTABLE.</span><span>Media OS · Creator studio</span></footer>
     </main></div>
-    {login && !signingOut && !signOutError && <WorkspaceLogin key={`login:${scopeId}`} setupToken={setupToken} onClose={() => { setLogin(false); setSetupToken(null); invitation.current = null; intent.current = null; }} onConnected={connect}/>}
+    {!protectedAccount && login && !signingOut && !signOutError && <WorkspaceLogin key={`login:${scopeId}`} setupToken={setupToken} onClose={() => { setLogin(false); setSetupToken(null); invitation.current = null; intent.current = null; }} onConnected={connect}/>}
     {session && wizard !== null && <CreatorWizard key={`wizard:${scopeId}`} session={session} categories={categories} initialCategory={wizard} mockMode={data?.overview.capabilities?.ai_mode === "mock"} onClose={() => setWizard(null)} onCreated={createdInfluencer}/ >}
     {session && agentCreator !== null && <AgentWorkspace key={`agents:${scopeId}:${agentCreator}`} session={session} creators={creators} categories={categories} initialCreatorId={agentCreator} operator={operator} admin={roles.includes("ADMIN")} onClose={() => setAgentCreator(null)} onManual={id => { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted || !replacementContext.current.operator || !replacementContext.current.creators.some(creator => creator.id === id)) return; setAgentCreator(null); setComposer(id); }} onCreated={createdRun}/>}
     {session && composer !== null && <SourceComposer key={`composer:${scopeId}:${composer}`} session={session} creators={creators} initialCreatorId={composer} mockMode={data?.overview.capabilities?.ai_mode === "mock"} onClose={() => setComposer(null)} onCreated={createdRun}/>}

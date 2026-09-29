@@ -44,6 +44,10 @@ export async function request<T>(session: Session, path: string, method = "GET",
   const response = await fetch(`/api/internal/${path}`, { method, cache: "no-store", signal,
     credentials: "same-origin", headers: { ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}), "X-Tenant-ID": session.tenant, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body) });
+  if (response.status === 401 && !session.token) {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mediaos:session-expired", { detail: { tenant: session.tenant } }));
+    throw new SignInRequired("Your session expired. Sign in again to continue.");
+  }
   if (response.headers.get("content-type")?.split(";")[0] !== "application/json") throw new Error("The workspace returned an unreadable response. Please refresh.");
   const data = await response.json();
   if (!response.ok) throw new Error(data && typeof data === "object" && typeof data.detail === "string" ? data.detail : `Request failed (${response.status}).`);

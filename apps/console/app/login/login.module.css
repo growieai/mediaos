@@ -1,0 +1,20 @@
+.shell { min-height: 100dvh; padding: 52px 24px; background: #f7f8f3; display: grid; place-items: center; color: #163b2d; }
+.card { width: min(100%, 460px); padding: 44px; border: 1px solid #dfe5dc; border-radius: 24px; background: white; box-shadow: 0 18px 70px #153e2910; }
+.brand { display: inline-block; color: #173d2d; text-decoration: none; font-size: 30px; font-weight: 800; letter-spacing: -1.5px; margin-bottom: 36px; }
+.brand span { font-weight: 400; }
+.eyebrow { text-transform: uppercase; font-size: 11px; letter-spacing: 2px; font-weight: 700; color: #607360; }
+.card h1 { font-size: clamp(28px, 5vw, 38px); line-height: 1.15; letter-spacing: -1.4px; margin: 12px 0; }
+.card p { font-size: 14px; line-height: 1.6; color: #607065; }
+.form { margin-top: 28px; }
+.fields { border: 0; padding: 0; margin: 0; display: grid; gap: 18px; }
+.fields label { display: grid; gap: 8px; font-weight: 600; font-size: 13px; }
+.fields input { border: 1px solid #cfd8d0; padding: 13px 14px; border-radius: 10px; background: #fff; color: #173d2d; font: inherit; width: 100%; box-sizing: border-box; }
+.fields input:focus-visible { outline: 3px solid #d7f87d; outline-offset: 2px; }
+.submit { display: block; width: 100%; border: 0; border-radius: 10px; color: #fff; background: #173d2d; text-align: center; font-size: 14px; font-weight: 650; padding: 14px 18px; cursor: pointer; text-decoration: none; box-sizing: border-box; }
+.submit:disabled { opacity: .6; cursor: wait; }
+.secondary { display: block; background: none; border: 0; color: #35644d; text-align: center; font: inherit; font-size: 13px; margin: 18px auto 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.error { padding: 12px; border: 1px solid #e8bdbd; background: #fff4f4; color: #8c2828 !important; border-radius: 8px; }
+.notice { padding: 12px; background: #f1f5ee; border-radius: 8px; }
+.foot { border-top: 1px solid #e5e9e1; margin-top: 26px; padding-top: 18px; }
+.foot a { color: #35644d; text-underline-offset: 3px; }
+@media (max-width: 480px) { .shell { padding: 24px 16px; } .card { padding: 28px 24px; } }

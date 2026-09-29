@@ -1,4 +1,6 @@
 import json
+from contextlib import contextmanager
+from urllib.parse import urlsplit
 
 import pytest
 from pydantic import ValidationError
@@ -70,3 +72,52 @@ def test_production_requires_explicit_https_origin(monkeypatch):
     ):
         with pytest.raises(ValidationError):
             Settings(_env_file=None, **values, auth_public_origin=origin)
+
+
+@pytest.mark.parametrize("action", ["invite", "reset"])
+def test_account_cli_issues_login_fragment_url_without_exposing_secret(
+    monkeypatch, tmp_path, capsys, action
+):
+    import sys
+
+    from app import auth_admin
+
+    class FakeDatabase:
+        @contextmanager
+        def begin(self):
+            yield object()
+
+        def dispose(self):
+            pass
+
+    output = tmp_path / "private-setup.json"
+    token = "a" * 64
+    args = [
+        "auth_admin",
+        action,
+        "--email",
+        "user@example.test",
+        "--origin",
+        "https://mediaos.example.test",
+        "--output",
+        str(output),
+    ]
+    if action == "invite":
+        args += [
+            "--tenant",
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "--name",
+            "User",
+            "--role",
+            "OPERATOR",
+        ]
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", "postgresql://fixture")
+    monkeypatch.setattr(auth_admin, "load_dotenv", lambda *_: None)
+    monkeypatch.setattr(auth_admin, "create_engine", lambda *_, **__: FakeDatabase())
+    monkeypatch.setattr(auth_admin, "issue_setup", lambda *_, **__: {"setup_token": token})
+    auth_admin.main()
+    result = json.loads(output.read_text())
+    parsed = urlsplit(result["setup_url"])
+    assert parsed.path == "/login" and not parsed.query and parsed.fragment == f"setup={token}"
+    assert "setup_token" not in result and token not in capsys.readouterr().out

@@ -7,8 +7,13 @@ allowlisted claims. Immutable tenant-scoped receipts preserve idempotency and au
 Portrait previews validate the configured private file, size and content hash before returning
 authenticated bytes. Cross-tenant access stays invisible through forced RLS.
 
-Named users use administrator-provisioned email/password authentication with HttpOnly sessions;
-advanced bearer credentials stay in tab memory. See [user sign-in](USER_LOGIN.md) for setup,
+Named users use administrator-provisioned email/password authentication with HttpOnly sessions.
+The public marketing/pricing/policy pages contain no workspace data. `/app` verifies the opaque
+session against the private API on the server before rendering; invalid sessions redirect to
+`/login`, and backend failure returns a retry-only view. Cookie presence alone cannot unlock
+the product. Protected responses are no-store/noindex. Browser product access accepts no
+bearer-login shortcut; service bearer authentication remains available to internal APIs/CLIs.
+See [user sign-in](USER_LOGIN.md) for setup,
 expiry, revocation, throttling and exact-origin protection. Switching access aborts requests and clears selected
 artifacts, OAuth results and review state; stale response handlers cannot update another scope.
 The score is read-only, and all actual approvals/exports/posts continue to recheck database policy.
@@ -114,7 +119,7 @@ Factual content is a verbatim verified excerpt in M1. CREATIVE blocks must match
 .env and .local are ignored by Git and Docker build context. Configuration uses SecretStr for runtime database credentials. Generated seed tokens stay in .local/credentials.json; protect that directory and do not share its contents. Application logs allowlist metadata and omit request bodies, headers, exception messages and SQL parameters.
 
 API and console proxy enforce a 256 KiB request cap. Source text and typed fields have additional
-bounds. The UI keeps advanced bearer tokens only in memory and renders data as escaped text.
+bounds. The product renders data as escaped text and exposes no browser bearer-login form.
 User session secrets live only in HttpOnly cookies, with Secure required in production.
 Setup tokens use a private single-use URL fragment that the UI immediately removes; they never
 enter HTTP request URLs. Neither passwords nor session tokens are written to JavaScript storage.
