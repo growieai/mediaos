@@ -9,6 +9,36 @@ private deployment notes. The hosted internal pilot is ready for invited-user te
 reachable from ordinary networks; workspace data still requires authentication and tenant
 membership. Raw `/v1/*` operator APIs retain their direct-peer allowlist. There is no public signup.
 
+## Agent organization release verified on 2026-09-29
+
+The current application release is **147f26e**, schema **0023**. It adds the story team,
+versioned skills and KPI dashboard, platform media profiles, and gated billing/usage. The API
+image is `sha256:dfa63113013ea06cea9d1706295c89c0828744a1978aa0be4d0ada16c884f076`; the console
+image is `sha256:b0e4dfb802ed23559b7a35ad4afdaa7b07e7024da4652e043cf81dbcfc6558a9`.
+
+All 1,760 backend tests passed in isolated Linux containers using a separate disposable PostgreSQL
+database. Clean migration/seed/approval acceptance, 289 frontend tests, lint/format/type checks and
+production builds passed. After rollout, 29 public HTTPS/authenticated API checks and 16 ingress
+checks passed. Public GitHub publication is awaiting approval; hosted CI has not run for this
+revision. Do not substitute an earlier CI result for this release's private verification.
+
+A checked, quiesced schema-0021 database/assets backup precedes migration. The exact application
+and infrastructure images were archived on-host with SHA-256
+`51fbbc93c5fe633303870aad54ca1553b9610ff86372df2660a55ad988797fac`; off-host storage remains pending.
+Media OS PostgreSQL and existing Growie containers were not recreated. The named owner was
+maintenance-enrolled with an audited fee exemption tied to stable IDs. Ordinary tenant ADMIN
+membership cannot grant that exemption. Provider budgets and approval gates remain unchanged.
+
+Hosted browser acceptance verified the owner plan and a persisted live research cycle: five
+official records, five skill attempts and 18 audit events. All five recommendations were blocked
+for insufficient/unsuitable evidence or eligibility. No draft, payment or social post was
+created, and this does not demonstrate a newly qualified live story reaching approval.
+
+Paid generation, Paddle checkout and social publishing remain disabled. Other countries and
+categories need reviewed source coverage; other networks need delivery adapters and live
+acceptance. See the [implementation report](AGENTIC_PLATFORM_IMPLEMENTATION_REPORT.md) for current
+capabilities, verification and dependencies. Earlier commissioning records below are historical.
+
 ## Email/password release verified on 2026-09-29
 
 Application release `26f2c22` runs schema `0021`. The API image is

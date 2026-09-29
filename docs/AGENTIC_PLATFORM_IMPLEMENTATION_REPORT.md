@@ -38,14 +38,68 @@ publishers are explicitly deferred, even if an offline format assessment passes.
 
 ## Validation record
 
-Final verification results are recorded after the complete regression, production build and
-deployment checks finish. Focused checks already exercise tenant isolation, quota races, webhook
-signatures/replay, sandbox isolation, source provenance, stale profiles, invalid approvals,
-interruption/retry, platform rules and browser session isolation.
+Application commit **147f26e** was deployed to the hosted pilot on **2026-09-29**, with
+schema **0023**. Verified results:
+
+- **1,760 backend tests passed** against an empty, separate PostgreSQL database in isolated
+  Linux containers, running the exact committed application image and source. The first run
+  exhausted its 2 GiB container limit; the complete rerun used a 4 GiB limit and separate
+  disk-backed disposable volumes and passed without an OOM. Existing hosted databases were
+  never used by the test suite.
+- Clean migrations, seed, persisted approval acceptance and community acceptance passed in a
+  second isolated container/database run. Approvals in those demonstrations were simulated;
+  they did not publish content.
+- **289 frontend tests passed**; the Next.js production build and both deployment image builds
+  passed. Ruff lint/format checks and mypy passed (133 application source files).
+- **29 hosted HTTPS/API checks** passed, including schema readiness, role context, tenant
+  rejection, the eight-skill registry, six destination profiles and owner fee exemption.
+- **16 hosted ingress checks** passed, including public authenticated console access, restricted
+  raw APIs, forged forwarding-header rejection and disabled social/Paddle behavior.
+- Browser acceptance verified story-team entry, multiple saved categories, explicit reviewed
+  policy adoption for a local test creator, unsupported-category action requests, agent KPIs,
+  platform profiles and the hosted owner plan. No browser errors were observed in the local run.
+
+The local and hosted live-source checks each fetched five actual BDNS records through a bounded
+research cycle. The hosted cycle completed in about 9.4 seconds, with five persisted skill
+attempts and 18 audit events. All five proposals were blocked by missing or unsuitable evidence
+or eligibility. This verifies live discovery, persistence and the negative validation path; it
+does **not** demonstrate a newly qualified live opportunity reaching approval. The positive
+proposal-to-draft path is covered by deterministic fixture regression tests.
+
+Focused regressions cover tenant isolation, quota races, webhook signatures/replay, sandbox
+isolation, source provenance, stale profiles, invalid approvals, interruption/retry, platform
+rules and browser session isolation. The concurrent Windows run started before a log-field
+assertion correction: it finished with 1,753 passes, three platform-specific skips and four
+failures using the old assertion. Its corrected logging module separately passed all ten tests.
+The complete Linux result above ran the final committed code and had no failures or skips.
+
+Public GitHub publication of this revision is pending explicit approval after automatic approval
+review rejected the new public export. Hosted GitHub CI has **not** run for this revision. The
+Linux/Docker verification above ran privately on the user-authorized server and is recorded
+separately from hosted CI.
 
 Independent reviews found and corrected sandbox-paid-access isolation, released-quota revision
 recovery, proposal/version races, nullable action-request expiry and stale browser responses.
 No real Paddle payment, paid model/video call or social post is performed by these tests.
+
+## Hosted rollout
+
+A quiesced schema-0021 database/assets backup was created and checked before migration. The
+rollout validated exact image identities and authenticated readiness. Only the standalone Media
+OS application/ingress containers were updated; its PostgreSQL container and the existing Growie
+services were preserved. Exact running images were archived with checksums on the host; off-host
+recovery remains pending.
+
+The user-authorized named platform owner was resolved to stable principal and tenant IDs and
+maintenance-enrolled with the owner exemption. The private audit receipt and database audit
+record preserve this action. Subscription fees and content-unit caps are waived for that account;
+provider spending budgets, evidence, QA and publication approval remain enforced. The hosted
+pilot remains mock mode with payments, paid generation and social dispatch disabled.
+
+To test, sign in at [mediaos.growie.ai](https://mediaos.growie.ai/), open **AI team**, and choose
+**Find the next story**. Review dimensions and supported delivery status in **Channels** and the
+owner exemption in **Plan & usage**. A blocked recommendation must be resolved or skipped; it
+cannot be promoted by the supervisor.
 
 ## Remaining external acceptance
 
