@@ -77,9 +77,14 @@ review of already generated output. Existing source, revision and approval guard
 2. Open **Speaking video**. Select the configured profile and one to ten approved text excerpts
    in speaking order. Saving a video request makes no provider calls; mandatory disclosure is
    appended by the database. The operator cannot submit arbitrary new narration.
-3. Inspect the saved script and budget. Execute/resume when ready. Speech, uploads and video
-   submission each persist a job/SkillRun before the network call. Calls run outside database
-   transactions. A pending avatar is polled manually, respecting saved cooldowns.
+3. Inspect the saved script and budget. Choose **Generate voice preview** to execute speech only,
+   stopping at the persisted `SPEECH_READY` checkpoint before HeyGen uploads or generation.
+   Use **Load exact voice preview** to listen. Explicitly confirm the exact audition before
+   choosing **Continue to paid video**. Listening is a UI review step, not a new immutable
+   approval. The API's original execute route remains compatible with direct internal execution.
+   Speech, uploads and video submission each persist a job/SkillRun before the network call.
+   Calls run outside database transactions. A pending avatar is polled manually, respecting
+   saved cooldowns. Successful speech is reused rather than generated again on resume.
 4. Resume when the provider is ready. The compositor downloads only the verified provider CDN,
    reuses the exact speech track, burns aligned captions and disclosure, then validates the MP4.
    Output is H.264, 1080×1920, 24 fps, AAC 48 kHz, at most 300 seconds and 200 MB.
@@ -94,6 +99,35 @@ review of already generated output. Existing source, revision and approval guard
 
 No paid generation was used in the automated tests. A synthetic encode proves format and
 compositing only; a real provider sample and human review remain required for live acceptance.
+
+`POST /v1/media-runs/{id}/audition` uses the same execution, policy, budget and recovery guards
+and requires ElevenLabs plus the local media tools; HeyGen is not needed until the presenter
+step. `GET /v1/media-runs/{id}/audio/{sha256}` returns bounded private `audio/mpeg` bytes only
+when migration `0024`'s guard revalidates tenant, exact current revisions, parent approval,
+source freshness and the immutable successful speech result. Playback can inspect saved
+speech without starting generation. Stale, wrong-tenant, rejected, failed, blocked, unknown or
+tampered artifacts cannot be played through this route. Credentials are never returned.
+
+The existing customer VIDEO allowance is reserved at the first speech attempt. An audition is
+not an extra free allowance, and a replacement profile/request does not release the original
+reservation or provider spend. The UI warns before execution. Customer audition cancellation,
+quota transfer and bounded replacement rules remain deferred; owner exemption does not remove
+provider budget controls.
+
+New compositions use captions sidecar schema 2 and `vertical-safe-v2`. Captions, disclosure
+and fact text must fit measured regions inside the 1080×1920 editorial safe rectangle
+`(72,180)–(900,1560)`. Font hashes, layout and measured bounds are hash-pinned in the sidecar;
+static text/font preflight runs before the first speech reservation. Unsupported narration glyphs,
+unbreakable over-wide words and an unfit disclosure fail before generation. Aligned caption and
+fact-card placement is checked again during composition. These coordinates are editorial recommendations, not universal
+social API limits. Historical schema-1 sidecars remain recoverable unchanged, with no new
+safe-layout claim or transferred approval. Final manifest schema and approvals are unchanged.
+
+The hosted standalone Compose configuration deliberately disables live providers and rejects
+their keys during preflight. Enabling a real hosted audition requires a separately reviewed
+deployment configuration, credentials, reference/voice access, current prices and an approved
+spend ceiling. No paid generation is enabled by installing this audition feature. See the
+[current testing guide](CONTENT_AND_VIDEO_TESTING.md) for the user flow and remaining gaps.
 
 ## Failure and recovery
 

@@ -101,7 +101,7 @@ test("private workspace and login headers disallow shared caching and indexing",
 
 const privateData = { identity: { tenant_id: identity.tenant_id, memberships: [{ roles: ["OPERATOR"] }] }, overview: { tenant_id: identity.tenant_id, tenant_name: identity.tenant_name, counts: { influencers: 0, workflow_runs: 0, awaiting_approval: 0 }, workflows: [] }, influencers: [], creationEnabled: true, categories: [], accounts: { connections: [], revocations: [] }, dependencies: {} };
 function protectedStudio(accountRequest) {
-  const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles"].map(name => [`./${name}`, { default: () => null }]));
+  const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => [`./${name}`, { default: () => null }]));
   return mount(load("studio/CreatorStudio.tsx", { "./Icons": { default: () => null, categoryIcon: {} }, ...stubs, "./types": { ...types, accountRequest, request: async (_session, route) => ({ context: privateData.identity, "studio/overview": privateData.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": privateData.accounts, "social/dependencies": {} })[route] } }), { protectedAccount: identity });
 }
 test("protected product never renders an anonymous shell or browser bearer form during restoration", async () => withWindow(async ({ locations }) => {

@@ -12,7 +12,7 @@ const creator = { id: id(1), name: "Saved Creator A", mission_id: id(2), opportu
 const workflow = { id: id(3), influencer_id: creator.id, mission_id: creator.mission_id, state: "AWAITING_APPROVAL", title: "Saved story A", source_snapshot_id: id(4), asset_version_id: id(5), research_version_id: id(6), qa_report_id: id(7), created_at: "2026-09-28T00:00:00Z", updated_at: "2026-09-28T00:00:00Z" };
 const category = { id: "business", name: "Business", description: "Verified business ideas", accent: "forest" };
 const icons = { default: () => null, categoryIcon: { business: "book" } };
-const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles"].map(name => {
+const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => {
   const component = () => null; Object.defineProperty(component, "name", { value: name }); return [`./${name}`, { default: component }];
 }));
 function exported(name, dependencies = {}) {
@@ -69,6 +69,49 @@ test("unauthenticated workspace shows unknown counts and no saved private identi
   assert.ok(!text(host.tree).includes(creator.name)); assert.ok(!text(host.tree).includes(workflow.title));
   assert.equal(elements(host.tree).filter(node => node.props.className === "stat-card").length, 4);
   assert.ok(elements(host.tree).filter(node => node.props.className === "stat-card").every(node => text(node).includes("—")));
+});
+
+test("testing guide is authenticated, receives scoped status and opens creation without requests", () => {
+  const { host, calls } = workspace();
+  assert.ok(!elements(host.tree).some(node => node.type === "button" && text(node) === "Test your first creation"));
+  connect(host, session, dataset(session, { overview: { ...dataset().overview, capabilities: { ai_mode: "mock" } } }));
+  click(host, "Test your first creation");
+  const guide = child(host, "TestingGuide");
+  assert.equal(guide.props.textMode, "mock"); assert.equal(guide.props.creators[0].id, creator.id);
+  guide.props.onAction({ type: "content", influencerId: creator.id }); host.render();
+  assert.equal(child(host, "TestingGuide"), undefined);
+  assert.equal(child(host, "AgentWorkspace").props.initialCreatorId, creator.id);
+  assert.equal(calls.length, 0, "the guide opens existing UI, with no generation or setup calls");
+});
+
+test("testing guide opens only a current tenant story and preserves exact revision data", () => {
+  const { host, calls } = workspace(); connect(host); click(host, "Test your first creation");
+  child(host, "TestingGuide").props.onAction({ type: "story", workflowId: "unknown" }); host.render();
+  assert.equal(child(host, "ContentDetail"), undefined);
+  child(host, "TestingGuide").props.onAction({ type: "story", workflowId: workflow.id }); host.render();
+  assert.equal(child(host, "ContentDetail").props.initialRun, workflow);
+  assert.equal(child(host, "TestingGuide"), undefined); assert.equal(calls.length, 0);
+});
+
+test("guide shortcuts are revoked after closing or switching tenant", () => {
+  const { host } = workspace(); connect(host); click(host, "Test your first creation");
+  const closed = child(host, "TestingGuide").props.onAction;
+  child(host, "TestingGuide").props.onClose(); host.render();
+  closed({ type: "create" }); host.render(); assert.equal(child(host, "CreatorWizard"), undefined);
+  click(host, "Test your first creation"); const previous = child(host, "TestingGuide").props.onAction;
+  click(host, "Sign out / switch access"); connect(host, secondSession); click(host, "Test your first creation");
+  previous({ type: "story", workflowId: workflow.id }); previous({ type: "create" }); host.render();
+  assert.equal(child(host, "ContentDetail"), undefined); assert.equal(child(host, "CreatorWizard"), undefined);
+});
+
+test("guide creation callbacks recheck revoked permission and feature flag", async () => {
+  const changed = dataset(); changed.identity.memberships[0].roles = ["APPROVER"]; changed.creationEnabled = false;
+  const { host } = workspace(async (_current, endpoint) => endpointData(changed, endpoint));
+  connect(host); click(host, "Test your first creation"); const prior = child(host, "TestingGuide").props.onAction;
+  click(host, "Refresh workspace"); await host.settle();
+  prior({ type: "create" }); prior({ type: "content", influencerId: creator.id }); host.render();
+  assert.equal(child(host, "CreatorWizard"), undefined); assert.equal(child(host, "AgentWorkspace"), undefined);
+  assert.equal(child(host, "TestingGuide").props.operator, false);
 });
 
 test("category choice opens sign-in and retains only the authorized creator intent", () => {

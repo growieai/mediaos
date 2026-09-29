@@ -265,3 +265,12 @@ Usage reservations serialize allowance consumption per account/influencer/period
 provider outcomes. Database triggers enforce quotas at existing content/media execution boundaries,
 including direct runtime SQL attempts. See [billing](BILLING.md) for exact tables, settlement,
 sandbox isolation, owner exemptions and maintenance recovery.
+
+## Exact speech preview (0024)
+
+`check_media_audio_access(uuid)` is a restricted security-definer read guard, not a new approval
+transition. It checks authenticated tenant ownership, locks the existing workflow/media rows,
+reuses current source/content/profile validation, and returns only the hash-validated successful
+SPEECH job result for an eligible run. The API additionally requires the exact requested audio
+hash and verifies bounded private MP3 bytes. It cannot read another tenant's speech, accept
+stale content, approve a media run or authorize spending. No tables or workflow states are added.

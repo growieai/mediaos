@@ -66,6 +66,13 @@ accepts the documented HeyGen CDN, pins validated public DNS addresses, rejects 
 never forwards API credentials. JSON/MP4 responses are bounded and private; signed provider
 URLs are excluded from workflow/media API payloads. See [media setup](SPEAKING_VIDEO.md).
 
+The speech audition endpoint executes only as far as the saved speech checkpoint. Its private
+audio preview route requires authenticated tenant membership, the exact successful speech hash
+and the database's current source/content/profile guard (0024). The bounded audio/mpeg proxy
+response is no-store; it does not expose signed provider URLs or accept arbitrary files. Browser
+playback and its continue checkbox are user experience controls, not substitutes for the
+existing database-protected final media approval or paid execution authorization.
+
 Conversion consent is explicit and revocable. A prior content/comment approval is not consent.
 Fixtures remain permanently blocked for handoff; exports make no network request.
 

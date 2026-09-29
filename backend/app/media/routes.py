@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Path, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.api.routes import Context, authenticated, body_as
@@ -69,6 +69,29 @@ def detail(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
 @router.post("/media-runs/{media_id}/execute")
 def execute(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     return service.execute(ctx.tenant, ctx.token, media_id)
+
+
+@router.post("/media-runs/{media_id}/audition")
+def audition(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
+    return service.execute(ctx.tenant, ctx.token, media_id, speech_only=True)
+
+
+@router.get("/media-runs/{media_id}/audio/{audio_hash}")
+def audio(
+    media_id: UUID,
+    audio_hash: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+    ctx: Annotated[Context, Depends(authenticated)],
+):
+    with transaction(ctx.tenant, ctx.token) as repo:
+        content = service.audio(repo, media_id, audio_hash)
+    return Response(
+        content,
+        media_type="audio/mpeg",
+        headers={
+            "Content-Disposition": 'inline; filename="voice-preview.mp3"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post("/media-runs/{media_id}/review")

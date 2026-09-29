@@ -259,12 +259,13 @@ def _portrait(reference: Path | None, expected: str) -> tuple[bytes, str]:
 def _invoke(directory, row, job, profile, cfg, reference, successes):
     settings = get_settings()
     stage = job["stage"]
-    assert settings.elevenlabs_api_key is not None and settings.heygen_api_key is not None
     if stage == "SPEECH":
+        assert settings.elevenlabs_api_key is not None
         result = ElevenLabs(settings.elevenlabs_api_key).speech(
             row["script"]["text"], profile["voice_id"], profile["tts_model"]
         )
         return files.store_speech(directory, result, row["script"]["text"], profile["tts_model"])
+    assert settings.heygen_api_key is not None
     avatar = HeyGen(settings.heygen_api_key)
     if stage in {"IMAGE_UPLOAD", "AUDIO_UPLOAD"}:
         if stage == "IMAGE_UPLOAD":
@@ -302,7 +303,7 @@ def _invoke(directory, row, job, profile, cfg, reference, successes):
     )
 
 
-def execute(tenant: UUID, token: str, run_id: UUID):
+def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False):
     with engine().connect() as conn:
         with conn.begin():
             repo = Repository(conn, tenant, token)
@@ -311,18 +312,19 @@ def execute(tenant: UUID, token: str, run_id: UUID):
             if row["status"] in TERMINAL:
                 return details(repo, run_id)
             available = dependencies()
-            if not all(
-                available[k]
-                for k in (
-                    "live_enabled",
-                    "elevenlabs_configured",
-                    "heygen_configured",
-                    "ffmpeg_available",
-                    "ffprobe_available",
-                )
-            ):
+            required = [
+                "live_enabled",
+                "elevenlabs_configured",
+                "ffmpeg_available",
+                "ffprobe_available",
+            ]
+            if not speech_only:
+                required.append("heygen_configured")
+            if not all(available.get(key) for key in required):
                 raise ConflictError(
-                    "Enable media and configure ElevenLabs, HeyGen and FFmpeg before execution"
+                    "Enable media and configure ElevenLabs and FFmpeg before voice preview"
+                    if speech_only
+                    else "Enable media and configure ElevenLabs, HeyGen and FFmpeg before execution"
                 )
             locked = conn.execute(
                 text("SELECT pg_try_advisory_lock(hashtextextended(:key,0))"),
@@ -338,6 +340,8 @@ def execute(tenant: UUID, token: str, run_id: UUID):
                     repo = Repository(conn, tenant, token)
                     row = repo.one("media_runs", id=run_id)
                     if row["status"] in TERMINAL:
+                        return details(repo, run_id)
+                    if speech_only and row["status"] != "CREATED":
                         return details(repo, run_id)
                     if row["next_poll_at"] and row["next_poll_at"] > datetime.now(UTC):
                         return details(repo, run_id)
@@ -381,6 +385,13 @@ def execute(tenant: UUID, token: str, run_id: UUID):
                         )
                     with conn.begin():
                         return details(Repository(conn, tenant, token), run_id)
+                if row["status"] == "CREATED":
+                    try:
+                        files.preflight_layout(
+                            row["script"], Path(cfg.regular_font_path), Path(cfg.bold_font_path)
+                        )
+                    except files.MediaFileError:
+                        raise ConflictError("Media layout must pass before paid speech") from None
                 with conn.begin():
                     repo = Repository(conn, tenant, token)
                     jid = conn.execute(
@@ -461,6 +472,22 @@ def video(repo: Repository, run_id: UUID, export: bool = False):
     return files.validate_final(
         files.media_directory(get_settings().media_storage_path, repo.tenant_id, run_id),
         row["manifest"],
+    )
+
+
+def audio(repo: Repository, run_id: UUID, expected_hash: str):
+    # Ownership lookup keeps cross-tenant IDs indistinguishable from missing IDs.
+    repo.one("media_runs", id=run_id)
+    result = repo.connection.execute(
+        text("SELECT check_media_audio_access(:id)"), {"id": run_id}
+    ).scalar_one()
+    if result["audio_sha256"] != expected_hash:
+        raise ConflictError("Voice preview does not match the requested speech revision")
+    return files.load_blob(
+        files.media_directory(get_settings().media_storage_path, repo.tenant_id, run_id),
+        "speech.mp3",
+        expected_hash,
+        12_000_000,
     )
 
 

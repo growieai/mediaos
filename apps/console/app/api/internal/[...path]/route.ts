@@ -27,6 +27,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     return Response.json({ detail: "This request must come from your workspace" }, { status: 403, headers: safeHeaders });
   }
   const videoRoute = request.method === "GET" && path.length === 3 && path[0] === "media-runs" && path[2] === "video";
+  const audioRoute = request.method === "GET" && path.length === 4 && path[0] === "media-runs" && /^[0-9a-f-]{36}$/i.test(path[1]) && path[2] === "audio" && /^[0-9a-f]{64}$/.test(path[3]);
   const jpegRoute = request.method === "GET" && path.length === 4 && path[0] === "social-publishes" && /^[0-9a-f-]{36}$/i.test(path[1]) && path[2] === "slides" && /^(?:[1-9]|10)$/.test(path[3]);
   const query = request.nextUrl.searchParams;
   const exportVideo = videoRoute && query.size === 1 && query.get("export") === "true";
@@ -55,7 +56,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(60000),
     });
     const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (!contentType || !["application/json", "image/png", "image/jpeg", "application/zip", "video/mp4"].includes(contentType) || (contentType === "video/mp4" && !videoRoute) || (contentType === "image/jpeg" && !jpegRoute)) {
+    if (!contentType || !["application/json", "image/png", "image/jpeg", "application/zip", "video/mp4", "audio/mpeg"].includes(contentType) || (contentType === "video/mp4" && !videoRoute) || (contentType === "audio/mpeg" && !audioRoute) || (contentType === "image/jpeg" && !jpegRoute)) {
       return Response.json({ detail: "Unsupported internal API response" }, { status: 502, headers: safeHeaders });
     }
     const headers: Record<string, string> = { "Content-Type": contentType, ...safeHeaders };
@@ -64,7 +65,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     if (filename && ((contentType === "application/zip" && filename.endsWith(".zip")) || (contentType === "image/png" && filename.endsWith(".png")) || (contentType === "video/mp4" && exportVideo && filename.endsWith(".mp4")))) {
       headers["Content-Disposition"] = `attachment; filename="${filename}"`;
     }
-    const limit = contentType === "application/json" ? 16 * 1024 * 1024 : contentType === "image/jpeg" ? 8_000_000 : maximumMediaBytes;
+    const limit = contentType === "application/json" ? 16 * 1024 * 1024 : contentType === "image/jpeg" ? 8_000_000 : contentType === "audio/mpeg" ? 12_000_000 : maximumMediaBytes;
     const declared = response.headers.get("content-length");
     if (declared && /^\d+$/.test(declared) && Number(declared) > limit) {
       await response.body?.cancel();

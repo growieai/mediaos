@@ -70,6 +70,24 @@ page/five records, and repeated input resumes the same ingestion. Audience selec
 editorial checks precede draft creation. Newly created categories do not automatically enable
 Spain intelligence or a crawler.
 
+## Guided first creation
+
+Inside the signed-in `/app` workspace, **Test your first creation** opens a four-step guide.
+Select an influencer and a recent saved story; the shortcuts open the existing creation form,
+story team, story review or channel setup. Opening the guide makes no API requests and never
+generates media, approves content or publishes. It closes when access changes.
+
+The guide shows the workspace's reported text mode and distinguishes a saved identity from a
+configured portrait reference. A reference's presence is not human approval. Template source
+starters remain practice fixtures and cannot pass publication approval. Mock text mode and
+paid media controls remain separate.
+
+For an approved story, choose **Video**, save the exact-excerpt script, then use **Generate voice
+preview** and **Load exact voice preview** to audition the saved audio before **Continue to paid
+video**. Voice and video still require their own provider setup, reviewed prices, spending
+authorization and current character reference. Review the exact finished images/video before
+their separate human approval and download. Approval itself never posts to a social account.
+
 ## Channels and posting
 
 Instagram is the current connected publishing destination. Channels shows actual saved

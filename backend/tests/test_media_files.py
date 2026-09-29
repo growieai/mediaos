@@ -6,6 +6,7 @@ import json
 import shutil
 import socket
 import subprocess
+from copy import deepcopy
 from pathlib import Path
 from uuid import uuid4
 
@@ -293,6 +294,171 @@ def test_unsupported_caption_layout_fails_closed(fonts, text):
         files._captions(text, aligned(text), ImageFont.truetype(str(fonts[1]), 54))
 
 
+def layout_sidecar(fonts):
+    script = fact_script(
+        {
+            "path": "slides.0.body",
+            "kind": "FACT",
+            "text": "Información verificada para autónomos y pequeñas empresas.",
+            "fact_ids": [str(uuid4())],
+        }
+    )
+    alignment = aligned(script["text"])
+    layout, loaded = files._prepare_layout(script, *fonts)
+    cues = files._captions(script["text"], alignment, loaded["caption"])
+    facts = files._cutaways(script, alignment, loaded["fact"])
+    return (
+        dict(
+            schema_version=2,
+            script=script,
+            text=script["text"],
+            cues=cues,
+            cutaways=facts,
+            layout=layout,
+            text_layouts=dict(
+                captions=[
+                    files._text_plan(cue["text"], "caption", loaded["caption"]) for cue in cues
+                ],
+                disclosure=files._text_plan(
+                    script["disclosure"], "disclosure", loaded["disclosure"]
+                ),
+                facts=[files._text_plan(fact["text"], "fact", loaded["fact"]) for fact in facts],
+            ),
+        ),
+        alignment,
+        loaded,
+    )
+
+
+def test_layout_matches_editorial_safe_area_and_preserves_every_claim(fonts):
+    from app.platforms.profiles import get_profile
+
+    profile = get_profile("instagram.reels")
+    assert profile is not None
+    left, top, right, bottom = profile.recommendation.safe_insets
+    assert files.SAFE_BOUNDS == (
+        left,
+        top,
+        profile.recommendation.width - right,
+        profile.recommendation.height - bottom,
+    )
+    sidecar, alignment, loaded = layout_sidecar(fonts)
+    files._validate_layout(sidecar, alignment)
+    assert sidecar["layout"]["font_sha256"] == {
+        "regular": digest(fonts[0].read_bytes()),
+        "bold": digest(fonts[1].read_bytes()),
+    }
+    for kind, plans in (
+        ("caption", sidecar["text_layouts"]["captions"]),
+        ("disclosure", [sidecar["text_layouts"]["disclosure"]]),
+        ("fact", sidecar["text_layouts"]["facts"]),
+    ):
+        for plan in plans:
+            assert " ".join(line["text"] for line in plan["lines"]) == " ".join(
+                plan["text"].split()
+            )
+            canvas = Image.new("RGBA", (1080, 1920))
+            overlay = files._text_overlay(plan, loaded[kind], fact=kind == "fact")
+            canvas.alpha_composite(overlay, tuple(plan["box"][:2]))
+            ink = canvas.getbbox()
+            assert (
+                ink
+                and left <= ink[0] < ink[2] <= 1080 - right
+                and top <= ink[1] < ink[3] <= 1920 - bottom
+            )
+            for line in plan["lines"]:
+                # Measure the actual glyph ink independently of the claimed geometry.
+                glyphs = Image.new("L", (1080, 1920))
+                from PIL import ImageDraw
+
+                ImageDraw.Draw(glyphs).text(
+                    tuple(line["origin"]), line["text"], font=loaded[kind], anchor="lt", fill=255
+                )
+                actual = glyphs.getbbox()
+                assert (
+                    actual
+                    and plan["box"][0] + files.TEXT_PADDING
+                    <= actual[0]
+                    < actual[2]
+                    <= plan["box"][2] - files.TEXT_PADDING
+                )
+                assert (
+                    plan["box"][1] + files.TEXT_PADDING
+                    <= actual[1]
+                    < actual[3]
+                    <= plan["box"][3] - files.TEXT_PADDING
+                )
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "bounds",
+        "boolean_coordinate",
+        "missing_word",
+        "new_claim",
+        "cue_time",
+        "font_hash",
+        "version",
+        "box",
+        "safe_area",
+        "extra",
+    ],
+)
+def test_layout_tampering_is_rejected(fonts, mutation):
+    original, alignment, _ = layout_sidecar(fonts)
+    sidecar = deepcopy(original)
+    if mutation == "bounds":
+        sidecar["text_layouts"]["disclosure"]["lines"][0]["bounds"][3] = 1900
+    elif mutation == "boolean_coordinate":
+        sidecar["text_layouts"]["captions"][0]["lines"][0]["origin"][0] = True
+    elif mutation == "missing_word":
+        sidecar["text_layouts"]["captions"][0]["lines"][0]["text"] = "Información"
+    elif mutation == "new_claim":
+        sidecar["text_layouts"]["facts"][0]["text"] = "Invented eligibility."
+    elif mutation == "cue_time":
+        sidecar["cues"][0]["start"] += 0.01
+    elif mutation == "font_hash":
+        sidecar["layout"]["font_sha256"]["regular"] = "unversioned"
+    elif mutation == "version":
+        sidecar["schema_version"] = 3
+    elif mutation == "box":
+        sidecar["text_layouts"]["disclosure"]["box"][3] = 1920
+    elif mutation == "safe_area":
+        sidecar["layout"]["safe_bounds"][3] = 1920
+    else:
+        sidecar["layout"]["safe"] = True
+    with pytest.raises(files.MediaFileError):
+        files._validate_layout(sidecar, alignment)
+
+
+@pytest.mark.parametrize("mutation", ["glyph", "long_word", "disclosure", "disclosure_glyph"])
+def test_layout_preflight_rejects_unrenderable_text_without_audio(fonts, mutation):
+    script = fact_script()
+    if mutation == "glyph":
+        script["text"] = "Invisible\u200b"
+    elif mutation == "long_word":
+        script["text"] = "W" * 100
+    elif mutation == "disclosure":
+        script["disclosure"] = "Mandatory AI disclosure " * 40
+    else:
+        script["disclosure"] = "Missing\U0010ffff"
+    with pytest.raises(files.MediaFileError):
+        files.preflight_layout(script, *fonts)
+
+
+def test_legacy_sidecar_keeps_legacy_identity_without_safe_layout_claim(fonts):
+    sidecar, alignment, _ = layout_sidecar(fonts)
+    legacy = {key: value for key, value in sidecar.items() if key not in {"layout", "text_layouts"}}
+    legacy["schema_version"] = 1
+    before = files._json(legacy)
+    files._validate_layout(legacy, alignment)
+    assert files._json(legacy) == before and "layout" not in legacy
+    legacy["layout"] = sidecar["layout"]
+    with pytest.raises(files.MediaFileError):
+        files._validate_layout(legacy, alignment)
+
+
 @pytest.fixture
 def real_inputs(directory):
     ffmpeg = shutil.which("ffmpeg")
@@ -401,11 +567,14 @@ def test_actual_composition_resume_and_integrity(directory, real_inputs, fonts):
         assert frame.size == (1080, 1920)
         # The white source is replaced by a sourced fact card during its narration.
         assert frame.convert("RGB").getpixel((10, 500))[2] < 242
-        assert max(frame.convert("RGB").getpixel((10, 1800))) < 35
+        assert max(frame.convert("RGB").getpixel((80, 1470))) < 60
+        # Essential overlays leave the bottom and right platform UI regions clear.
+        assert min(frame.convert("RGB").getpixel((500, 1800))) > 220
+        assert min(frame.convert("RGB").getpixel((1000, 1470))) > 220
         assert (
             sum(
                 1
-                for pixel in frame.convert("RGB").crop((64, 1790, 1000, 1850)).get_flattened_data()
+                for pixel in frame.convert("RGB").crop((96, 1464, 876, 1536)).get_flattened_data()
                 if min(pixel) > 220
             )
             > 100
@@ -423,6 +592,19 @@ def test_actual_composition_resume_and_integrity(directory, real_inputs, fonts):
         == manifest
     )
     assert len(requests) == 1
+    assert captions["schema_version"] == 2 and captions["layout"]["version"] == files.LAYOUT_VERSION
+    with pytest.raises(files.MediaFileError, match="INTEGRITY"):
+        files.compose(
+            directory,
+            "https://files.heygen.ai/fixture.mp4",
+            script,
+            speech,
+            "a" * 64,
+            fonts[1],
+            fonts[0],
+            transport=transport,
+        )
+    assert len(requests) == 1
     captions["cutaways"][0]["fact_ids"] = [str(uuid4())]
     forged = files._json(captions)
     (directory / "captions.json").write_bytes(forged)
@@ -439,6 +621,30 @@ def test_actual_composition_resume_and_integrity(directory, real_inputs, fonts):
             *fonts,
             transport=transport,
         )
+    # A historical schema-1 sidecar is validated as legacy, never upgraded in place.
+    legacy = {
+        key: value for key, value in captions.items() if key not in {"layout", "text_layouts"}
+    }
+    legacy["schema_version"] = 1
+    legacy["cutaways"][0]["fact_ids"] = [fact_id]
+    legacy_bytes = files._json(legacy)
+    legacy_manifest = {**manifest, "captions_sha256": digest(legacy_bytes)}
+    (directory / "captions.json").write_bytes(legacy_bytes)
+    (directory / "compose.json").write_bytes(files._json(legacy_manifest))
+    assert (
+        files.compose(
+            directory,
+            "https://files.heygen.ai/fixture.mp4",
+            script,
+            speech,
+            "a" * 64,
+            *fonts,
+            transport=transport,
+        )
+        == legacy_manifest
+    )
+    assert (directory / "captions.json").read_bytes() == legacy_bytes
+    assert len(requests) == 1
     (directory / "alignment.json").write_text("{}")
     with pytest.raises(files.MediaFileError, match="INTEGRITY"):
         files.validate_final(directory, manifest)

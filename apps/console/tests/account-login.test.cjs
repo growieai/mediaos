@@ -18,7 +18,7 @@ const identity = { email: "operator@example.test", tenant_id: "aaaaaaaa-aaaa-4aa
 const session = types.accountSession(identity);
 const data = { identity: { tenant_id: session.tenant, memberships: [{ roles: ["OPERATOR"] }] }, overview: { tenant_id: session.tenant, tenant_name: "Test workspace", counts: { influencers: 0, workflow_runs: 0, awaiting_approval: 0 }, workflows: [] }, influencers: [], creationEnabled: true, categories: [], accounts: { connections: [], revocations: [] }, dependencies: {} };
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", ...headers } });
-const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles"].map(name => [`./${name}`, { default: () => null }]));
+const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => [`./${name}`, { default: () => null }]));
 function studio(accountRequest, request) {
   return mount(load("studio/CreatorStudio.tsx", { "./Icons": { default: () => null, categoryIcon: {} }, ...stubs, "./types": { ...types, accountRequest, request: request || (async (_scope, route) => ({ context: data.identity, "studio/overview": data.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": data.accounts, "social/dependencies": {} })[route]) } }), {});
 }
@@ -173,6 +173,22 @@ function proxyRequest(route, method, headers = {}, body) {
   const request = new Request(`https://mediaos.example.test/api/internal/${route}`, { method, headers, body }); request.nextUrl = new URL(request.url);
   return proxy[method](request, { params: Promise.resolve({ path: route.split("/") }) });
 }
+
+test("audio proxy accepts only hash-pinned media routes and enforces 12 MB with no cache", async () => withProxy(async () => {
+  const cookie = "__Host-mediaos_session=" + "x".repeat(40);
+  const route = `media-runs/${identity.tenant_id}/audio/${"a".repeat(64)}`;
+  global.fetch = async () => new Response("synthetic-audio", { headers: { "Content-Type": "audio/mpeg", "Set-Cookie": "unsafe=discard" } });
+  const response = await proxyRequest(route, "GET", { Cookie: cookie });
+  assert.equal(response.status, 200); assert.equal(response.headers.get("content-type"), "audio/mpeg");
+  assert.equal(response.headers.get("cache-control"), "no-store"); assert.equal(response.headers.get("set-cookie"), null);
+  assert.equal((await proxyRequest("studio/overview", "GET", { Cookie: cookie })).status, 502);
+  assert.equal((await proxyRequest(route.replace(/a{64}$/, "invalid"), "GET", { Cookie: cookie })).status, 502);
+  assert.equal((await proxyRequest(route, "GET")).status, 401);
+  global.fetch = async () => new Response("small", { headers: { "Content-Type": "audio/mpeg", "Content-Length": "12000001" } });
+  assert.equal((await proxyRequest(route, "GET", { Cookie: cookie })).status, 502);
+  global.fetch = async () => new Response(new Uint8Array(12000001), { headers: { "Content-Type": "audio/mpeg" } });
+  assert.equal((await proxyRequest(route, "GET", { Cookie: cookie })).status, 502);
+}));
 async function withProxy(work) {
   const previous = { fetch: global.fetch, origin: process.env.AUTH_PUBLIC_ORIGIN }; const calls = [];
   process.env.AUTH_PUBLIC_ORIGIN = "https://mediaos.example.test";

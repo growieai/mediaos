@@ -85,6 +85,12 @@ The local compositor keeps bytes private and reuses verified speech for final au
 approval and perceptual video approval remain separate. Default text generation stays mock;
 media execution is disabled unless its independent flag, credentials and budget are configured.
 
+The optional speech audition stops at the existing persisted `SPEECH_READY` checkpoint before
+presenter uploads or submission. Migration `0024` adds only a read guard for the exact saved
+speech artifact, reusing current tenant/source/content/profile checks under the existing locks.
+Listening is not content or media approval. The console requires a separate explicit action
+to continue paid presenter generation; existing final media approval stays authoritative.
+
 Conversion is a consent-reviewed manual export, not a call to an existing Growie service.
 Its historical content attribution does not confer consent or imply audit completion.
 

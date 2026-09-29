@@ -3,11 +3,12 @@
 # Pytest discovers the explicitly imported fixtures; test arguments use those names.
 # ruff: noqa: F811
 
+import hashlib
 import time
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import headers
+from conftest import artifact_data, headers, revise
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -16,17 +17,24 @@ from test_media_integration import (  # noqa: F401
     aged_media_prices,
     budget,
     complete,
+    fail,
+    finish,
     forbid_media_network,
     media_identities,
     media_parent,
     media_run,
+    profile,
+    profile_payload,
     records,
     reserve,
     row,
+    sql,
+    start,
     synthetic_result,
 )
 
 from app.config import get_settings
+from app.db.repository import engine
 from app.media import service
 from app.media.files import MediaFileError
 from app.media_providers.http import ProviderError
@@ -123,6 +131,197 @@ def test_unsupported_portrait_fails_before_any_paid_reservation(
         == 409
     )
     assert records(identity, "media_jobs", run_id) == [] and executor == []
+
+
+def test_layout_preflight_fails_before_any_paid_reservation(
+    client, media_run, executor, monkeypatch
+):
+    identity, _, run_id = media_run
+
+    def unsupported(*args):
+        raise MediaFileError("UNSUPPORTED_GLYPH")
+
+    monkeypatch.setattr(service.files, "preflight_layout", unsupported)
+    response = client.post(f"/v1/media-runs/{run_id}/audition", headers=headers(identity))
+    assert response.status_code == 409
+    assert records(identity, "media_jobs", run_id) == [] and executor == []
+
+
+def test_voice_audition_needs_no_heygen_and_stops_before_avatar_spend(
+    client, media_run, executor, monkeypatch
+):
+    identity, _, run_id = media_run
+    settings = service.get_settings().model_copy(update={"heygen_api_key": None})
+    monkeypatch.setattr(service, "get_settings", lambda: settings)
+    route = f"/v1/media-runs/{run_id}/audition"
+    first = client.post(route, headers=headers(identity))
+    assert first.status_code == 200 and first.json()["status"] == "SPEECH_READY"
+    assert client.post(route, headers=headers(identity)).json()["status"] == "SPEECH_READY"
+    assert executor == ["SPEECH"] and len(records(identity, "media_jobs", run_id)) == 1
+    assert (
+        client.post(f"/v1/media-runs/{run_id}/execute", headers=headers(identity)).status_code
+        == 409
+    )
+    assert executor == ["SPEECH"]
+
+
+def test_speech_adapter_does_not_initialize_presenter_without_heygen_key(monkeypatch, tmp_path):
+    settings = get_settings().model_copy(
+        update={"elevenlabs_api_key": SecretStr("test-only"), "heygen_api_key": None}
+    )
+    monkeypatch.setattr(service, "get_settings", lambda: settings)
+    calls = []
+
+    class Voice:
+        def __init__(self, key):
+            assert key == settings.elevenlabs_api_key
+
+        def speech(self, script, voice_id, model):
+            calls.append((script, voice_id, model))
+            return "synthetic-response"
+
+    def no_presenter(*args):
+        raise AssertionError("Voice audition must not initialize HeyGen")
+
+    monkeypatch.setattr(service, "ElevenLabs", Voice)
+    monkeypatch.setattr(service, "HeyGen", no_presenter)
+    monkeypatch.setattr(service.files, "store_speech", lambda *args: {"stored": args[1]})
+    result = service._invoke(
+        tmp_path,
+        {"script": {"text": "Approved words"}},
+        {"stage": "SPEECH"},
+        {"voice_id": "chosen", "tts_model": "eleven_v3"},
+        None,
+        None,
+        {},
+    )
+    assert result == {"stored": "synthetic-response"}
+    assert calls == [("Approved words", "chosen", "eleven_v3")]
+
+
+def test_voice_audition_can_explicitly_continue_without_repeating_speech(
+    client, media_run, executor
+):
+    identity, _, run_id = media_run
+    assert (
+        client.post(f"/v1/media-runs/{run_id}/audition", headers=headers(identity)).json()["status"]
+        == "SPEECH_READY"
+    )
+    assert execute(client, identity, run_id)["status"] == "AVATAR_PENDING"
+    assert executor == ["SPEECH", "IMAGE_UPLOAD", "AUDIO_UPLOAD", "AVATAR_SUBMIT"]
+
+
+def test_voice_audition_preserves_receipt_recovery_without_new_layout_check(
+    client, media_run, executor, monkeypatch
+):
+    identity, _, run_id = media_run
+    job = row(identity, "media_jobs", reserve(identity, run_id, "SPEECH"))
+    directory = service.files.media_directory(
+        service.get_settings().media_storage_path, UUID(identity["tenant_id"]), run_id
+    )
+    service._receipt(directory, job, synthetic_result(identity, run_id, "SPEECH"))
+
+    def must_not_run(*args):
+        raise AssertionError("Receipt recovery must not depend on new layout preflight")
+
+    monkeypatch.setattr(service.files, "preflight_layout", must_not_run)
+    response = client.post(f"/v1/media-runs/{run_id}/audition", headers=headers(identity))
+    assert response.json()["status"] == "SPEECH_READY" and executor == []
+
+
+def saved_audio(media_run):
+    identity, _, run_id = media_run
+    content = b"offline-synthetic-mp3" * 60
+    digest = hashlib.sha256(content).hexdigest()
+    result = synthetic_result(identity, run_id, "SPEECH")
+    result.update(audio_sha256=digest, audio_size_bytes=len(content))
+    finish(identity, reserve(identity, run_id, "SPEECH"), result)
+    directory = service.files.media_directory(
+        service.get_settings().media_storage_path, UUID(identity["tenant_id"]), run_id
+    )
+    (directory / "speech.mp3").write_bytes(content)
+    return f"/v1/media-runs/{run_id}/audio/{digest}", content, directory
+
+
+def test_voice_preview_is_hash_pinned_private_bounded_and_tenant_scoped(
+    client, media_run, executor, media_identities
+):
+    identity, _, run_id = media_run
+    route, content, directory = saved_audio(media_run)
+    assert client.get(route).status_code == 401
+    assert client.get(route, headers=headers(media_identities[1])).status_code == 404
+    response = client.get(route, headers=headers(identity))
+    assert response.status_code == 200 and response.content == content
+    assert response.headers["content-type"] == "audio/mpeg"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert (
+        client.get(
+            f"/v1/media-runs/{run_id}/audio/{'0' * 64}", headers=headers(identity)
+        ).status_code
+        == 409
+    )
+    assert (
+        client.get(f"/v1/media-runs/{run_id}/audio/invalid", headers=headers(identity)).status_code
+        == 422
+    )
+    (directory / "speech.mp3").write_bytes(b"changed")
+    assert client.get(route, headers=headers(identity)).status_code == 409
+    (directory / "speech.mp3").write_bytes(b"x" * 12_000_001)
+    assert client.get(route, headers=headers(identity)).status_code == 409
+    assert executor == []
+
+
+@pytest.mark.parametrize("change", ["content", "profile", "run", "failed", "unknown"])
+def test_voice_preview_rejects_stale_or_failed_dependencies(client, media_run, executor, change):
+    identity, workflow, run_id = media_run
+    route, _, _ = saved_audio(media_run)
+    if change == "content":
+        draft = artifact_data(client, identity, workflow)["content_asset_versions"][0]["payload"]
+        revise(client, identity, workflow, draft)
+    elif change == "profile":
+        profile(identity, profile_payload(voice_id="changed-voice"))
+    elif change == "run":
+        start(identity, workflow, row(identity, "media_runs", run_id)["profile_id"])
+    else:
+        fail(identity, reserve(identity, run_id, "IMAGE_UPLOAD"), unknown=change == "unknown")
+    assert client.get(route, headers=headers(identity)).status_code == 409
+
+
+def test_audio_sql_wrapper_requires_context_current_speech_and_runtime_grant(
+    media_run, media_identities, executor, database
+):
+    identity, _, run_id = media_run
+    statement = "SELECT check_media_audio_access(:run)"
+    with engine().connect() as connection, pytest.raises(DBAPIError) as denied:
+        connection.execute(text(statement), {"run": run_id})
+    assert denied.value.orig.sqlstate == "42501"
+    with pytest.raises(DBAPIError) as missing:
+        sql(media_identities[1], statement, {"run": run_id})
+    assert missing.value.orig.sqlstate == "P0002"
+    with pytest.raises(DBAPIError):
+        sql(identity, statement, {"run": run_id})
+    saved_audio(media_run)
+    assert sql(identity, statement, {"run": run_id})["provider"] == "elevenlabs"
+    with database.connect() as connection:
+        assert connection.execute(
+            text(
+                "SELECT has_function_privilege('mediaos_runtime','public.check_media_audio_access(uuid)','EXECUTE')"
+            )
+        ).scalar_one()
+        assert not connection.execute(
+            text(
+                "SELECT has_function_privilege('mediaos_runtime','private.check_media_current(media_runs)','EXECUTE')"
+            )
+        ).scalar_one()
+        assert (
+            connection.execute(
+                text(
+                    "SELECT count(*) FROM pg_proc p, LATERAL aclexplode(p.proacl) a WHERE p.oid='public.check_media_audio_access(uuid)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE'"
+                )
+            ).scalar_one()
+            == 0
+        )
 
 
 def test_transient_compose_download_resumes_without_repeating_paid_stages(

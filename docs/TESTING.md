@@ -1,9 +1,11 @@
 # Test the local Media OS loops
 
 The current UI is [Creator Studio](CREATOR_STUDIO.md), replacing the JSON-first console.
-Use **Open workspace**, **Influencers**, **Content studio** and the story's **Content / Design /
-Video / Publish / Activity** tabs. Historical instructions below describe earlier handoffs.
-The schema head is now `0019`; migrate, seed and rebuild after updating. Creator creation is
+Sign in at `/app`, choose **Test your first creation**, or use **Influencers**, **Content studio**
+and the story's **Content / Design / Video / Publish / Activity** tabs. Follow the current
+[content and video testing guide](CONTENT_AND_VIDEO_TESTING.md). Historical instructions below
+describe earlier handoffs and do not establish current evidence freshness or provider readiness.
+The schema head is now `0024`; migrate and rebuild after updating. Creator creation is
 explicitly enabled with `ENABLE_EXTERNAL_CREATORS=true` in the local environment.
 
 Baseline commit `484ce5f` has now passed [hosted CI](https://github.com/growieai/mediaos/actions/runs/36044067134).

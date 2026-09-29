@@ -49,6 +49,8 @@ For the proposed speaking-presenter direction, see [Video preview](docs/VIDEO_PR
 it does not enable paid AI, speech generation or publishing.
 
 For the prepared M0–M2 review flow and local startup, see [Testing guide](docs/TESTING.md).
+For the current hosted profile → carousel → voice audition → final-video steps and real-provider
+dependencies, use [Test your first creation](docs/CONTENT_AND_VIDEO_TESTING.md).
 For rendered images and separate visual approval, see [Visual testing](docs/VISUAL_TESTING.md).
 
 Standalone, multi-tenant internal media workflow. Growie is the first seed tenant and Sofía the first influencer. Character behavior comes from versioned database configuration.

@@ -1,6 +1,7 @@
 """Private bounded media files; no database or provider credentials enter composition."""
 
 import hashlib
+import io
 import ipaddress
 import json
 import math
@@ -36,6 +37,17 @@ FINAL_CONTRACT = dict(
     sample_rate=48000,
     disclosure_burned_in=True,
 )
+# Immutable editorial preset, matching the versioned vertical platform recommendations.
+# Changing these coordinates requires a new layout version, never rewriting old receipts.
+LAYOUT_VERSION = "vertical-safe-v2"
+SAFE_BOUNDS = (72, 180, 900, 1560)
+TEXT_BOXES = {
+    "caption": (72, 1212, 900, 1416),
+    "disclosure": (72, 1440, 900, 1560),
+    "fact": (72, 380, 900, 1120),
+}
+TEXT_PADDING = 24
+TEXT_WIDTH = SAFE_BOUNDS[2] - SAFE_BOUNDS[0] - 2 * TEXT_PADDING
 
 
 class MediaFileError(ValueError):
@@ -259,7 +271,7 @@ def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
         raise MediaFileError("MEDIA_DOWNLOAD_FAILED") from None
 
 
-def _lines(text: str, font: ImageFont.FreeTypeFont) -> list[str]:
+def _lines(text: str, font: ImageFont.FreeTypeFont, width: int = TEXT_WIDTH) -> list[str]:
     missing = bytes(font.getmask("\U0010ffff"))
     if any(
         (unicodedata.category(c) in {"Cc", "Cf", "Cs"} and c not in "\n\r\t")
@@ -269,15 +281,207 @@ def _lines(text: str, font: ImageFont.FreeTypeFont) -> list[str]:
         raise MediaFileError("UNSUPPORTED_CAPTION_GLYPH")
     lines, line = [], ""
     for word in text.split():
-        if font.getlength(word) > 952:
+        if max(font.getlength(word), font.getbbox(word)[2] - font.getbbox(word)[0]) > width:
             raise MediaFileError("CAPTION_TOO_WIDE")
         candidate = f"{line} {word}" if line else word
-        if font.getlength(candidate) > 952:
+        if (
+            max(font.getlength(candidate), font.getbbox(candidate)[2] - font.getbbox(candidate)[0])
+            > width
+        ):
             lines.append(line)
             line = word
         else:
             line = candidate
     return [*lines, line]
+
+
+def _layout_fonts(regular: Path, bold: Path) -> tuple[dict, dict]:
+    try:
+        raw = {}
+        for name, path in (("regular", regular), ("bold", bold)):
+            path = _check(path)
+            if not 0 < path.stat().st_size <= 32_000_000:
+                raise MediaFileError("INVALID_MEDIA_FONT")
+            with path.open("rb") as stream:
+                raw[name] = stream.read(32_000_001)
+            if len(raw[name]) > 32_000_000:
+                raise MediaFileError("INVALID_MEDIA_FONT")
+        fonts = {
+            "caption": ImageFont.truetype(io.BytesIO(raw["bold"]), 54),
+            "disclosure": ImageFont.truetype(io.BytesIO(raw["regular"]), 32),
+            "fact": ImageFont.truetype(io.BytesIO(raw["bold"]), 72),
+        }
+        return fonts, {key: _hash(value) for key, value in raw.items()}
+    except OSError:
+        raise MediaFileError("INVALID_MEDIA_FONT") from None
+
+
+def _text_plan(text: str, kind: str, font: ImageFont.FreeTypeFont) -> dict:
+    box = TEXT_BOXES[kind]
+    lines = _lines(text, font, box[2] - box[0] - 2 * TEXT_PADDING)
+    if not text.strip() or len(lines) > (6 if kind == "fact" else 2):
+        raise MediaFileError("TEXT_LAYOUT_OVERFLOW")
+    extents = [font.getbbox(line, anchor="lt") for line in lines]
+    gap = {"caption": 12, "disclosure": 8, "fact": 18}[kind]
+    height = sum(bottom - top for _, top, _, bottom in extents) + gap * (len(lines) - 1)
+    if height > box[3] - box[1] - 2 * TEXT_PADDING:
+        raise MediaFileError("TEXT_LAYOUT_OVERFLOW")
+    y = box[1] + (box[3] - box[1] - height) // 2
+    runs = []
+    for line, (left, top, right, bottom) in zip(lines, extents, strict=True):
+        width, line_height = right - left, bottom - top
+        x = box[0] + (box[2] - box[0] - width) // 2
+        runs.append(
+            dict(text=line, origin=[x - left, y - top], bounds=[x, y, x + width, y + line_height])
+        )
+        y += line_height + gap
+    return dict(text=text, box=list(box), lines=runs)
+
+
+def _prepare_layout(script: dict, regular: Path, bold: Path) -> tuple[dict, dict]:
+    fonts, hashes = _layout_fonts(regular, bold)
+    _lines(script["text"], fonts["caption"])
+    _text_plan(script["disclosure"], "disclosure", fonts["disclosure"])
+    return dict(
+        version=LAYOUT_VERSION,
+        canvas=[1080, 1920],
+        safe_bounds=list(SAFE_BOUNDS),
+        text_boxes={key: list(value) for key, value in TEXT_BOXES.items()},
+        font_sha256=hashes,
+    ), fonts
+
+
+def preflight_layout(script: dict, regular_font: Path, bold_font: Path) -> dict:
+    """Reject unsupported narration/disclosure before spending; does not require audio."""
+    return _prepare_layout(script, regular_font, bold_font)[0]
+
+
+def _text_overlay(plan: dict, font: ImageFont.FreeTypeFont, *, fact: bool = False) -> Image.Image:
+    left, top, right, bottom = plan["box"]
+    overlay = Image.new("RGBA", (right - left, bottom - top))
+    draw = ImageDraw.Draw(overlay)
+    if not fact:
+        draw.rounded_rectangle(
+            (0, 0, right - left - 1, bottom - top - 1), radius=20, fill=(12, 24, 22, 240)
+        )
+    for line in plan["lines"]:
+        x, y = line["origin"]
+        draw.text(
+            (x - left, y - top),
+            line["text"],
+            font=font,
+            anchor="lt",
+            fill=(20, 50, 42, 255) if fact else "white",
+        )
+    return overlay
+
+
+def _validate_text_plan(plan: dict, expected: str, kind: str) -> None:
+    box = TEXT_BOXES[kind]
+    if (
+        not isinstance(plan, dict)
+        or set(plan) != {"text", "box", "lines"}
+        or plan["text"] != expected
+        or _json(plan["box"]) != _json(list(box))
+        or not isinstance(plan["lines"], list)
+        or not 1 <= len(plan["lines"]) <= (6 if kind == "fact" else 2)
+    ):
+        raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+    previous_bottom = box[1] + TEXT_PADDING
+    for line in plan["lines"]:
+        if (
+            not isinstance(line, dict)
+            or set(line) != {"text", "origin", "bounds"}
+            or not isinstance(line["text"], str)
+            or not line["text"].strip()
+            or not isinstance(line["origin"], list)
+            or len(line["origin"]) != 2
+            or not isinstance(line["bounds"], list)
+            or len(line["bounds"]) != 4
+            or any(type(value) is not int for value in [*line["origin"], *line["bounds"]])
+        ):
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        x, y, right, bottom = line["bounds"]
+        ox, oy = line["origin"]
+        if not (
+            box[0] + TEXT_PADDING <= x < right <= box[2] - TEXT_PADDING
+            and previous_bottom <= y < bottom <= box[3] - TEXT_PADDING
+            and box[0] <= ox < box[2]
+            and box[1] <= oy < box[3]
+        ):
+            raise MediaFileError("TEXT_LAYOUT_OVERFLOW")
+        previous_bottom = bottom
+    if " ".join(line["text"] for line in plan["lines"]) != " ".join(expected.split()):
+        raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+
+
+def _validate_layout(captions: dict, alignment: Alignment) -> None:
+    # Existing schema-1 receipts remain readable without claiming the new layout.
+    if type(captions.get("schema_version")) is int and captions["schema_version"] == 1:
+        if set(captions) != {"schema_version", "script", "text", "cues", "cutaways"}:
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        return
+    try:
+        if type(captions.get("schema_version")) is not int or captions["schema_version"] != 2:
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        if set(captions) != {
+            "schema_version",
+            "script",
+            "text",
+            "cues",
+            "cutaways",
+            "layout",
+            "text_layouts",
+        }:
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        layout = captions["layout"]
+        expected = dict(
+            version=LAYOUT_VERSION,
+            canvas=[1080, 1920],
+            safe_bounds=list(SAFE_BOUNDS),
+            text_boxes={key: list(value) for key, value in TEXT_BOXES.items()},
+            font_sha256=layout["font_sha256"],
+        )
+        if _json(layout) != _json(expected) or set(layout["font_sha256"]) != {"regular", "bold"}:
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        if any(
+            not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
+            for value in layout["font_sha256"].values()
+        ):
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        plans = captions["text_layouts"]
+        if set(plans) != {"captions", "disclosure", "facts"}:
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        if not isinstance(plans["captions"], list) or not isinstance(plans["facts"], list):
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        if len(plans["captions"]) != len(captions["cues"]) or len(plans["facts"]) != len(
+            captions["cutaways"]
+        ):
+            raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        offset = 0
+        for plan, cue in zip(plans["captions"], captions["cues"], strict=True):
+            if (
+                set(cue) != {"text", "start", "end"}
+                or not isinstance(cue["text"], str)
+                or not cue["text"]
+            ):
+                raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+            end = offset + len(cue["text"])
+            if (
+                any(type(cue[key]) not in (int, float) for key in ("start", "end"))
+                or cue["start"] != alignment.character_start_times_seconds[offset]
+                or cue["end"] != alignment.character_end_times_seconds[end - 1]
+            ):
+                raise MediaFileError("CAPTION_MISMATCH")
+            _validate_text_plan(plan, cue["text"], "caption")
+            offset = end
+        if offset != len(alignment.characters):
+            raise MediaFileError("CAPTION_MISMATCH")
+        _validate_text_plan(plans["disclosure"], captions["script"]["disclosure"], "disclosure")
+        for plan, fact in zip(plans["facts"], captions["cutaways"], strict=True):
+            _validate_text_plan(plan, fact["text"], "fact")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise MediaFileError("TEXT_LAYOUT_MISMATCH") from None
 
 
 def _captions(text: str, alignment: Alignment, font: ImageFont.FreeTypeFont) -> list[dict]:
@@ -356,13 +560,12 @@ def _cutaways(script: dict, alignment: Alignment, font: ImageFont.FreeTypeFont) 
     cards = []
     for fact in _fact_intervals(script, alignment):
         try:
-            lines = _lines(fact["text"], font)
+            _text_plan(fact["text"], "fact", font)
         except MediaFileError as exc:
-            if str(exc) == "CAPTION_TOO_WIDE":
+            if str(exc) in {"CAPTION_TOO_WIDE", "TEXT_LAYOUT_OVERFLOW"}:
                 continue
             raise
-        if len(lines) <= 6:
-            cards.append(fact)
+        cards.append(fact)
     return cards
 
 
@@ -371,43 +574,20 @@ def _encode(
     duration: float,
     cues: list[dict],
     cutaways: list[dict],
-    disclosure: str,
-    regular: Path,
-    bold: Path,
+    plans: dict,
+    fonts: dict,
 ) -> bytes:
-    font = ImageFont.truetype(str(_check(bold)), 54)
-    disclosure_font = ImageFont.truetype(str(_check(regular)), 32)
-    disclosure_lines = _lines(disclosure, disclosure_font)
-    if len(disclosure_lines) > 2 or not disclosure.strip():
-        raise MediaFileError("DISCLOSURE_TOO_WIDE")
-    overlays = []
-    for cue in cues:
-        overlay = Image.new("RGBA", (1080, 190))
-        draw = ImageDraw.Draw(overlay)
-        draw.rounded_rectangle((40, 10, 1040, 180), radius=20, fill=(12, 24, 22, 230))
-        for i, line in enumerate(_lines(cue["text"], font)):
-            draw.text((64, 30 + i * 65), line, font=font, fill="white")
-        overlays.append(overlay)
-    disclosure_overlay = Image.new("RGBA", (1080, 150))
-    draw = ImageDraw.Draw(disclosure_overlay)
-    draw.rectangle((0, 0, 1080, 150), fill=(12, 24, 22, 255))
-    for i, line in enumerate(disclosure_lines):
-        draw.text((64, 20 + i * 42), line, font=disclosure_font, fill="white")
-    card_font = ImageFont.truetype(str(_check(bold)), 72)
+    overlays = [_text_overlay(plan, fonts["caption"]) for plan in plans["captions"]]
+    disclosure_overlay = _text_overlay(plans["disclosure"], fonts["disclosure"])
     cards = []
-    for cutaway in cutaways:
+    for plan in plans["facts"]:
         card = Image.new("RGBA", (1080, 1920), (248, 245, 235, 255))
         draw = ImageDraw.Draw(card)
-        draw.rounded_rectangle((464, 340, 616, 352), radius=6, fill=(21, 90, 69, 255))
-        lines = _lines(cutaway["text"], card_font)
-        for i, line in enumerate(lines):
-            draw.text(
-                (540, 780 + (i - (len(lines) - 1) / 2) * 92),
-                line,
-                font=card_font,
-                anchor="mm",
-                fill=(20, 50, 42, 255),
-            )
+        center = (SAFE_BOUNDS[0] + SAFE_BOUNDS[2]) // 2
+        draw.rounded_rectangle(
+            (center - 76, 340, center + 76, 352), radius=6, fill=(21, 90, 69, 255)
+        )
+        card.alpha_composite(_text_overlay(plan, fonts["fact"], fact=True), tuple(plan["box"][:2]))
         cards.append(card)
     ffmpeg = _tool("ffmpeg")
     temporary = _check(directory) / f"{uuid4()}.partial.mp4"
@@ -467,9 +647,9 @@ def _encode(
                     break
             for cue, overlay in zip(cues, overlays, strict=True):
                 if cue["start"] <= index / 24 <= cue["end"]:
-                    frame.alpha_composite(overlay, (0, 1420))
+                    frame.alpha_composite(overlay, TEXT_BOXES["caption"][:2])
                     break
-            frame.alpha_composite(disclosure_overlay, (0, 1770))
+            frame.alpha_composite(disclosure_overlay, TEXT_BOXES["disclosure"][:2])
             encoder.stdin.write(frame.convert("RGB").tobytes())
         encoder.stdin.close()
         encoder.wait(timeout=30)
@@ -516,6 +696,13 @@ def compose(
         if any(cached.get(k) != v for k, v in identity.items()):
             raise MediaFileError("MEDIA_INTEGRITY_FAILED")
         validate_final(directory, cached)
+        sidecar = json.loads(
+            load_blob(directory, "captions.json", cached["captions_sha256"], 1_000_000)
+        )
+        if sidecar["schema_version"] == 2:
+            _, hashes = _layout_fonts(regular_font, bold_font)
+            if hashes != sidecar["layout"]["font_sha256"]:
+                raise MediaFileError("MEDIA_INTEGRITY_FAILED")
         return cached
     load_blob(directory, "speech.mp3", speech["audio_sha256"], 12_000_000)
     alignment = Alignment.model_validate_json(
@@ -523,25 +710,38 @@ def compose(
     )
     if "".join(alignment.characters) != script["text"]:
         raise MediaFileError("ALIGNMENT_MISMATCH")
+    layout, fonts = _prepare_layout(script, regular_font, bold_font)
+    cues = _captions(script["text"], alignment, fonts["caption"])
+    cutaways = _cutaways(script, alignment, fonts["fact"])
+    plans = dict(
+        captions=[_text_plan(cue["text"], "caption", fonts["caption"]) for cue in cues],
+        disclosure=_text_plan(script["disclosure"], "disclosure", fonts["disclosure"]),
+        facts=[_text_plan(card["text"], "fact", fonts["fact"]) for card in cutaways],
+    )
+    sidecar = dict(
+        schema_version=2,
+        script=script,
+        text=script["text"],
+        cues=cues,
+        cutaways=cutaways,
+        layout=layout,
+        text_layouts=plans,
+    )
+    _validate_layout(sidecar, alignment)
     source = _download(output_url, transport)
     _write(directory, "source.mp4", source)
     duration, _ = _probe(_file(directory, "source.mp4"), "source")
     if abs(duration - speech["duration_seconds"]) > 0.5:
         raise MediaFileError("VIDEO_AUDIO_DURATION_MISMATCH")
-    cues = _captions(script["text"], alignment, ImageFont.truetype(str(_check(bold_font)), 54))
-    cutaways = _cutaways(script, alignment, ImageFont.truetype(str(_check(bold_font)), 72))
-    captions = _json(
-        dict(schema_version=1, script=script, text=script["text"], cues=cues, cutaways=cutaways)
-    )
+    captions = _json(sidecar)
     _write(directory, "captions.json", captions)
     video = _encode(
         directory,
         speech["duration_seconds"],
         cues,
         cutaways,
-        script["disclosure"],
-        regular_font,
-        bold_font,
+        plans,
+        fonts,
     )
     _write(directory, "video.mp4", video)
     final_duration, _ = _probe(_file(directory, "video.mp4"), "final")
@@ -591,6 +791,7 @@ def validate_final(directory: Path, manifest: dict) -> bytes:
     cutaways = captions.get("cutaways")
     if not isinstance(cutaways, list) or cutaways != [c for c in candidates if c in cutaways]:
         raise MediaFileError("CUTAWAY_PROVENANCE_MISMATCH")
+    _validate_layout(captions, alignment)
     video = load_blob(directory, "video.mp4", manifest["video_sha256"], LIMIT)
     duration, _ = _probe(_file(directory, "video.mp4"), "final")
     if (
