@@ -3,6 +3,10 @@
 Verified on **2026-09-29**. Deployed application source:
 `77384938689a4202cf69d16daeb0b26e7e975487`.
 
+The console was subsequently updated to `70eb1629801a6ab712d23cdc06a6ff9d7d4822ea`
+on the same date. The API remains at the above revision. See the positioning follow-up
+below; the original implementation and verification evidence is retained as historical evidence.
+
 ## Delivered
 
 - Public product homepage with eight agent roles, workflow explanation, labeled design
@@ -110,3 +114,48 @@ off-site recovery and alerting remain separate gates. See
 No Wan model has been downloaded or benchmarked; no commercial quality or profitability claim
 is established by supplier pricing alone. The cost model recommends evaluating a $49 editorial
 tier plus metered premium video against a higher ten-video bundle before approving a public price.
+
+## Positioning follow-up: create your AI influencer
+
+Console source `70eb1629801a6ab712d23cdc06a6ff9d7d4822ea` is deployed. The public
+homepage now leads with **Create your AI influencer** and **Build a digital presence for
+your business or your clients**. The FAQ, page title, social-share image and README use
+the same creation wording. The product journey covers identity, content, review, social
+delivery and learning, with current availability shown beside the vision.
+
+The hero includes the existing fictional Sofía portrait in a **static concept storyboard**.
+Its caption explicitly says it is not a generated video or published post. The original
+2,137,617-byte PNG is served unchanged; SHA-256
+`93255d07d569fd4c27c9f99f5d98bd3745462e10c3f5d8265a0a40ab95043572`.
+The runtime reference pack's proposed approval status is unchanged. The image is served
+as a static Next.js import without a runtime image-cache write. Its roughly 2.1 MB transfer
+is a documented performance tradeoff; build-time optimized variants remain future work.
+
+Verification of this follow-up:
+
+- **322 frontend tests passed**, including six marketing checks. Production Docker build
+  and TypeScript checks passed against the exact committed source. A post-build label-display
+  command initially used incorrect Go-template syntax; the build succeeded, the helper was
+  corrected, and the activation independently validated the actual image's revision label.
+- **83 hosted checks passed**: 54 public-page/metadata/asset/auth-boundary checks plus
+  29 existing authenticated platform contracts. This includes the exact new headline, static
+  portrait hash, anonymous/forged workspace denial, cross-tenant API denial, mock mode and
+  disabled checkout/social flags. No provider generation or publishing was exercised.
+- Independent application and deployment review found no remaining material findings.
+  The rollback guard was corrected before activation to cover the configuration-swap window.
+- Only the console was replaced. API, Media OS PostgreSQL, ingress and the three existing
+  Growie staging containers retained their IDs, images and start timestamps. Schema remains
+  **0023**; no backend, migration, role, approval, entitlement or secret change was made.
+- New console: `sha256:495c687f404f7c89297d0da668d26c12cce6d2dc26b39b04d276f1bb51b967f9`.
+  Previous image and private deployment configuration are retained for recovery. The host
+  receipt records verification at `2026-09-29T15:35:22Z`.
+- The prior backend suite results above were not rerun for this frontend-only follow-up.
+  Fresh browser visual inspection was unavailable because the browser provider was
+  disconnected; SSR/build/hosted HTTP verification is not a fresh visual certification.
+  Hosted GitHub CI remains pending the previously requested public source/history approval.
+
+The [quality-first strategy](QUALITY_FIRST_MODEL_STRATEGY.md) now identifies provider
+candidates, a blind comparison and acceptance criteria, actual creative-copy/composition
+gaps, and a cost-per-accepted-output measurement plan. This is researched guidance, not
+a completed model benchmark. No paid provider was enabled or invoked, no model default
+was promoted, and no generated video quality claim is established by this marketing change.
