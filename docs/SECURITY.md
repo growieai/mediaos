@@ -215,3 +215,33 @@ configuration. Database validation independently rejects fabricated text or PASS
 Approval rechecks current parent evidence and serializes with content/source updates. A reviewed
 draft never authorizes dispatch. Auto-reply and DMs remain disabled; explicit social dispatch
 retains its separate gate. Creator setup does not grant community or publication permission.
+
+## Agent and entitlement boundaries (0022/0023)
+
+Organization profiles, cycles, attempts, proposals and audit records force tenant RLS. Runtime
+writes use guarded functions; immutable proposals reference the exact current editorial profile,
+opportunity version and evidence lineage. A claimed editor PASS cannot override the independent
+validator. Source text is untrusted data. Unsupported discovery never fabricates verification.
+Research is manually invoked or run through a bounded operator CLI; no scheduler is enabled.
+
+Billing enrollment, owner exemption, customer mapping and provider configuration require the
+separate maintenance role. Stable principal/account IDs establish ownership; an email string or
+tenant ADMIN role never grants platform-owner privileges. Restricted runtime code cannot insert
+entitlements or trusted subscription events. Signed Paddle callbacks are verified against the raw
+body, timestamp and maintenance-provisioned secret before effects; SQL independently verifies the
+signature. Event IDs, provider chronology and serialized reservations guard replay and races.
+
+Paddle sandbox and live accounts are isolated. Checkout readiness also requires the public client
+token and an exact verified recurring price. Browser success events never activate allowances.
+Unknown checkout/provider outcomes retain their reservations for reconciliation. Customer billing
+does not authorize text/media spend or social publishing, and paid providers remain off by default.
+
+Only POST `/v1/billing/paddle/webhook` joins the narrowly exposed provider ingress paths. General
+business APIs retain network restrictions, tenant authentication, and exact-origin cookie CSRF
+protection. Editorial profile PUT uses the same boundary. The Paddle SDK loads only after an
+authorized explicit checkout action; changing account scope closes the checkout and discards stale
+responses. The browser receives a public client token only, never a Paddle API key or signing secret.
+
+Media validation decodes files from tenant-owned persisted artifacts. No caller-supplied path,
+declared MIME type, dimensions or approved flag can substitute for the saved bytes. Rules expire
+and dispatch fails closed until the applicable policy is reviewed.

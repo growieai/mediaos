@@ -12,7 +12,7 @@ const creator = { id: id(1), name: "Saved Creator A", mission_id: id(2), opportu
 const workflow = { id: id(3), influencer_id: creator.id, mission_id: creator.mission_id, state: "AWAITING_APPROVAL", title: "Saved story A", source_snapshot_id: id(4), asset_version_id: id(5), research_version_id: id(6), qa_report_id: id(7), created_at: "2026-09-28T00:00:00Z", updated_at: "2026-09-28T00:00:00Z" };
 const category = { id: "business", name: "Business", description: "Verified business ideas", accent: "forest" };
 const icons = { default: () => null, categoryIcon: { business: "book" } };
-const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery"].map(name => {
+const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles"].map(name => {
   const component = () => null; Object.defineProperty(component, "name", { value: name }); return [`./${name}`, { default: component }];
 }));
 function exported(name, dependencies = {}) {
@@ -93,10 +93,10 @@ for (const mode of ["feature-disabled", "reviewer-only"]) {
 }
 
 test("mobile topbar exposes sign-out and clears all saved workspace state", () => {
-  const { host } = workspace(); connect(host); navigate(host, "Content studio"); click(host, "Create content"); assert.ok(child(host, "SourceComposer"));
+  const { host } = workspace(); connect(host); navigate(host, "Content studio"); click(host, "Create content"); assert.ok(child(host, "AgentWorkspace"));
   const topbar = elements(host.tree).find(node => node.type === "header" && node.props.className === "studio-topbar");
   assert.ok(elements(topbar).some(node => node.type === "button" && node.props["aria-label"] === "Sign out / switch access"));
-  click(host, "Sign out / switch access"); assert.equal(child(host, "SourceComposer"), undefined);
+  click(host, "Sign out / switch access"); assert.equal(child(host, "AgentWorkspace"), undefined); assert.equal(child(host, "SourceComposer"), undefined);
   assert.ok(!text(host.tree).includes("Workspace A")); assert.ok(!text(host.tree).includes(workflow.title));
 });
 
@@ -109,7 +109,7 @@ test("late workspace refresh cannot restore data after logout and another login"
 
 test("old content and creator callbacks cannot open another tenant's modals", async () => {
   const { host } = workspace(); connect(host); click(host, "Create new"); const oldCreator = child(host, "CreatorWizard").props.onCreated;
-  child(host, "CreatorWizard").props.onClose(); host.render(); navigate(host, "Content studio"); click(host, "Create content"); const oldRun = child(host, "SourceComposer").props.onCreated;
+  child(host, "CreatorWizard").props.onClose(); host.render(); navigate(host, "Content studio"); click(host, "Create content"); const oldRun = child(host, "AgentWorkspace").props.onCreated;
   click(host, "Sign out / switch access"); connect(host, secondSession); await oldRun({ ...workflow, title: "Private old callback" }); await oldCreator({ ...creator, name: "Private old creator" }); host.render();
   assert.equal(child(host, "ContentDetail"), undefined); assert.ok(!text(host.tree).includes("Private old"));
 });

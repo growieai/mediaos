@@ -533,4 +533,4 @@ def test_ingress_exposes_console_login_but_keeps_raw_api_network_restricted():
     # Signed provider callbacks retain their narrow method/path exceptions.
     assert caddy.index("handle @provider_get {") < caddy.index("handle @direct_api {")
     assert caddy.index("handle @provider_post {") < caddy.index("handle @direct_api {")
-    assert "\t\tmethod POST\n\t\tpath /v1/social/webhook\n" in caddy
+    assert "\t\tmethod POST\n\t\tpath /v1/social/webhook /v1/billing/paddle/webhook\n" in caddy

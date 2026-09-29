@@ -9,6 +9,7 @@ FIELDS = (
     "workflow_run_id",
     "skill_run_id",
     "ingestion_run_id",
+    "organization_cycle_id",
     "attempt",
     "state",
     "error_category",

@@ -98,6 +98,7 @@ def test_uvicorn_access_excludes_secret_request_targets(path):
         "workflow_run_id": "workflow-reference",
         "skill_run_id": "skill-reference",
         "ingestion_run_id": None,
+        "organization_cycle_id": None,
         "attempt": 2,
         "state": None,
         "error_category": None,

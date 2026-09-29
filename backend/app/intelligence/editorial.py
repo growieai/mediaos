@@ -100,7 +100,18 @@ def evaluate(repo, opportunity, mission_id):
     return results
 
 
-def start_opportunity_workflow(tenant, token, opportunity_id, request, correlation_id):
+def start_opportunity_workflow(
+    tenant,
+    token,
+    opportunity_id,
+    request,
+    correlation_id,
+    *,
+    expected_version_id=None,
+    expected_decision_id=None,
+    execute=True,
+    after_create=None,
+):
     with transaction(tenant, token) as repo:
         repo.require("OPERATOR")
         existing = repo.all("workflow_runs", idempotency_key=request.idempotency_key)
@@ -112,16 +123,42 @@ def start_opportunity_workflow(tenant, token, opportunity_id, request, correlati
                 and bindings[0]["audience_segment_id"] == request.audience_segment_id
                 and existing[0]["mission_id"] == request.mission_id
                 and existing[0]["influencer_id"] == request.influencer_id
+                and (
+                    expected_version_id is None
+                    or bindings[0]["opportunity_version_id"] == expected_version_id
+                )
+                and (
+                    expected_decision_id is None
+                    or bindings[0]["editorial_decision_id"] == expected_decision_id
+                )
             ):
+                if after_create:
+                    after_create(repo, existing[0])
                 return existing[0]
             raise ConflictError("Idempotency key is bound to a different editorial request")
         opportunity = repo.one("opportunities", id=opportunity_id)
+        if (
+            expected_version_id is not None
+            and opportunity["current_version_id"] != expected_version_id
+        ):
+            raise ConflictError("Opportunity changed; find fresh stories")
         repo.one("missions", id=request.mission_id, influencer_id=request.influencer_id)
         repo.one("audience_segments", id=request.audience_segment_id)
-        evaluated = evaluate(repo, opportunity, request.mission_id)
-        selected = next(
-            r for r in evaluated if r["audience_segment"]["id"] == request.audience_segment_id
-        )
+        if expected_decision_id is not None:
+            decision = repo.one("editorial_decisions", id=expected_decision_id)
+            score = repo.one("relevance_scores", id=decision["relevance_score_id"])
+            if (
+                score["opportunity_version_id"] != opportunity["current_version_id"]
+                or score["mission_id"] != request.mission_id
+                or score["audience_segment_id"] != request.audience_segment_id
+            ):
+                raise ConflictError("Editorial decision does not match the selected story revision")
+            selected = {"score": score, "decision": decision}
+        else:
+            evaluated = evaluate(repo, opportunity, request.mission_id)
+            selected = next(
+                r for r in evaluated if r["audience_segment"]["id"] == request.audience_segment_id
+            )
         if selected["decision"]["decision"] != "CREATE_CONTENT":
             # Decision must commit even when there is no workflow to create.
             selection_error = selected["decision"]["decision"]
@@ -176,6 +213,8 @@ def start_opportunity_workflow(tenant, token, opportunity_id, request, correlati
     def bind(repo, run):
         bindings = repo.all("workflow_opportunities", workflow_run_id=run["id"])
         if bindings:
+            if after_create:
+                after_create(repo, run)
             return
         repo.connection.execute(
             text(
@@ -190,6 +229,8 @@ def start_opportunity_workflow(tenant, token, opportunity_id, request, correlati
                 "context": context.model_dump_json(),
             },
         )
+        if after_create:
+            after_create(repo, run)
 
     run = create_run(tenant, token, typed(CreateRun, payload), correlation_id, after_create=bind)
-    return Runner(tenant, token).execute(run["id"])
+    return Runner(tenant, token).execute(run["id"]) if execute else run

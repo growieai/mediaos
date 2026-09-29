@@ -198,3 +198,29 @@ zero-cost telemetry and audit. SQL independently validates expected output; a ca
 an arbitrary reply or QA PASS. Approval is separate from parent content approval and ends only at
 REVIEWED_DRAFT. Parent revisions, source conflicts/expiry and newer reply revisions invalidate old
 approval attempts. Comment text cannot establish factual truth, individual eligibility or consent.
+
+## Agent organization and customer allowances
+
+Migration 0022 adds a generic orchestration layer around the existing intelligence and content
+services. A versioned skill registry assigns responsibilities, outcomes, validators and KPI names.
+The supervisor persists a bounded research cycle; researcher, editor and independent validator
+steps commit attempts and checkpoints. Editorial profiles support multiple categories, audience
+segments, geographies and topics. Unsupported source coverage produces a persisted next action.
+This is deterministic orchestration around typed skills, not an unconstrained model prompt.
+
+An accepted proposal references exact source, opportunity, score and profile revisions. Draft
+creation uses the existing persisted WorkflowRun, SkillRun, QA and human approval boundaries.
+Changing preferences or evidence invalidates old recommendations. The CEO cannot grant evidence
+verification, waive QA, approve content, grant entitlements or authorize a social post.
+
+Migration 0023 introduces maintenance-enrolled billing accounts, tenant links, influencer slots,
+immutable versioned plans, signed Paddle events and serialized usage reservations. Customer
+allowances complement existing provider budget controls; owner fee exemption does not remove
+provider budgets or content checks. Ordinary tenant administrators cannot grant themselves billing
+exemptions or change shared provider prices. Sandbox payment grants cannot fund real generation.
+
+Platform profiles are typed, versioned configuration with official documentation references and
+explicit editorial presets. The social service validates decoded bytes at preparation, approval
+and dispatch boundaries. Unsupported adapters remain disabled even if media passes a format check.
+See [agent organization](AGENT_ORGANIZATION.md), [billing](BILLING.md), and
+[platform policies](PLATFORM_MEDIA_POLICIES.md) for contracts and remaining live dependencies.

@@ -1,5 +1,9 @@
 # Customer platform review — 2026-09-29
 
+Implementation follow-up: see [the agentic platform report](AGENTIC_PLATFORM_IMPLEMENTATION_REPORT.md)
+for the delivered slice and its verification status. The original audit below is retained as
+planning context; external provider acceptance and broader source/platform coverage remain separate.
+
 Status: repository audit and proposed implementation sequence, not a delivered feature list.
 The existing hosted login/review platform remains operational. This review does not enable paid
 models, public signup, subscriptions or social dispatch. The owner explicitly authorized assigning

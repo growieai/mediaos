@@ -18,7 +18,7 @@ const identity = { email: "operator@example.test", tenant_id: "aaaaaaaa-aaaa-4aa
 const session = types.accountSession(identity);
 const data = { identity: { tenant_id: session.tenant, memberships: [{ roles: ["OPERATOR"] }] }, overview: { tenant_id: session.tenant, tenant_name: "Test workspace", counts: { influencers: 0, workflow_runs: 0, awaiting_approval: 0 }, workflows: [] }, influencers: [], creationEnabled: true, categories: [], accounts: { connections: [], revocations: [] }, dependencies: {} };
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", ...headers } });
-const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery"].map(name => [`./${name}`, { default: () => null }]));
+const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles"].map(name => [`./${name}`, { default: () => null }]));
 function studio(accountRequest, request) {
   return mount(load("studio/CreatorStudio.tsx", { "./Icons": { default: () => null, categoryIcon: {} }, ...stubs, "./types": { ...types, accountRequest, request: request || (async (_scope, route) => ({ context: data.identity, "studio/overview": data.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": data.accounts, "social/dependencies": {} })[route]) } }), {});
 }
@@ -224,3 +224,12 @@ test("console pages and login cannot be framed even without the hosted ingress",
   const rules = await config.headers(); const headers = Object.fromEntries(rules[0].headers.map(row => [row.key, row.value]));
   assert.equal(rules[0].source, "/:path*"); assert.equal(headers["Content-Security-Policy"], "frame-ancestors 'none'"); assert.equal(headers["X-Frame-Options"], "DENY"); assert.equal(headers["Referrer-Policy"], "no-referrer");
 });
+test("editorial profile PUT retains exact-origin CSRF and authenticated proxy boundaries", async () => withProxy(async calls => {
+  const cookie = "__Host-mediaos_session=" + "x".repeat(40);
+  const route = `organization/influencers/${identity.tenant_id}/profile`;
+  assert.equal(typeof proxy.PUT, "function");
+  const denied = await proxyRequest(route, "PUT", { Cookie: cookie, Origin: "https://attacker.example" }, "{}");
+  assert.equal(denied.status, 403); assert.equal(calls.length, 0);
+  const allowed = await proxyRequest(route, "PUT", { Cookie: cookie, Origin: process.env.AUTH_PUBLIC_ORIGIN }, "{}");
+  assert.equal(allowed.status, 200); assert.equal(calls[0][1].method, "PUT");
+}));

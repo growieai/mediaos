@@ -241,3 +241,27 @@ Migration 0015 pins `read_connection_id` on each INSIGHTS/RECONCILE job. A histo
 its original account, influencer and API-version provenance while a read may use a compatible
 current connection. Dispatch approvals never transfer. A plan with no provider jobs may receive
 an immutable REJECT after authorization; the prior authorization stays in history.
+
+
+## Agent organization (0022)
+
+`organization_skills` is the versioned capability/outcome/KPI registry. Maintenance-controlled
+`organization_source_coverage` maps generic category/country to supported connector types.
+Tenant-owned `organization_profiles` hold immutable editorial revisions. `organization_cycles`
+pin the profile, request hash and idempotency key; attempts and immutable attempt results retain
+each checkpoint. `organization_ingestions` links real ingestion runs without copying evidence.
+`organization_proposals` pins the evaluated opportunity and audience, verification outcome,
+expiry and recommended action. `organization_proposal_workflows` binds a durable content workflow
+per proposal. `organization_audit` records transitions. Runtime writes are guarded and tenant
+tables force RLS with composite tenant/parent ownership constraints.
+
+## Customer entitlements (0023)
+
+Billing accounts are maintenance-enrolled and linked to stable tenant/principal identities.
+Influencer slots record free/paid/owner entitlement independently from tenant ADMIN. Plan versions
+are immutable. Paddle customers, subscriptions, event receipts and checkout attempts retain provider
+IDs and environment. Signed events and chronology establish paid access; UI callbacks cannot.
+Usage reservations serialize allowance consumption per account/influencer/period and hold unknown
+provider outcomes. Database triggers enforce quotas at existing content/media execution boundaries,
+including direct runtime SQL attempts. See [billing](BILLING.md) for exact tables, settlement,
+sandbox isolation, owner exemptions and maintenance recovery.

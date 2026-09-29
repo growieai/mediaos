@@ -271,3 +271,26 @@ Immutable links are per-event checkpoints. An interrupted batch can be resumed t
 `POST /v1/social-publishes/{id}/comments/relink`; only an OPERATOR may request it. Relinking
 makes no provider/model call and grants no reply authorization. A relinking failure leaves
 the confirmed post intact and reports RETRY_REQUIRED.
+
+
+## Research organization
+
+`EditorialProfile revision -> QUEUED -> RUNNING -> supervisor.plan -> research.discover ->
+editor.select -> validator.evidence -> COMPLETED / NEEDS_INPUT`.
+
+Retryable failures enter RETRY_WAIT with a bounded persisted retry time; deterministic failures
+enter FAILED. Attempts and checkpoints survive interruption. Unsupported categories or missing
+credentials become explicit next actions. A manual request is tenant-idempotent; the optional
+bounded CLI can resume work but does not install a production scheduler.
+
+A verified proposal becomes a draft only through the existing opportunity-to-WorkflowRun path.
+Exact profile, opportunity and evidence revisions must still be current. Independent evidence
+validation may block the editor's recommendation. The carousel still needs factual QA, human
+content approval, visual review and a separately authorized exact platform publish plan.
+Research success never grants publication permission.
+
+Paddle allowances are reserved before enrolled-customer generation. Definitive failures can release
+unused allowance; uncertain provider outcomes retain it. Platform-format validation runs before
+publishing and again on every retry, and binds the current policy hash to the persisted attempt.
+See [organization](AGENT_ORGANIZATION.md), [billing](BILLING.md) and
+[format policies](PLATFORM_MEDIA_POLICIES.md) for state/validation contracts.

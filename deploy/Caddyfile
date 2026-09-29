@@ -41,7 +41,7 @@
 	}
 	@provider_post {
 		method POST
-		path /v1/social/webhook
+		path /v1/social/webhook /v1/billing/paddle/webhook
 	}
 	handle @provider_post {
 		reverse_proxy api:8000

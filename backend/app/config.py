@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
@@ -7,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_REVISION = "0021"
+SCHEMA_REVISION = "0023"
 
 
 class Settings(BaseSettings):
@@ -24,6 +25,13 @@ class Settings(BaseSettings):
     max_request_bytes: int = 262144
     max_skill_attempts: int = Field(default=3, ge=1, le=5)
     intelligence_tokens: SecretStr | None = None
+    organization_tokens: SecretStr | None = None
+    billing_checkout_enabled: bool = False
+    paddle_environment: Literal["sandbox", "live"] = "sandbox"
+    paddle_api_key: SecretStr | None = None
+    paddle_webhook_secret: SecretStr | None = None
+    paddle_price_id: str | None = None
+    paddle_client_token: str | None = None
     asset_storage_path: Path = REPO_ROOT / ".local" / "renders"
     media_storage_path: Path = REPO_ROOT / ".local" / "media"
     media_live_enabled: bool = False

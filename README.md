@@ -6,9 +6,17 @@ Instagram through the existing protected publishing flow. The [new design system
 uses distinct cover, evidence and closing layouts. [Content readiness](docs/CONTENT_READINESS.md)
 provides transparent suggestions, not a prediction of virality.
 
-Migrate through `0021` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
-creator setup, then rebuild/restart. Public signup and billing are not implemented. Mock
-operation needs no provider credentials; live account and provider dependencies remain explicit.
+Migrate through `0023` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
+creator setup, then rebuild/restart. The [agent organization](docs/AGENT_ORGANIZATION.md)
+prepares sourced story recommendations from supported connectors, with versioned editorial
+preferences, measured outcomes and independent validation. The manual source form remains optional.
+Public signup remains deferred. [Paddle billing](docs/BILLING.md) is gated pending account setup
+and live acceptance; no subscription charge occurs with the default configuration. Mock operation
+needs no AI credentials; source discovery still requires a configured trusted ingestion identity.
+
+The console's **AI team**, **Plan & usage**, and **Channels → Platform formats** screens show
+current capabilities and dependencies. [Platform media rules](docs/PLATFORM_MEDIA_POLICIES.md)
+check actual saved media and keep unsupported publishing integrations visibly deferred.
 
 The latest follow-up adds [reviewed signed handoff delivery](docs/CONVERSION_DELIVERY.md),
 administrator voice/budget setup and a [standalone deployment scaffold](docs/STANDALONE_DEPLOYMENT.md).

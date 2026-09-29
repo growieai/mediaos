@@ -14,6 +14,7 @@ from PIL import Image
 
 from app.db.repository import canonical_hash
 from app.media.files import media_directory
+from app.platforms.validation import require_pass, validate_images
 from app.rendering.schemas import RenderManifest
 from app.rendering.service import validate_files
 from app.social.schemas import PublishPlan, PublishSlide
@@ -85,6 +86,7 @@ def prepare(directory: Path, manifest: RenderManifest, connection: UUID, render:
         caption=manifest.caption.text,
         slides=slides,
     )
+    require_pass(validate_images("instagram.carousel", plan.caption, list(images.values())))
     return plan, images
 
 

@@ -220,3 +220,36 @@ Build/restart as usual. `python scripts/dev.py community-acceptance` composes th
 metrics acceptance with internal reply-review checks. Its report explicitly distinguishes internal
 operator requests, synthetic controls and simulated approver calls; no external messages are sent.
 No new dependency, secret or service is needed. See [COMMUNITY_TESTING.md](COMMUNITY_TESTING.md).
+
+
+## Agent organization, platform rules and billing
+
+Apply migrations through 0023 using the existing standalone database, rebuild the console and
+restart the API. No new runtime package is required. **Create content** opens the story team;
+**I have my own source** opens the existing detailed form. Edit multiple categories and content
+pillars in **Editorial direction**. **AI team** reports skills, measured outcomes and dependencies.
+**Plan & usage** shows server allowances; **Channels** lists platform presets and support status.
+
+For offline verification, run the normal full suite. Focused checks are:
+
+```powershell
+cd backend
+.venv/Scripts/python.exe -m pytest tests/test_organization.py tests/test_billing_integration.py tests/test_billing_unit.py tests/test_platform_integration.py tests/test_platform_policies.py
+cd ../apps/console
+npm test
+npm run build
+```
+
+The PostgreSQL test suite resets only the explicit test database. Run test processes sequentially
+against that database. Never use existing Growie infrastructure. Recorded source responses are
+fixtures, not production evidence. Offline tests send no social post and take no Paddle payment.
+
+Organization discovery uses the existing dedicated `INTELLIGENCE_TOKENS` mapping. Optional
+`ORGANIZATION_TOKENS` supports the bounded operator CLI described in the organization guide.
+Both contain server-only tokens. Leave AI mock mode, paid media and social flags at safe defaults.
+
+Keep `BILLING_CHECKOUT_ENABLED=false` until [billing setup](BILLING.md) is complete. Paddle needs a
+verified recurring price, account/customer binding, API key, raw webhook signing secret, approved
+checkout domain and matching public client token. Configure these only in ignored local/private
+server environment files. Sandbox acceptance remains separate from live payment approval.
+Never put credentials into screenshots, committed docs or console UI.

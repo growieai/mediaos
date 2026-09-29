@@ -18,6 +18,7 @@ from sqlalchemy.exc import DBAPIError
 from app.config import REPO_ROOT, get_settings
 from app.db.repository import Repository, canonical_hash, engine, transaction
 from app.media.service import _receipt
+from app.platforms.validation import require_pass, validate_images
 from app.rendering.schemas import RenderManifest
 from app.rendering.service import render_directory
 from app.services.workflows import ConflictError, typed
@@ -408,13 +409,22 @@ def review(tenant, token, pid, request: PublishDecision):
     with transaction(tenant, token) as repo:
         row = repo.one("social_publish_runs", id=pid)
         if request.decision == "AUTHORIZE_PUBLISH":
-            for index in range(1, len(row["plan"]["slides"]) + 1):
-                preview(repo, pid, index)
+            validate_platform_plan(tenant, pid, typed(PublishPlan, row["plan"]))
         repo.connection.execute(
             text("SELECT social_decide_publish(:id,CAST(:p AS jsonb))"),
             {"id": pid, "p": request.model_dump_json()},
         )
         return details(repo, pid)
+
+
+def validate_platform_plan(tenant, pid, plan: PublishPlan):
+    images = [
+        files.image_bytes(get_settings().social_storage_path, tenant, pid, plan, slide.index)
+        for slide in plan.slides
+    ]
+    result = validate_images("instagram.carousel", plan.caption, images, for_dispatch=True)
+    require_pass(result)
+    return result
 
 
 def image_url(tenant, row, index):
@@ -634,17 +644,25 @@ def execute(tenant, caller, pid):
                         stage, inputs = "POLL", {"container_id": container}
                         operation = partial(client.container_status, container)
                 assert operation is not None
+                # The persisted attempt fingerprint includes the current reviewed policy.
+                # All bytes are rechecked inside the failure-tracked attempt below.
+                from app.platforms.profiles import get_profile, policy_hash
+
+                profile = get_profile("instagram.carousel")
+                if profile is None:
+                    raise ConflictError("Instagram platform policy is unavailable")
+                inputs["platform_policy_hash"] = policy_hash(profile)
                 job = _reserve(conn, tenant, token, pid, stage, step, inputs)
                 invoked = False
                 try:
+                    validate_platform_plan(tenant, pid, plan)
                     if stage == "PUBLISH":
                         with conn.begin():
                             repo = Repository(conn, tenant, token)
                             conn.execute(
                                 text("SELECT social_guard_dispatch(:id)"), {"id": job["id"]}
                             )
-                            for slide in plan.slides:
-                                preview(repo, pid, slide.index)
+                            validate_platform_plan(tenant, pid, plan)
                             invoked = True
                             result = _result(operation())
                             _receipt(folder, job, result)
