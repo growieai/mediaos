@@ -294,3 +294,20 @@ unused allowance; uncertain provider outcomes retain it. Platform-format validat
 publishing and again on every retry, and binds the current policy hash to the persisted attempt.
 See [organization](AGENT_ORGANIZATION.md), [billing](BILLING.md) and
 [format policies](PLATFORM_MEDIA_POLICIES.md) for state/validation contracts.
+
+## Speech audition before presenter generation
+
+The optional audition action stops the existing media executor at `SPEECH_READY`. It commits
+the speech attempt, usage/reservation and immutable audio/alignment result before returning;
+it does not upload to or submit a presenter job. Repeating audition at the saved checkpoint
+does not generate speech again. A separate explicit continuation reuses those exact bytes.
+
+The authenticated audio route is bound to the successful speech hash and migration 0024's
+current tenant/source/content/profile guard. Changed parent content, a newer media/profile
+revision, revoked evidence or an ineligible terminal state blocks preview. Browser listening
+and acknowledgement are not a new approval record. The original internal execute route and
+final media QA → human media approval → approved export remain unchanged.
+
+New composition sidecars pin `vertical-safe-v2`, font hashes and measured text bounds. Old
+schema-1 receipts remain historical; successful recovery never relabels their layout or moves
+their approval onto new bytes. See [the test flow](CONTENT_AND_VIDEO_TESTING.md).

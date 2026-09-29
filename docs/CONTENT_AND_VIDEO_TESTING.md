@@ -18,7 +18,7 @@ current dependency status. Credential presence alone does not verify account acc
 | Content draft | Create content → Find stories for me, or I have my own source | Saved evidence, brief, carousel, QA and exact content review |
 | Carousel images | Saved story → Design | Exact rendered slides, visual review and approved ZIP download |
 | Speaking script | Saved story → Video | Ordered approved excerpts plus disclosure; saving a request makes no paid calls |
-| Speech audition | Video → generate speech → load audio preview | The saved provider audio for the exact script, before presenter generation |
+| Speech audition | Video → Generate voice preview → Load exact voice preview | The saved provider audio for the exact script, before presenter generation |
 | Final MP4 | Explicitly continue to presenter video, then preview and review | A real provider result composed with captions/disclosure, separately reviewed and downloadable after approval |
 
 The last two rows need configured providers and authorized spending. Automated tests use
@@ -63,6 +63,8 @@ Changing content requires new QA and approval.
 
 Open the approved story's **Video** tab. An administrator must configure the exact character
 reference, a voice/provider profile with verified current prices, and an expiring spend policy.
+The current character reference and media profile are required even to save a video request;
+the budget and enabled provider execution are additionally required to generate paid media.
 Provider keys stay in the server secret environment. See [speaking-video setup](SPEAKING_VIDEO.md).
 The chosen Sofía voice is Sara Martin, ID `ODO4sbmD3pTjhgRVVRP6`; it is configuration data,
 not a hard-coded generic default. Account access and commercial rights still need verification.
