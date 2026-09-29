@@ -1,5 +1,11 @@
 # Growie Media OS
 
+**Hire your AI influencer. Build a digital presence for your business or your clients.**
+The public story now leads with this outcome, with the live pilot and upcoming video/social
+capabilities distinguished. The [quality-first model strategy](docs/QUALITY_FIRST_MODEL_STRATEGY.md)
+defines the first finished-video target, candidate providers, evaluation criteria and the
+implementation gaps; it is not a claim that paid model quality has been demonstrated.
+
 The public website now presents the product at `/`, proposed plan structure at `/pricing`,
 and seven policy pages. `/login` leads to the server-authenticated `/app` workspace.
 Public pricing remains under review: see the [unit economics and model strategy](docs/UNIT_ECONOMICS_AND_MODEL_STRATEGY.md)

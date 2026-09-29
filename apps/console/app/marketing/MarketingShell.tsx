@@ -37,7 +37,7 @@ export default function MarketingShell({ children, active }: { children: ReactNo
     <main id="main-content" tabIndex={-1}>{children}</main>
     <footer className={styles.footer}>
       <div className={styles.footerTop}>
-        <div className={styles.footerIntro}><Brand /><p>A point of view.<br />A whole team behind it.</p></div>
+        <div className={styles.footerIntro}><Brand /><p>Your brand. Your AI influencer.<br />A team behind your digital presence.</p></div>
         <div><h2>Explore</h2><a href="/#how-it-works">The platform</a><a href="/#your-team">Your AI team</a><a href="/pricing">Pricing</a><a href="/login">Sign in</a></div>
         <div><h2>Trust & policies</h2>{footerLinks.slice(0, 4).map(([href, label]) => <a key={href} href={href}>{label}</a>)}</div>
         <div><h2>Get in touch</h2><a href="mailto:info@techizta.com">info@techizta.com <Arrow diagonal /></a><p>Access, support & privacy inquiries</p>{footerLinks.slice(4).map(([href, label]) => <a key={href} href={href}>{label}</a>)}</div>

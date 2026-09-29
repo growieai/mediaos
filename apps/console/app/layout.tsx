@@ -3,8 +3,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mediaos.growie.ai"),
-  title: "Media OS · Your AI creator team",
-  description: "Build a distinctive AI creator. Bring research, content and human review together in one accountable workspace. Explore the Media OS invited pilot.",
+  title: "Hire your AI influencer · Media OS",
+  description: "Build a digital presence for your business or your clients. Meet Media OS: AI influencer identities, content creation and a path to approved social publishing. Explore early access.",
   applicationName: "Media OS",
   openGraph: { type: "website", siteName: "Media OS", locale: "en_US" },
   twitter: { card: "summary_large_image" },
