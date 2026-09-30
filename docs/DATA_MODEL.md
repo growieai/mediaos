@@ -274,3 +274,11 @@ reuses current source/content/profile validation, and returns only the hash-vali
 SPEECH job result for an eligible run. The API additionally requires the exact requested audio
 hash and verifies bounded private MP3 bytes. It cannot read another tenant's speech, accept
 stale content, approve a media run or authorize spending. No tables or workflow states are added.
+
+## Video planning persistence
+
+Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
+plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
+from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
+controls remain intact. See [video planning](VIDEO_PLANNING.md) for contracts, states, API routes and
+remaining real-quality acceptance.

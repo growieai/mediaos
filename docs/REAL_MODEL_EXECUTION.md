@@ -1,6 +1,6 @@
 # Optional real text execution
 
-Mock mode remains the default and does not require an AI account. This implementation enables only `content.carousel` through the OpenAI Responses API. Research extraction, verification, brief construction, evidence checks, dates, workflow transitions, QA and approval remain deterministic. No real API call was used to verify this integration; tests intercept HTTP locally.
+Mock mode remains the default and does not require an AI account. The OpenAI Responses API can execute the bounded `content.carousel` selector and the separately opted-in `video.write_script` writer. Research extraction, verification, brief construction, evidence checks, dates, workflow transitions, QA and approval remain deterministic. No real API call was used to verify this integration; tests intercept HTTP locally.
 
 The creator uses a strict `CreatorPlan` schema to select and order verified fact IDs and approved creative-template IDs. Deterministic assembly copies exact sourced factual text and approved templates into the carousel. The model cannot write new claims, invent fact IDs, omit the required disclosure, choose an unapproved CTA, or approve its result. This deliberately bounded first integration provides editorial selection; unrestricted model-authored copy is deferred.
 
@@ -45,3 +45,23 @@ The adapter uses a fixed HTTPS API host, `store: false`, no redirects, no enviro
 The focused suites cover strict output and input limits, policy validation, committed attempts before network I/O, nullable billing, retry/resume and interruption, concurrent budget and tenant restrictions, immutable source attestation during inference, unsupported claims, and the unchanged human approval transition. Normal tests require no provider credentials or external network. Live paid verification remains a dependency until the user configures credentials, a model and an explicit policy.
 
 Official references: [Responses API](https://developers.openai.com/api/reference/python/resources/responses/methods/create), [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [API error codes](https://developers.openai.com/api/docs/guides/error-codes).
+
+## Optional video writer
+
+Migration `0027` adds immutable `video_model_attempts`. A video plan pins its brief, current
+approved factual claims, influencer configuration and research uncertainty. The writer receives
+that typed context plus its versioned prompt and returns a strict `VideoScriptProposal` schema 2.
+Factual text must quote one allowed fact exactly; generated creative text requires separate human
+classification. The deterministic validator and exact script approval remain mandatory.
+
+`PlanRequest.allow_model_spend=true`, `model_policy_id`, and `model_policy_limit_usd` must pin the
+policy shown to the user. Reservation rejects replaced policies or costs above that acknowledged
+limit before network I/O. Carousel and video attempts share the same tenant/day and workflow
+call/USD ceilings and advisory lock. Every video model reservation is committed with its SkillRun,
+CostEvent and audit before the single call; provider usage and typed output are completed atomically.
+Failed or UNKNOWN attempts retain reservations. A running attempt after restart becomes UNKNOWN;
+no automatic paid replay is permitted, including HTTP429. A deliberate new draft requires fresh
+consent and remaining shared budget. Actual billed cost remains unknown until reconciliation.
+
+This is an optional integration, not a proven premium-video result. Normal verification intercepts
+provider HTTP. The hosted deployment stays in mock mode with paid provider execution disabled.

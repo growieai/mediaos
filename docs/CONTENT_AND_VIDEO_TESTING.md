@@ -69,10 +69,21 @@ Provider keys stay in the server secret environment. See [speaking-video setup](
 The chosen Sof√≠a voice is Sara Martin, ID `ODO4sbmD3pTjhgRVVRP6`; it is configuration data,
 not a hard-coded generic default. Account access and commercial rights still need verification.
 
-Prepare a request by selecting approved excerpts in speaking order. Inspect the entire saved
-script, including disclosure. This writer currently selects exact evidence and configured
-creative text: it does not yet author a bespoke, independently verified original screenplay.
-Use a short first sample so dates, amounts, pronunciation and pacing can be reviewed clearly.
+Choose **Draft video plan**. The audience and objective are prefilled from the influencer's
+configuration; adjust the angle and duration (20ñ60 seconds). Review the saved brief, complete
+spoken blocks, exact fact references, shot plan and validator findings. Mock mode creates a
+clearly labeled rehearsal. With real text execution deliberately enabled, one paid structured
+writer call additionally requires consent bound to the displayed policy ID and USD ceiling.
+A script draft is not a video or an automatic permission to generate one.
+
+An APPROVER must inspect every creative block and attest that it is non-factual, then confirm
+evidence, story, shots and disclosure for the exact script hash. Only a current approved plan
+can **Prepare voice/video request**, which makes no paid call. A changed plan, parent content,
+source, voice profile or character reference invalidates downstream use. Review the server's
+provisional costs before audition. An unusable fact card needs a revised script/shot choice;
+complete exact evidence may instead be spoken on a presenter shot. Actual audio timing is
+checked again before any presenter upload/submission. Legacy excerpts remain history; creating
+a new video plan prevents their reuse for new execution or export.
 
 Generate speech only, then play the exact saved audio. Listen for omitted/repeated words,
 incorrect names or figures, unnatural pacing and unsuitable accent. A repeat/resume must reuse
@@ -114,8 +125,9 @@ presenter, cutaways and final editing. A model name or passing fixture suite can
 "best" output. The release criterion is a real, accepted sample with measured quality and cost.
 
 Current generated cutaways are deterministic fact cards. The speaking workflow does not yet
-dispatch Higgsfield generative B-roll. Bespoke creative-copy proposals with independent factual
-verification, new portrait creation, advanced shot design and provider comparisons remain work.
+dispatch Higgsfield generative B-roll. The new script writer can draft creative narration, but an independent human must classify it
+as non-factual. New portrait creation, generated B-roll, advanced motion direction and provider
+comparisons remain work.
 The supervisor cannot bypass provenance, exact revisions, QA, spending limits or human approval.
 
 For the first real audition, configure ElevenLabs and verify voice access/current rates. For

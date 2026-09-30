@@ -27,14 +27,15 @@ function click(host, name) {
 test("guide distinguishes persisted identities, practice source text and paid media without automatic actions", () => {
   const { host, actions } = view();
   assert.equal(host.tree.props.title, "Test your first creation");
-  assert.equal(elements(host.tree).filter(row => row.type === "li").length, 4);
+  assert.equal(elements(host.tree).filter(row => row.type === "li").length, 5);
   assert.match(text(host.tree), /Text drafting: mock mode/);
   assert.match(text(host.tree), /Paid voice and video have separate controls/);
   assert.match(text(host.tree), /It does not generate a face, voice or video/);
   assert.match(text(host.tree), /Creator A: identity saved\. No portrait reference configured/);
   assert.match(text(host.tree), /cannot become verified evidence or pass publication approval/);
-  assert.match(text(host.tree), /not a finished talking video/);
-  assert.match(text(host.tree), /Approval does not post anything/);
+  assert.match(text(host.tree), /must approve the exact script and shots before Prepare approved video/);
+  assert.match(text(host.tree), /Approval and downloading do not post anything/);
+  assert.match(text(host.tree), /does not publish videos to social channels/);
   assert.equal(elements(host.tree).filter(row => ["form", "video", "audio", "iframe"].includes(row.type)).length, 0);
   assert.deepEqual(actions, []);
 });
@@ -59,7 +60,7 @@ test("story selection stays tied to its influencer and cannot carry approval to 
   assert.equal(button(host, "Open saved story").props.disabled, true);
   assert.doesNotMatch(text(host.tree), /Unverified story/);
   change(host, "Saved story to test", story.id);
-  assert.match(text(host.tree), /Content is approved; voice, video and final media review are separate/);
+  assert.match(text(host.tree), /Content is approved; the video plan, voice audition and finished output each have separate review steps/);
   click(host, "Open saved story"); assert.deepEqual(actions, [{ type: "story", workflowId: story.id }]);
   change(host, "Follow an influencer", second.id);
   assert.equal(button(host, "Open saved story").props.disabled, true);
@@ -96,9 +97,11 @@ test("empty and feature-disabled workspaces retain honest navigation and cannot 
 
 test("guide describes audition before video spend and exact output review before download", () => {
   const { host } = view(); const copy = text(host.tree);
+  assert.ok(copy.indexOf("Draft video plan") < copy.indexOf("approve the exact script and shots"));
+  assert.ok(copy.indexOf("Prepare approved video (no paid calls)") < copy.indexOf("Generate voice preview"));
   assert.ok(copy.indexOf("Generate voice preview") < copy.indexOf("Load exact voice preview"));
   assert.ok(copy.indexOf("Load exact voice preview") < copy.indexOf("Continue to paid video"));
-  assert.match(copy, /script from the exact approved excerpts/);
+  assert.match(copy, /source facts, disclosure, shot plan and independent validation findings/);
   assert.match(copy, /provider access and an authorized budget/);
   assert.match(copy, /Load exact video preview/);
   assert.match(copy, /face, voice, lip sync, captions and AI disclosure/);

@@ -110,7 +110,7 @@ class Transport:
                         }.get(
                             status,
                             "UNKNOWN_OUTCOME"
-                            if ambiguous and status >= 500
+                            if ambiguous and (status == 409 or status >= 500)
                             else "PROVIDER_UNAVAILABLE",
                         )
                         retry_after = response.headers.get("retry-after", "")

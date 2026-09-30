@@ -37,7 +37,9 @@ from app.config import get_settings
 from app.db.repository import engine
 from app.media import service
 from app.media.files import MediaFileError
+from app.media.timeline import TimelineError
 from app.media_providers.http import ProviderError
+from app.media_providers.schemas import SubmittedJob
 from app.services.workflows import ConflictError
 
 
@@ -56,6 +58,7 @@ def executor(monkeypatch, media_run, tmp_path):
     monkeypatch.setattr(service.shutil, "which", lambda _: "test-executable")
     # These are orchestration-only receipts. Actual decoding is covered in test_media_files.
     monkeypatch.setattr(service.files, "validate_speech", lambda *args: 1.0)
+    monkeypatch.setattr(service.files, "preflight_speech_layout", lambda *args: {})
     calls = []
 
     def invoke(directory, saved, job, *args):
@@ -281,6 +284,74 @@ def test_existing_speech_is_rechecked_before_paid_avatar_reservation(
     assert len(jobs) == 3
     assert {job["stage"] for job in jobs} == {"SPEECH", "IMAGE_UPLOAD", "AUDIO_UPLOAD"}
     assert row(identity, "media_runs", run_id)["status"] == "ASSETS_READY"
+
+
+@pytest.mark.parametrize("checkpoint", ["SPEECH_READY", "ASSETS_READY"])
+def test_timeline_revision_returns_safe_findings_before_upload_or_paid_avatar(
+    client, media_run, executor, monkeypatch, checkpoint
+):
+    identity, _, run_id = media_run
+    stages = (
+        ["SPEECH"] if checkpoint == "SPEECH_READY" else ["SPEECH", "IMAGE_UPLOAD", "AUDIO_UPLOAD"]
+    )
+    for stage in stages:
+        finish(
+            identity, reserve(identity, run_id, stage), synthetic_result(identity, run_id, stage)
+        )
+
+    def reject(*args):
+        raise service.files.MediaTimelineError(
+            TimelineError(
+                "FACT_CARD_READING_TIME", "fact-1", required_seconds=5.0, available_seconds=2.0
+            )
+        )
+
+    monkeypatch.setattr(service.files, "preflight_speech_layout", reject)
+    response = client.post(f"/v1/media-runs/{run_id}/execute", headers=headers(identity))
+    assert response.status_code == 409
+    assert "FACT_CARD_READING_TIME" in response.text and "revise the script" in response.text
+    assert executor == []
+    assert len(records(identity, "media_jobs", run_id)) == len(stages)
+    assert row(identity, "media_runs", run_id)["status"] == checkpoint
+
+
+def test_paid_avatar_receives_exact_persisted_submission_contract(media_run, monkeypatch, tmp_path):
+    identity, _, run_id = media_run
+    for stage in ("SPEECH", "IMAGE_UPLOAD", "AUDIO_UPLOAD"):
+        finish(
+            identity, reserve(identity, run_id, stage), synthetic_result(identity, run_id, stage)
+        )
+    job = row(identity, "media_jobs", reserve(identity, run_id, "AVATAR_SUBMIT"))
+    settings = get_settings().model_copy(update={"heygen_api_key": SecretStr("test-only-key")})
+    monkeypatch.setattr(service, "get_settings", lambda: settings)
+    calls = []
+
+    class Presenter:
+        def __init__(self, key):
+            pass
+
+        def create(self, image, audio, *, submission):
+            calls.append((image, audio, submission))
+            assert (
+                row(identity, "media_jobs", job["id"])["input"]["heygen_submission"] == submission
+            )
+            return SubmittedJob(request_id="synthetic-avatar", status="QUEUED")
+
+    monkeypatch.setattr(service, "HeyGen", Presenter)
+    result = service._invoke(
+        tmp_path,
+        row(identity, "media_runs", run_id),
+        job,
+        {},
+        None,
+        None,
+        {
+            stage: synthetic_result(identity, run_id, stage)
+            for stage in ("IMAGE_UPLOAD", "AUDIO_UPLOAD")
+        },
+    )
+    assert result["request_id"] == "synthetic-avatar"
+    assert calls == [("synthetic-image", "synthetic-audio", job["input"]["heygen_submission"])]
 
 
 def saved_audio(media_run):

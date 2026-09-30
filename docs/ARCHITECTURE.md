@@ -232,3 +232,11 @@ explicit editorial presets. The social service validates decoded bytes at prepar
 and dispatch boundaries. Unsupported adapters remain disabled even if media passes a format check.
 See [agent organization](AGENT_ORGANIZATION.md), [billing](BILLING.md), and
 [platform policies](PLATFORM_MEDIA_POLICIES.md) for contracts and remaining live dependencies.
+
+## Video planning and execution boundaries
+
+Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
+plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
+from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
+controls remain intact. See [video planning](VIDEO_PLANNING.md) for contracts, states, API routes and
+remaining real-quality acceptance.

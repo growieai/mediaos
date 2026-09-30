@@ -64,6 +64,13 @@ def dependencies():
 
 def details(repo: Repository, run_id: UUID):
     row = repo.one("media_runs", id=run_id)
+    row["plan_current"] = (
+        repo.connection.execute(
+            text("SELECT video_plan_current(:id)"), {"id": row["video_plan_id"]}
+        ).scalar_one()
+        if row["video_plan_id"]
+        else not bool(repo.all("video_plans", workflow_run_id=row["workflow_run_id"]))
+    )
     jobs = repo.all("media_jobs", media_run_id=run_id)
     # Signed provider URLs and filesystem locations never reach the console/logs.
     for job in jobs:
@@ -256,6 +263,18 @@ def _portrait(reference: Path | None, expected: str) -> tuple[bytes, str]:
         ) from None
 
 
+def _timeline_conflict(error: files.MediaTimelineError) -> ConflictError:
+    findings = "; ".join(
+        str(finding.get("code", "TIMELINE_REVISION_REQUIRED"))[:80]
+        + ": "
+        + str(finding.get("message", "Revise the approved video timeline."))[:240]
+        for finding in error.findings[:5]
+    )
+    return ConflictError(
+        "Video timeline needs revision before paid presenter generation. " + findings
+    )
+
+
 def _invoke(directory, row, job, profile, cfg, reference, successes):
     settings = get_settings()
     stage = job["stage"]
@@ -286,7 +305,9 @@ def _invoke(directory, row, job, profile, cfg, reference, successes):
         }
     if stage == "AVATAR_SUBMIT":
         submitted = avatar.create(
-            successes["IMAGE_UPLOAD"]["asset_id"], successes["AUDIO_UPLOAD"]["asset_id"]
+            successes["IMAGE_UPLOAD"]["asset_id"],
+            successes["AUDIO_UPLOAD"]["asset_id"],
+            submission=job["input"].get("heygen_submission"),
         )
         return {"schema_version": 1, "provider": "heygen", **submitted.model_dump(mode="json")}
     if stage == "AVATAR_POLL":
@@ -394,6 +415,8 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                         files.preflight_layout(
                             row["script"], Path(cfg.regular_font_path), Path(cfg.bold_font_path)
                         )
+                    except files.MediaTimelineError as exc:
+                        raise _timeline_conflict(exc) from None
                     except files.MediaFileError:
                         raise ConflictError("Media layout must pass before paid speech") from None
                 if row["status"] == "ASSETS_READY":
@@ -402,6 +425,21 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                     except files.MediaFileError:
                         raise ConflictError(
                             "Saved speech must contain decodable, non-silent audio before paid video"
+                        ) from None
+                if row["status"] in {"SPEECH_READY", "ASSETS_READY"}:
+                    try:
+                        files.preflight_speech_layout(
+                            directory,
+                            row["script"],
+                            successes["SPEECH"],
+                            Path(cfg.regular_font_path),
+                            Path(cfg.bold_font_path),
+                        )
+                    except files.MediaTimelineError as exc:
+                        raise _timeline_conflict(exc) from None
+                    except files.MediaFileError:
+                        raise ConflictError(
+                            "Saved speech timing must pass before paid presenter generation"
                         ) from None
                 with conn.begin():
                     repo = Repository(conn, tenant, token)

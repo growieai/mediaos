@@ -4,7 +4,7 @@ const test = require("node:test");
 const { load, mount, elements, text, field, change, form, submit, deferred } = require("./component-harness.cjs");
 
 const MediaSetup = load("MediaSetup.tsx");
-const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: MediaSetup } });
+const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: MediaSetup }, "./VideoPlanning": { default: () => null } });
 
 const configurations = [
   { id: "visual-old", version: 1, payload: { display_name: "Old" } },

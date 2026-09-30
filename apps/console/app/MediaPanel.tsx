@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MediaSetup from "./MediaSetup";
+import VideoPlanning, { type VideoEstimate } from "./VideoPlanning";
 
 type Workflow = { id: string; influencer_id: string; state: string; asset_version_id: string | null; research_version_id: string | null; qa_report_id: string | null };
 type TextChoice = { path: string; text: string; kind: string };
@@ -9,7 +10,7 @@ type Profile = { id: string; version: number; visual_config_version_id: string; 
 type VisualConfiguration = { id: string; version: number };
 type Policy = { id: string; version: number; enabled: boolean; per_run_usd: string | number; per_day_usd: string | number; expires_at: string };
 type Job = { id: string; stage: string; status: string; attempt: number; provider: string; expected_max_cost: string | number; actual_cost: string | number | null; retry_at: string | null; error_category: string | null; result?: { audio_sha256?: string } | null };
-type MediaRun = { id: string; sequence: number; status: string; profile_id: string; visual_config_version_id: string; asset_version_id: string; research_version_id: string; qa_report_id: string; script_hash: string; script: { text: string; disclosure: string }; manifest_hash: string | null; manifest: Record<string, unknown> | null; qa_result: { status: string; findings: unknown[] } | null; next_poll_at: string | null; error_category: string | null; jobs: Job[]; approvals: { id: string; decision: string; created_at: string; comment: string | null }[] };
+type MediaRun = { id: string; sequence: number; status: string; video_plan_id: string | null; plan_current: boolean; profile_id: string; visual_config_version_id: string; asset_version_id: string; research_version_id: string; qa_report_id: string; script_hash: string; script: { text: string; disclosure: string }; manifest_hash: string | null; manifest: Record<string, unknown> | null; qa_result: { status: string; findings: unknown[] } | null; next_poll_at: string | null; error_category: string | null; jobs: Job[]; approvals: { id: string; decision: string; created_at: string; comment: string | null }[] };
 type Collection = { profiles: Profile[]; configurations: VisualConfiguration[]; spend_policies: Policy[]; dependencies: Record<string, unknown>; runs: MediaRun[] };
 type Checks = { identity: boolean; voice: boolean; lip_sync: boolean; captions: boolean; disclosure: boolean };
 type Props = { tenant: string; token: string; run: Workflow; operator: boolean; approver: boolean; admin: boolean; choices: TextChoice[] };
@@ -40,6 +41,10 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
   const [audioPreview, setAudioPreview] = useState<{ identity: string; url: string } | null>(null);
   const [listened, setListened] = useState<string | null>(null);
   const [voiceAcknowledgement, setVoiceAcknowledgement] = useState<string | null>(null);
+  const [estimate, setEstimate] = useState<{ identity: string; data: VideoEstimate } | null>(null);
+  const [estimateError, setEstimateError] = useState("");
+  const [estimateRevision, setEstimateRevision] = useState(0);
+  const [hasVideoPlans, setHasVideoPlans] = useState(false);
   const scope = useMemo(() => ({}), [tenant, token, run.id, run.asset_version_id, run.research_version_id, run.qa_report_id, run.state, operator, approver, admin]);
   const active = useRef(scope); active.current = scope;
   const controller = useRef<AbortController | null>(null);
@@ -69,7 +74,7 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
     if (active.current !== scope || controller.current?.signal.aborted) return;
     data.profiles.sort((a, b) => b.version - a.version); data.runs.sort((a, b) => b.sequence - a.sequence);
     visual.configurations.sort((a, b) => b.version - a.version);
-    setCollection({ ...data, configurations: visual.configurations });
+    setCollection({ ...data, configurations: visual.configurations }); setEstimateRevision(old => old + 1);
     setProfileId(data.profiles[0]?.visual_config_version_id === visual.configurations[0]?.id ? data.profiles[0]?.id ?? "" : "");
     setMediaId(old => data.runs.some(r => r.id === preferred) ? preferred! : data.runs.some(r => r.id === old) ? old : data.runs[0]?.id ?? "");
   }, [json, run.id, scope]);
@@ -77,8 +82,8 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
   useEffect(() => {
     const abort = new AbortController(); controller.current = abort;
     inFlight.current = null;
-    setCollection(empty); setProfileId(""); setSelectedPaths([]); setMediaId(""); setBusy(false); setMessage("");
-    setSpendAcknowledgement(null); setChecks(emptyChecks()); setComment(""); setPreview(null); setAudioPreview(null); setListened(null); setVoiceAcknowledgement(null); keys.current.clear();
+    setCollection(empty); setProfileId(""); setSelectedPaths([]); setMediaId(""); setBusy(false); setMessage(""); setHasVideoPlans(false);
+    setSpendAcknowledgement(null); setChecks(emptyChecks()); setComment(""); setPreview(null); setAudioPreview(null); setListened(null); setVoiceAcknowledgement(null); setEstimate(null); setEstimateError(""); keys.current.clear();
     load().catch(error => { if (active.current === scope && !abort.signal.aborted) setMessage(error instanceof Error ? error.message : "Could not load media runs."); });
     return () => { abort.abort(); for (const url of urls.current) URL.revokeObjectURL(url); urls.current.clear(); };
   }, [load, scope]);
@@ -87,18 +92,22 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
   const latestProfile = collection.profiles[0];
   const latestConfiguration = collection.configurations[0];
   const configurationIdentity = `${latestProfile?.id ?? ""}:${latestConfiguration?.id ?? ""}`;
-  const currentIdentity = current ? `${current.id}:${current.manifest_hash}:${configurationIdentity}` : "";
+  const currentPlan = !!current && current.plan_current === true && (current.video_plan_id === null ? !hasVideoPlans : typeof current.video_plan_id === "string" && !!current.video_plan_id);
+  const planIdentity = current ? `${current.video_plan_id}:${current.plan_current}:${hasVideoPlans}` : "";
+  const currentIdentity = current ? `${current.id}:${current.manifest_hash}:${configurationIdentity}:${planIdentity}` : "";
   const identityRef = useRef(currentIdentity); identityRef.current = currentIdentity;
   const speechHash = current?.jobs.find(job => job.stage === "SPEECH" && job.status === "SUCCEEDED")?.result?.audio_sha256;
-  const audioIdentity = current && speechHash ? `${current.id}:${speechHash}:${configurationIdentity}` : "";
+  const audioIdentity = current && speechHash ? `${current.id}:${speechHash}:${configurationIdentity}:${planIdentity}` : "";
   const audioIdentityRef = useRef(audioIdentity); audioIdentityRef.current = audioIdentity;
   const policy = [...collection.spend_policies].sort((a, b) => b.version - a.version)[0];
   const spendIdentity = current && policy ? `${current.id}:${current.profile_id}:${policy.id}` : "";
+  const estimateIdentity = current ? `${current.id}:${current.script_hash}:${current.status}:${audioIdentity}:${configurationIdentity}:${policy?.id ?? ""}` : "";
+  const currentEstimate = estimate?.identity === estimateIdentity ? estimate.data : null;
   const exact = !!current && current.asset_version_id === run.asset_version_id && current.research_version_id === run.research_version_id && current.qa_report_id === run.qa_report_id;
   const latest = !!current && !collection.runs.some(row => row.sequence > current.sequence);
   const currentProfile = !!current && !!latestProfile && current.profile_id === latestProfile.id;
   const currentVisual = !!current && !!latestConfiguration && current.visual_config_version_id === latestConfiguration.id && latestProfile?.visual_config_version_id === latestConfiguration.id;
-  const currentRevisions = exact && latest && currentProfile && currentVisual;
+  const currentRevisions = exact && latest && currentProfile && currentVisual && currentPlan;
   const profileReady = !!profileId && profileId === latestProfile?.id && !!latestConfiguration && latestProfile.visual_config_version_id === latestConfiguration.id;
   const liveReady = ["live_enabled", "elevenlabs_configured", "heygen_configured", "ffmpeg_available", "ffprobe_available"].every(key => collection.dependencies[key] === true);
   const speechReady = ["live_enabled", "elevenlabs_configured", "ffmpeg_available", "ffprobe_available"].every(key => collection.dependencies[key] === true);
@@ -109,7 +118,7 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
   const canExecute = executable && current.status !== "CREATED" && liveReady && (freeResume || budgetReady);
   const canListen = !!speechHash && !!current && !["BLOCKED", "FAILED", "REJECTED", "UNKNOWN_OUTCOME"].includes(current.status) && currentRevisions && run.state === "APPROVED";
   const canReview = approver && current?.status === "AWAITING_APPROVAL" && current.qa_result?.status === "PASS" && currentRevisions && run.state === "APPROVED";
-  const view = useMemo(() => ({}), [scope, configurationIdentity, currentIdentity, current?.status, spendIdentity, audioIdentity, canAudition, canExecute, canReview, spendAcknowledgement, voiceAcknowledgement, listened]);
+  const view = useMemo(() => ({}), [scope, configurationIdentity, currentIdentity, current?.status, spendIdentity, audioIdentity, canAudition, canExecute, canReview, spendAcknowledgement, voiceAcknowledgement, listened, hasVideoPlans]);
   const activeView = useRef(view); activeView.current = view;
 
   useEffect(() => {
@@ -120,6 +129,15 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
   useEffect(() => {
     setSelectedPaths([]); keys.current.clear();
   }, [configurationIdentity]);
+
+  useEffect(() => {
+    const abort = new AbortController(); setEstimate(null); setEstimateError("");
+    if (current) void json<VideoEstimate>(`media-runs/${current.id}/estimate`, "GET", undefined, abort.signal).then(data => {
+      if (data.schema_version !== 1 || data.profile_id !== current.profile_id || !Number.isSafeInteger(data.characters) || data.characters < 0 || !Number.isFinite(data.estimated_duration_seconds) || !(data.measured_duration_seconds === null || Number.isFinite(data.measured_duration_seconds)) || ![data.speech_usd, data.presenter_usd, data.total_usd].every(amount => typeof amount === "string" && /^\d+(?:\.\d+)?$/.test(amount)) || typeof data.eligible !== "boolean" || !Array.isArray(data.blockers) || !data.blockers.every(blocker => typeof blocker === "string") || typeof data.notice !== "string") throw new Error("A current media cost estimate is unavailable.");
+      if (active.current === scope && !abort.signal.aborted) setEstimate({ identity: estimateIdentity, data });
+    }).catch(error => { if (active.current === scope && !abort.signal.aborted) setEstimateError(error instanceof Error ? error.message : "Could not estimate this media request."); });
+    return () => abort.abort();
+  }, [json, scope, estimateIdentity, estimateRevision, current?.id, current?.profile_id]);
 
   async function action(work: () => Promise<void>) {
     if (active.current !== scope || activeView.current !== view || inFlight.current || controller.current?.signal.aborted) return;
@@ -171,14 +189,15 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
     <ul>{[["live_enabled", "Paid media execution", "Enabled", "Disabled"], ["elevenlabs_configured", "ElevenLabs credential", "Configured (access unverified)", "Missing"], ["heygen_configured", "HeyGen credential", "Configured (access unverified)", "Missing"], ["ffmpeg_available", "FFmpeg", "Installed", "Missing"], ["ffprobe_available", "FFprobe", "Installed", "Missing"]].map(([key, label, yes, no]) => <li key={key}>{label}: {collection.dependencies[key] === true ? yes : no}</li>)}</ul>
     {policy ? <p>Configured budget v{policy.version}: US${policy.per_run_usd} per video, US${policy.per_day_usd} per day. {policy.enabled ? "Enabled" : "Disabled"}; expires {policy.expires_at}. These are enforced reservation limits using the configured rate card, not a provider billing quote.</p> : <p>An administrator must configure a voice profile with current prices and a spend policy before paid execution. See the media setup documentation; credentials never belong in this console.</p>}
     {admin && <MediaSetup key={`${tenant}:${run.id}`} workflowId={run.id} influencerId={run.influencer_id} json={json} onSaved={() => load()} />}
-    {operator && <details><summary>Prepare a speaking-video request</summary><fieldset disabled={busy || run.state !== "APPROVED"}>
+    <VideoPlanning run={run} operator={operator} approver={approver} json={json} profileId={profileReady ? profileId : ""} configurationKey={`${configurationIdentity}:${policy?.id ?? ""}`} onPrepared={id => load(id)} onPlansChanged={async hasPlans => { if (active.current !== scope) return; setHasVideoPlans(hasPlans); if (hasPlans) { setSelectedPaths([]); keys.current.clear(); } await load(); }} />
+    {operator && <details><summary>Legacy excerpt request</summary>{hasVideoPlans && <p>This workflow now uses approved video plans. Create and review a plan above for new media; earlier excerpt requests remain in the saved history.</p>}<fieldset disabled={busy || run.state !== "APPROVED" || hasVideoPlans}>
       <p>Preparation saves the script and exact parent revisions; it does not make paid calls. Select the approved excerpts in their desired speaking order. AI disclosure is added by policy.</p>
       <label>Voice / presenter profile <select value={profileId} onChange={event => setProfileId(event.target.value)}><option value="">Choose a configured profile</option>{collection.profiles.map(profile => <option key={profile.id} value={profile.id} disabled={profile.id !== latestProfile?.id || profile.visual_config_version_id !== latestConfiguration?.id}>Version {profile.version} · {profile.payload.voice_id} · {profile.payload.presenter_provider}{profile.id !== latestProfile?.id || profile.visual_config_version_id !== latestConfiguration?.id ? " · Historical configuration" : ""}</option>)}</select></label>
       {!profileId && <p>An administrator must save a voice profile for the latest character reference before a new video request.</p>}
       {choices.map(choice => <p key={choice.path}><label><input type="checkbox" checked={selectedPaths.includes(choice.path)} disabled={!selectedPaths.includes(choice.path) && selectedPaths.length >= 10} onChange={event => setSelectedPaths(old => event.target.checked ? [...old, choice.path] : old.filter(path => path !== choice.path))} /> {choice.path} · {choice.text} <small>({choice.kind})</small></label></p>)}
       <p>Speaking order: {selectedPaths.join(" → ") || "Choose one or more excerpts."}</p>
-      <button disabled={!profileReady || !selectedPaths.length} onClick={() => action(async () => {
-        if (!profileReady) return;
+      <button disabled={!profileReady || !selectedPaths.length || hasVideoPlans} onClick={() => action(async () => {
+        if (!profileReady || hasVideoPlans) return;
         const body = { profile_id: profileId, selected_paths: selectedPaths }; const signature = JSON.stringify(body);
         if (!keys.current.has(signature)) keys.current.set(signature, crypto.randomUUID());
         const saved = await json<MediaRun>(`workflow-runs/${run.id}/media-runs`, "POST", { ...body, idempotency_key: keys.current.get(signature) });
@@ -191,7 +210,10 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
     {current && <article>
       <h3>{current.status}</h3><p>{current.id}{!currentRevisions && " · Historical revision; execution/approval disabled"}</p>
       {(!currentProfile || !currentVisual) && <p>The voice profile or character reference has changed. Prepare a new video request using the latest configuration and review it again. Earlier approvals do not transfer.</p>}
+      {!currentPlan && <p>The exact approved video plan is no longer current or could not be verified. Refresh the plan, review its current version, and prepare a new video request. Earlier voice previews and approvals do not transfer.</p>}
       <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{current.script.text}</p>
+      <h4>2. Check cost, then audition the voice</h4>
+      {estimateError ? <p className="notice">{estimateError}</p> : !currentEstimate ? <p>Loading the current cost estimate…</p> : <><p>{currentEstimate.characters} characters · {currentEstimate.measured_duration_seconds === null ? `estimated ${currentEstimate.estimated_duration_seconds.toFixed(1)}s` : `measured speech ${currentEstimate.measured_duration_seconds.toFixed(1)}s`}. Speech: US${currentEstimate.speech_usd}; presenter: US${currentEstimate.presenter_usd}; total: US${currentEstimate.total_usd}.</p><p>{currentEstimate.notice} Actual charges and retained prior attempts may differ; this estimate does not authorize spending.</p>{currentEstimate.blockers.map((blocker, index) => <p className="notice" key={index}>{blocker}</p>)}</>}
       {current.error_category && <p>Saved error: {current.error_category}</p>}{current.next_poll_at && <p>Next safe poll: {current.next_poll_at}</p>}
       {current.status === "UNKNOWN_OUTCOME" && <p>A provider submission has an uncertain outcome. Administrative reconciliation is required; no blind resubmission is offered.</p>}
       {(canAudition || canExecute && !freeResume) && <fieldset disabled={busy}><label><input type="checkbox" checked={spendAcknowledgement === spendIdentity} onChange={event => setSpendAcknowledgement(event.target.checked ? spendIdentity : null)} /> I authorize this exact saved {canAudition ? "voice preview" : "video"} to use the configured paid providers within the current US${policy?.per_run_usd} per-run and US${policy?.per_day_usd} daily reservation limits.</label>
@@ -205,7 +227,7 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
       {canListen && audioPreview?.identity === audioIdentity && <audio controls preload="metadata" src={audioPreview.url} onEnded={() => { if (active.current === scope && audioIdentityRef.current === audioIdentity) setListened(audioIdentity); }} onError={() => { if (active.current !== scope || audioIdentityRef.current !== audioIdentity) return; setListened(null); setVoiceAcknowledgement(null); setMessage("Voice preview could not be played. Reload it before continuing."); }} aria-label="Exact generated voice preview" />}
       {current.manifest_hash && <><button disabled={busy || !currentRevisions} onClick={() => action(() => video(false))}>Load exact video preview</button>{" "}<button disabled={busy || current.status !== "APPROVED" || !currentRevisions} onClick={() => action(() => video(true))}>Download human-approved MP4</button></>}
       {currentRevisions && preview?.identity === currentIdentity && <video controls playsInline preload="metadata" src={preview.url} style={{ display: "block", maxWidth: 420, width: "100%", marginTop: 12 }} />}
-      {current.qa_result && <p>Media QA: {current.qa_result.status}. Human appearance and audiovisual checks remain required.</p>}
+      {current.qa_result && <p>3. Review the finished output. Media QA: {current.qa_result.status}. Human appearance and audiovisual checks remain required.</p>}
       {canReview && <fieldset disabled={busy}><legend>Review the exact preview</legend>
         {preview?.identity !== currentIdentity && <p>Load the exact video before checking quality or approving. You can reject an unavailable or corrupt preview with a review comment.</p>}
         {([["identity", "Character identity and appearance"], ["voice", "Voice and pronunciation"], ["lip_sync", "Lip sync and expression"], ["captions", "Caption accuracy and timing"], ["disclosure", "Visible and correct AI disclosure"]] as const).map(([key, label]) => <p key={key}><label><input type="checkbox" disabled={preview?.identity !== currentIdentity} checked={checks[key]} onChange={event => setChecks(old => ({ ...old, [key]: event.target.checked }))} /> {label}</label></p>)}

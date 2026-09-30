@@ -23,6 +23,7 @@ from uuid import UUID, uuid4
 import httpx
 from PIL import Image, ImageDraw, ImageFont
 
+from app.media import timeline as speech_timeline
 from app.media_providers.schemas import Alignment, SpeechResult, https_url
 
 LIMIT = 200_000_000
@@ -56,6 +57,14 @@ TEXT_WIDTH = SAFE_BOUNDS[2] - SAFE_BOUNDS[0] - 2 * TEXT_PADDING
 
 class MediaFileError(ValueError):
     """Safe fixed-category errors; never includes URLs, credentials or process stderr."""
+
+
+class MediaTimelineError(MediaFileError):
+    """A bounded editorial revision finding, safe to expose before paid generation."""
+
+    def __init__(self, error: speech_timeline.TimelineError):
+        self.findings = error.findings
+        super().__init__("MEDIA_TIMELINE_REVISION_REQUIRED")
 
 
 class MediaRetrievalError(MediaFileError):
@@ -418,8 +427,12 @@ def _text_plan(text: str, kind: str, font: ImageFont.FreeTypeFont) -> dict:
     return dict(text=text, box=list(box), lines=runs)
 
 
-def _prepare_layout(script: dict, regular: Path, bold: Path) -> tuple[dict, dict]:
+def _prepare_layout(
+    script: dict, regular: Path, bold: Path, *, planned_shots: bool = False
+) -> tuple[dict, dict]:
     fonts, hashes = _layout_fonts(regular, bold)
+    if planned_shots:
+        _planned_fact_layout(script, fonts["fact"])
     _lines(script["text"], fonts["caption"])
     _text_plan(script["disclosure"], "disclosure", fonts["disclosure"])
     return dict(
@@ -433,7 +446,73 @@ def _prepare_layout(script: dict, regular: Path, bold: Path) -> tuple[dict, dict
 
 def preflight_layout(script: dict, regular_font: Path, bold_font: Path) -> dict:
     """Reject unsupported narration/disclosure before spending; does not require audio."""
-    return _prepare_layout(script, regular_font, bold_font)[0]
+    layout, _ = _prepare_layout(script, regular_font, bold_font, planned_shots=True)
+    return layout
+
+
+def _planned_fact_layout(script: dict, font: ImageFont.FreeTypeFont) -> None:
+    try:
+        blocks, shots = speech_timeline.script_plan(script)
+        for block, shot in zip(blocks, shots, strict=True):
+            if shot.kind != "FACT_CARD":
+                continue
+            try:
+                _text_plan(block.text, "fact", font)
+            except MediaFileError as exc:
+                code = (
+                    "FACT_CARD_OVERFLOW"
+                    if str(exc) in {"CAPTION_TOO_WIDE", "TEXT_LAYOUT_OVERFLOW"}
+                    else "FACT_CARD_UNSUPPORTED_TEXT"
+                )
+                raise speech_timeline.TimelineError(code, block.block_id) from None
+    except speech_timeline.TimelineError as exc:
+        raise MediaTimelineError(exc) from None
+
+
+def _readable_cutaways(
+    script: dict, alignment: Alignment, duration: float, font: ImageFont.FreeTypeFont
+) -> tuple[dict, list[dict]]:
+    _planned_fact_layout(script, font)
+    try:
+        timeline = speech_timeline.build_timeline(script, alignment, duration)
+        return timeline.model_dump(mode="json"), speech_timeline.cutaways(timeline)
+    except speech_timeline.TimelineError as exc:
+        raise MediaTimelineError(exc) from None
+
+
+def preflight_speech_layout(
+    directory: Path,
+    script: dict,
+    speech: dict,
+    regular_font: Path,
+    bold_font: Path,
+) -> dict:
+    """Check the actual speech timeline before reserving paid presenter generation."""
+    load_blob(directory, "speech.mp3", speech["audio_sha256"], 12_000_000)
+    alignment = Alignment.model_validate_json(
+        load_blob(directory, "alignment.json", speech["alignment_sha256"], 1_000_000)
+    )
+    if "".join(alignment.characters) != script["text"]:
+        raise MediaTimelineError(speech_timeline.TimelineError("TIMELINE_ALIGNMENT_MISMATCH"))
+    duration = _speech_receipt_duration(directory, speech)
+    _, fonts = _prepare_layout(script, regular_font, bold_font, planned_shots=True)
+    # Captions and cards must both be renderable before a paid presenter is submitted.
+    for cue in _captions(script["text"], alignment, fonts["caption"]):
+        _text_plan(cue["text"], "caption", fonts["caption"])
+    return _readable_cutaways(script, alignment, duration, fonts["fact"])[0]
+
+
+def _speech_receipt_duration(directory: Path, speech: dict) -> float:
+    duration, _ = _probe(_file(directory, "speech.mp3"), "speech")
+    recorded = speech.get("duration_seconds")
+    if (
+        not isinstance(recorded, (int, float))
+        or isinstance(recorded, bool)
+        or not math.isfinite(recorded)
+        or abs(duration - recorded) > 0.01
+    ):
+        raise MediaFileError("MEDIA_INTEGRITY_FAILED")
+    return duration
 
 
 def _text_overlay(plan: dict, font: ImageFont.FreeTypeFont, *, fact: bool = False) -> Image.Image:
@@ -502,9 +581,12 @@ def _validate_layout(captions: dict, alignment: Alignment) -> None:
             raise MediaFileError("TEXT_LAYOUT_MISMATCH")
         return
     try:
-        if type(captions.get("schema_version")) is not int or captions["schema_version"] != 2:
+        if type(captions.get("schema_version")) is not int or captions["schema_version"] not in (
+            2,
+            3,
+        ):
             raise MediaFileError("TEXT_LAYOUT_MISMATCH")
-        if set(captions) != {
+        expected_keys = {
             "schema_version",
             "script",
             "text",
@@ -512,8 +594,20 @@ def _validate_layout(captions: dict, alignment: Alignment) -> None:
             "cutaways",
             "layout",
             "text_layouts",
-        }:
+        }
+        if captions["schema_version"] == 3:
+            expected_keys.add("timeline")
+        if set(captions) != expected_keys:
             raise MediaFileError("TEXT_LAYOUT_MISMATCH")
+        if captions["schema_version"] == 3:
+            try:
+                timeline = speech_timeline.validate_timeline(
+                    captions["timeline"], captions["script"], alignment
+                )
+            except speech_timeline.TimelineError as exc:
+                raise MediaTimelineError(exc) from None
+            if captions["cutaways"] != speech_timeline.cutaways(timeline):
+                raise MediaFileError("CUTAWAY_PROVENANCE_MISMATCH")
         layout = captions["layout"]
         expected = dict(
             version=LAYOUT_VERSION,
@@ -595,7 +689,7 @@ def _captions(text: str, alignment: Alignment, font: ImageFont.FreeTypeFont) -> 
 
 
 def _fact_intervals(script: dict, alignment: Alignment) -> list[dict]:
-    """Map exact approved block characters to their own audio interval."""
+    """Historical schema-1/2 timing; never apply the new reading rule to old receipts."""
     blocks = script.get("blocks", [])
     if not isinstance(blocks, list) or len(blocks) > 10:
         raise MediaFileError("CUTAWAY_PROVENANCE_MISMATCH")
@@ -779,7 +873,7 @@ def compose(
         sidecar = json.loads(
             load_blob(directory, "captions.json", cached["captions_sha256"], 1_000_000)
         )
-        if sidecar["schema_version"] == 2:
+        if sidecar["schema_version"] in (2, 3):
             _, hashes = _layout_fonts(regular_font, bold_font)
             if hashes != sidecar["layout"]["font_sha256"]:
                 raise MediaFileError("MEDIA_INTEGRITY_FAILED")
@@ -790,34 +884,36 @@ def compose(
     )
     if "".join(alignment.characters) != script["text"]:
         raise MediaFileError("ALIGNMENT_MISMATCH")
-    layout, fonts = _prepare_layout(script, regular_font, bold_font)
+    speech_duration = _speech_receipt_duration(directory, speech)
+    layout, fonts = _prepare_layout(script, regular_font, bold_font, planned_shots=True)
     cues = _captions(script["text"], alignment, fonts["caption"])
-    cutaways = _cutaways(script, alignment, fonts["fact"])
+    timeline, cutaways = _readable_cutaways(script, alignment, speech_duration, fonts["fact"])
     plans = dict(
         captions=[_text_plan(cue["text"], "caption", fonts["caption"]) for cue in cues],
         disclosure=_text_plan(script["disclosure"], "disclosure", fonts["disclosure"]),
         facts=[_text_plan(card["text"], "fact", fonts["fact"]) for card in cutaways],
     )
     sidecar = dict(
-        schema_version=2,
+        schema_version=3,
         script=script,
         text=script["text"],
         cues=cues,
         cutaways=cutaways,
         layout=layout,
         text_layouts=plans,
+        timeline=timeline,
     )
     _validate_layout(sidecar, alignment)
     source = _download(output_url, transport)
     _write(directory, "source.mp4", source)
     duration, _ = _probe(_file(directory, "source.mp4"), "source")
-    if abs(duration - speech["duration_seconds"]) > 0.5:
+    if abs(duration - speech_duration) > 0.5:
         raise MediaFileError("VIDEO_AUDIO_DURATION_MISMATCH")
     captions = _json(sidecar)
     _write(directory, "captions.json", captions)
     video = _encode(
         directory,
-        speech["duration_seconds"],
+        speech_duration,
         cues,
         cutaways,
         plans,
@@ -867,11 +963,16 @@ def validate_final(directory: Path, manifest: dict) -> bytes:
         or captions["script"].get("disclosure") != manifest["disclosure"]
     ):
         raise MediaFileError("MEDIA_INTEGRITY_FAILED")
-    candidates = _fact_intervals(captions["script"], alignment)
-    cutaways = captions.get("cutaways")
-    if not isinstance(cutaways, list) or cutaways != [c for c in candidates if c in cutaways]:
-        raise MediaFileError("CUTAWAY_PROVENANCE_MISMATCH")
+    if captions.get("schema_version") in (1, 2):
+        candidates = _fact_intervals(captions["script"], alignment)
+        cutaways = captions.get("cutaways")
+        if not isinstance(cutaways, list) or cutaways != [c for c in candidates if c in cutaways]:
+            raise MediaFileError("CUTAWAY_PROVENANCE_MISMATCH")
     _validate_layout(captions, alignment)
+    if captions["schema_version"] == 3:
+        speech_duration, _ = _probe(_file(directory, "speech.mp3"), "speech")
+        if abs(captions["timeline"]["duration_seconds"] - speech_duration) > 0.01:
+            raise MediaFileError("MEDIA_INTEGRITY_FAILED")
     video = load_blob(directory, "video.mp4", manifest["video_sha256"], LIMIT)
     duration, _ = _probe(_file(directory, "video.mp4"), "final")
     if (

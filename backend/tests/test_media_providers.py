@@ -1,8 +1,10 @@
 """Media contracts use HTTP fixtures only: no provider account, spend or PostgreSQL."""
 
 import base64
+import hashlib
 import json
 from copy import deepcopy
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import httpx
@@ -10,6 +12,7 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from app.media_providers import ElevenLabs, HeyGen, Higgsfield, ProviderError
+from app.media_providers.heygen import submission_payload
 from app.media_providers.higgsfield import KLING, WAN
 from app.media_providers.schemas import JobStatus, SpeechResult
 
@@ -20,6 +23,25 @@ def database():
 
 
 SECRET = "do-not-print-this-key"
+
+
+def submission_contract(image="image", audio="audio", **changes):
+    payload = submission_payload(image, audio)
+    reserved = datetime.now(UTC) - timedelta(minutes=1)
+    return {
+        "schema_version": 1,
+        "provider": "heygen",
+        "method": "POST",
+        "endpoint": "/v3/videos",
+        "idempotency_key": "reserved-test-key",
+        "payload": payload,
+        "request_hash": hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest(),
+        "first_reserved_at": reserved.isoformat(),
+        "expires_at": (reserved + timedelta(hours=24)).isoformat(),
+        **changes,
+    }
 
 
 def response_transport(body=None, status=200, headers=None):
@@ -119,7 +141,9 @@ def test_heygen_upload_and_create_exact_contract():
     assert result.asset_id == "image-1"
     assert requests[0].headers["Idempotency-Key"] == "upload-key"
     transport, requests = response_transport({"data": {"video_id": "video-1"}})
-    job = HeyGen(SecretStr(SECRET), transport=transport).create("image-1", "audio-1")
+    job = HeyGen(SecretStr(SECRET), transport=transport).create(
+        "image-1", "audio-1", submission=submission_contract("image-1", "audio-1")
+    )
     assert job.status == "QUEUED"
     payload = json.loads(requests[0].content)
     assert payload == {
@@ -130,7 +154,7 @@ def test_heygen_upload_and_create_exact_contract():
         "aspect_ratio": "9:16",
         "engine": {"type": "avatar_iv"},
     }
-    assert "Idempotency-Key" not in requests[0].headers
+    assert requests[0].headers["Idempotency-Key"] == "reserved-test-key"
 
 
 @pytest.mark.parametrize(
@@ -298,6 +322,7 @@ def test_bad_estimate_rejected(value):
         (400, "INVALID_REQUEST", False),
         (401, "AUTHENTICATION", False),
         (402, "PAYMENT_REQUIRED", False),
+        (409, "UNKNOWN_OUTCOME", False),
         (429, "RATE_LIMITED", True),
         (500, "UNKNOWN_OUTCOME", False),
         (503, "UNKNOWN_OUTCOME", False),
@@ -310,11 +335,71 @@ def test_generation_never_retries_internally(status, category, retry):
         {"Location": "https://attacker.invalid", "x-correlation-id": "corr-1"},
     )
     with pytest.raises(ProviderError) as error:
-        HeyGen(SecretStr(SECRET), transport=transport).create("image", "audio")
+        HeyGen(SecretStr(SECRET), transport=transport).create(
+            "image", "audio", submission=submission_contract()
+        )
     assert (error.value.category, error.value.retryable) == (category, retry)
     assert error.value.request_id == "corr-1"
     assert SECRET not in repr(error.value)
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda c: c.update(schema_version="1"),
+        lambda c: c.update(provider="other"),
+        lambda c: c.update(method="GET"),
+        lambda c: c.update(endpoint="/v2/video/generate"),
+        lambda c: c.update(idempotency_key="unsafe\r\nheader"),
+        lambda c: c.update(idempotency_key="x" * 256),
+        lambda c: c.update(request_hash="0" * 64),
+        lambda c: c["payload"].update(audio_asset_id="another-audio"),
+        lambda c: c.update(
+            first_reserved_at="2020-01-01T00:00:00Z", expires_at="2020-01-02T00:00:00Z"
+        ),
+        lambda c: c.update(
+            first_reserved_at="2100-01-01T00:00:00Z", expires_at="2100-01-02T00:00:00Z"
+        ),
+        lambda c: c.update(
+            expires_at=(
+                datetime.fromisoformat(c["first_reserved_at"]) + timedelta(hours=25)
+            ).isoformat()
+        ),
+        lambda c: c.update(first_reserved_at=datetime.now().isoformat()),
+        lambda c: c.update(unapproved_override=True),
+    ],
+)
+def test_submission_contract_changes_are_rejected_before_network(mutation):
+    contract = submission_contract()
+    mutation(contract)
+    transport, requests = response_transport({"data": {"video_id": "video"}})
+    with pytest.raises(ProviderError, match="INVALID_SUBMISSION_CONTRACT") as error:
+        HeyGen(SecretStr(SECRET), transport=transport).create("image", "audio", submission=contract)
+    assert requests == [] and not error.value.retryable
+    assert SECRET not in repr(error.value)
+
+
+def test_historical_unkeyed_submission_is_rejected_before_network():
+    transport, requests = response_transport({"data": {"video_id": "video"}})
+    with pytest.raises(ProviderError, match="INVALID_SUBMISSION_CONTRACT"):
+        HeyGen(SecretStr(SECRET), transport=transport).create("image", "audio")
+    assert requests == []
+
+
+def test_explicit_safe_retry_uses_same_persisted_body_and_key():
+    contract = submission_contract()
+    transport, requests = response_transport({"data": {"video_id": "video"}})
+    adapter = HeyGen(SecretStr(SECRET), transport=transport)
+    adapter.create("image", "audio", submission=contract)
+    adapter.create("image", "audio", submission=deepcopy(contract))
+    assert len(requests) == 2
+    assert requests[0].content == requests[1].content
+    assert (
+        requests[0].headers["Idempotency-Key"]
+        == requests[1].headers["Idempotency-Key"]
+        == contract["idempotency_key"]
+    )
 
 
 @pytest.mark.parametrize("poll", [False, True])
@@ -327,7 +412,9 @@ def test_network_ambiguity_is_not_replayed(poll):
 
     adapter = HeyGen(SecretStr(SECRET), transport=httpx.MockTransport(handle))
     with pytest.raises(ProviderError) as error:
-        adapter.poll("video") if poll else adapter.create("image", "audio")
+        adapter.poll("video") if poll else adapter.create(
+            "image", "audio", submission=submission_contract()
+        )
     assert error.value.category == ("NETWORK" if poll else "UNKNOWN_OUTCOME")
     assert error.value.retryable == poll
     assert SECRET not in str(error.value)
@@ -346,7 +433,9 @@ def test_poll_500_is_retryable_but_adapter_does_not_loop():
 def test_retry_after_metadata_and_secret_echo_are_sanitized():
     transport, requests = response_transport({}, 429, {"Retry-After": "20", "request-id": SECRET})
     with pytest.raises(ProviderError) as error:
-        HeyGen(SecretStr(SECRET), transport=transport).create("image", "audio")
+        HeyGen(SecretStr(SECRET), transport=transport).create(
+            "image", "audio", submission=submission_contract()
+        )
     assert error.value.retry_after_seconds == 20
     assert error.value.request_id is None
     assert len(requests) == 1
@@ -383,7 +472,9 @@ def test_bounded_invalid_responses(content, category, poll):
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=content))
     adapter = HeyGen(SecretStr(SECRET), transport=transport)
     with pytest.raises(ProviderError, match=category if poll else "UNKNOWN_OUTCOME") as error:
-        adapter.poll("job") if poll else adapter.create("image", "audio")
+        adapter.poll("job") if poll else adapter.create(
+            "image", "audio", submission=submission_contract()
+        )
     assert not error.value.retryable
 
 
@@ -404,7 +495,9 @@ def test_accepted_generation_without_valid_result_is_held(provider, content, sta
         if provider == "elevenlabs":
             ElevenLabs(SecretStr(SECRET), transport=transport).speech("Hola", "voice")
         elif provider == "heygen":
-            HeyGen(SecretStr(SECRET), transport=transport).create("image", "audio")
+            HeyGen(SecretStr(SECRET), transport=transport).create(
+                "image", "audio", submission=submission_contract()
+            )
         else:
             Higgsfield(SecretStr("id"), SecretStr(SECRET), transport=transport).submit(
                 WAN, {"image_url": "https://images.example.com/portrait.png"}
@@ -423,7 +516,9 @@ def test_accepted_generation_stream_interruption_is_held():
 
     transport = httpx.MockTransport(lambda r: httpx.Response(202, stream=Truncated()))
     with pytest.raises(ProviderError, match="UNKNOWN_OUTCOME") as error:
-        HeyGen(SecretStr(SECRET), transport=transport).create("image", "audio")
+        HeyGen(SecretStr(SECRET), transport=transport).create(
+            "image", "audio", submission=submission_contract()
+        )
     assert not error.value.retryable
     assert SECRET not in str(error.value)
 

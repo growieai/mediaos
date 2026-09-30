@@ -1,10 +1,10 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { load, mount, elements, text, field, change, deferred } = require("./component-harness.cjs");
-const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null } });
+const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null }, "./VideoPlanning": { default: () => null } });
 const digest = "a".repeat(64);
 const workflow = { id: "workflow", influencer_id: "influencer", state: "APPROVED", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa" };
-const saved = status => ({ id: "11111111-1111-4111-8111-111111111111", sequence: 1, status, profile_id: "profile", visual_config_version_id: "visual", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script_hash: "script", script: { text: "Approved evidence. AI disclosure.", disclosure: "AI disclosure." }, manifest_hash: null, manifest: null, qa_result: null, next_poll_at: null, error_category: null, approvals: [], jobs: status === "CREATED" ? [] : [{ stage: "SPEECH", status: "SUCCEEDED", result: { audio_sha256: digest } }] });
+const saved = status => ({ id: "11111111-1111-4111-8111-111111111111", sequence: 1, status, video_plan_id: null, plan_current: true, profile_id: "profile", visual_config_version_id: "visual", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script_hash: "script", script: { text: "Approved evidence. AI disclosure.", disclosure: "AI disclosure." }, manifest_hash: null, manifest: null, qa_result: null, next_poll_at: null, error_category: null, approvals: [], jobs: status === "CREATED" ? [] : [{ stage: "SPEECH", status: "SUCCEEDED", result: { audio_sha256: digest } }] });
 const button = (host, label) => elements(host.tree).find(node => node.type === "button" && text(node) === label);
 function click(host, label) { const node = button(host, label); assert.ok(node, label); assert.ok(!node.props.disabled, `${label} enabled`); node.props.onClick(); host.render(); }
 async function environment(work, status = "CREATED", heygen = false) {
@@ -13,6 +13,7 @@ async function environment(work, status = "CREATED", heygen = false) {
   global.fetch = async (url, options) => {
     calls.push({ url, options });
     if (url.endsWith("/renders")) return new Response(JSON.stringify({ configurations: [{ id: "visual", version: 1 }] }), { headers: { "Content-Type": "application/json" } });
+    if (url.endsWith("/estimate")) return new Response(JSON.stringify({ schema_version: 1, characters: 120, estimated_duration_seconds: 25, measured_duration_seconds: current.status === "CREATED" ? null : 27.2, speech_usd: "0.024", presenter_usd: "2.8", total_usd: "2.824", profile_id: "profile", policy_id: "policy", eligible: true, blockers: [], notice: "Server rate-card estimate." }), { headers: { "Content-Type": "application/json" } });
     if (url.includes("/audio/")) return delayed ?? new Response(new Blob(["synthetic-audio"]), { headers: { "Content-Type": "audio/mpeg" } });
     if (url.endsWith("/audition")) current = saved("SPEECH_READY");
     const payload = url.endsWith("/media-runs") ? { profiles: [{ id: "profile", version: 1, visual_config_version_id: "visual", payload: { voice_id: "voice", presenter_provider: "heygen" } }], spend_policies: [{ id: "policy", version: 1, enabled: true, per_run_usd: "2", per_day_usd: "5", expires_at: new Date(Date.now() + 3600000).toISOString() }], dependencies: { live_enabled: true, elevenlabs_configured: true, heygen_configured: heygen, ffmpeg_available: true, ffprobe_available: true }, runs: [current] } : current;
@@ -34,6 +35,8 @@ test("voice-only audition works without HeyGen and never starts avatar generatio
   assert.deepEqual(calls.filter(call => call.options.method === "POST").map(call => call.url), ["/api/internal/media-runs/11111111-1111-4111-8111-111111111111/audition"]);
   assert.ok(button(host, "Load exact voice preview"));
   assert.ok(!button(host, "Continue to paid video"));
+  assert.match(text(host.tree), /measured speech 27.2s/);
+  assert.match(text(host.tree), /presenter: US\$2.8/);
 }));
 
 for (const scopeChange of ["tenant", "token", "workflow", "permission"]) {

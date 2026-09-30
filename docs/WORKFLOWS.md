@@ -311,3 +311,11 @@ final media QA → human media approval → approved export remain unchanged.
 New composition sidecars pin `vertical-safe-v2`, font hashes and measured text bounds. Old
 schema-1 receipts remain historical; successful recovery never relabels their layout or moves
 their approval onto new bytes. See [the test flow](CONTENT_AND_VIDEO_TESTING.md).
+
+## Video plan and independent approval
+
+Migrations 0025�0027 add exact provider submission recovery, immutable tenant-owned video
+plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
+from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
+controls remain intact. See [video planning](VIDEO_PLANNING.md) for contracts, states, API routes and
+remaining real-quality acceptance.

@@ -149,3 +149,11 @@ draft with its own QA and human decision. Unknown requests require human review.
 unsupported claims and stale parent revisions cannot be approved. Every decision ends at a saved
 draft; nothing is sent. Run `python scripts/dev.py community-acceptance` after migration/seed.
 See [Community testing](docs/COMMUNITY_TESTING.md). No social account or paid AI key is needed.
+
+## Reviewed video planning
+
+Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
+plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
+from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
+controls remain intact. See [video planning](docs/VIDEO_PLANNING.md) for contracts, states, API routes and
+remaining real-quality acceptance.

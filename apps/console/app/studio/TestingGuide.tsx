@@ -61,20 +61,25 @@ export default function TestingGuide({ creators, runs, operator, creationEnabled
         </div>
       </li>
       <li>
-        <div className={styles.stepHeading}><span className={styles.number}>03</span><h3>Hear the voice. Then make the video.</h3></div>
-        <p>In an approved story’s <strong>Video</strong> tab, save a script from the exact approved excerpts. <strong>Generate voice preview</strong>, then <strong>Load exact voice preview</strong> to listen before choosing <strong>Continue to paid video</strong>.</p>
-        <p className={styles.status}>Real audio and video require a configured character reference, provider access and an authorized budget. Video checks their current status. A static portrait or silent motion preview is not a finished talking video.</p>
+        <div className={styles.stepHeading}><span className={styles.number}>03</span><h3>Plan and approve a short video</h3></div>
+        <p>In an approved story’s <strong>Video</strong> tab, choose the audience, takeaway and angle. Aim for 20–30 seconds, then <strong>Draft video plan</strong>. Review the exact spoken lines, source facts, disclosure, shot plan and independent validation findings.</p>
+        <p className={styles.status}>Template drafting makes no model call. Model drafting requires explicit consent tied to the current script spending policy. An authorized reviewer must approve the exact script and shots before <strong>Prepare approved video (no paid calls)</strong>.</p>
         <label className={styles.selector}>Saved story to test<select value={story?.id ?? ""} disabled={!stories.length} onChange={event => setStoryId(event.target.value)}>
           <option value="">{stories.length ? "Choose a saved story" : "No recent saved story for this influencer"}</option>
           {stories.map(row => <option key={row.id} value={row.id}>{row.title || "Untitled source story"} · {label(row.state)}</option>)}
         </select></label>
-        {story && <p className={styles.status}>Story: {label(story.state)}. {story.state === "APPROVED" ? "Content is approved; voice, video and final media review are separate." : "Content must pass QA and human approval before a video request."}</p>}
+        {story && <p className={styles.status}>Story: {label(story.state)}. {story.state === "APPROVED" ? "Content is approved; the video plan, voice audition and finished output each have separate review steps." : "Content must pass QA and human approval before a video plan."}</p>}
         <div className={styles.actions}><button type="button" className="button secondary compact" disabled={!story} onClick={() => { if (story) onAction({ type: "story", workflowId: story.id }); }}>Open saved story</button></div>
       </li>
       <li>
-        <div className={styles.stepHeading}><span className={styles.number}>04</span><h3>Review the actual result</h3></div>
+        <div className={styles.stepHeading}><span className={styles.number}>04</span><h3>Hear the voice, then make the presenter video</h3></div>
+        <p>Check the saved duration and provider cost estimate. Authorize <strong>Generate voice preview</strong>, then <strong>Load exact voice preview</strong> and listen through it. Check pronunciation, pacing and the measured duration before authorizing <strong>Continue to paid video</strong>.</p>
+        <p className={styles.status}>Real audio and video require a current character reference, voice profile, provider access and an authorized budget. Estimates are provisional; prior attempts can retain charges and quota. Changing the plan or voice requires fresh review and a new media request.</p>
+      </li>
+      <li>
+        <div className={styles.stepHeading}><span className={styles.number}>05</span><h3>Review the actual result</h3></div>
         <p>For a carousel, review every image in <strong>Design</strong>. For a completed video, use <strong>Load exact video preview</strong> in <strong>Video</strong> and check the face, voice, lip sync, captions and AI disclosure. An authorized reviewer approves that exact output before its approved download.</p>
-        <p className={styles.status}>Approval does not post anything. Social accounts and publishing need separate setup and an explicit publishing action.</p>
+        <p className={styles.status}>Approval and downloading do not post anything. This video workflow ends with an approved MP4 download; it does not publish videos to social channels.</p>
         <div className={styles.actions}><button type="button" className="text-button" onClick={() => onAction({ type: "navigate", page: "Channels" })}>Check channel setup</button></div>
       </li>
     </ol>

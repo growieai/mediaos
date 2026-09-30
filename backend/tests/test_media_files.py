@@ -461,17 +461,18 @@ def test_legacy_sidecar_keeps_legacy_identity_without_safe_layout_claim(fonts):
 
 
 @pytest.fixture
-def real_inputs(directory):
+def real_inputs(directory, request):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg or not shutil.which("ffprobe"):
         pytest.skip("Local FFmpeg tools unavailable")
     speech, source = directory / "fixture.mp3", directory / "fixture.mp4"
+    duration = getattr(request, "param", 1)
     commands = [
         [
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=440:duration=1",
+            f"sine=frequency=440:duration={duration}",
             "-c:a",
             "libmp3lame",
             "-ar",
@@ -482,7 +483,7 @@ def real_inputs(directory):
             "-f",
             "lavfi",
             "-i",
-            "color=c=white:s=1080x1920:r=24:d=1",
+            f"color=c=white:s=1080x1920:r=24:d={duration}",
             "-c:v",
             "libx264",
             "-preset",
@@ -504,6 +505,7 @@ def real_inputs(directory):
     ), source.read_bytes()
 
 
+@pytest.mark.parametrize("real_inputs", [5], indirect=True)
 def test_actual_composition_resume_and_integrity(directory, real_inputs, fonts):
     result, source = real_inputs
     fact_id = str(uuid4())
@@ -516,7 +518,12 @@ def test_actual_composition_resume_and_integrity(directory, real_inputs, fonts):
         }
     )
     narration = script["text"]
-    result = result.model_copy(update={"alignment": aligned(narration)})
+    timing = Alignment(
+        characters=list(narration),
+        character_start_times_seconds=[i * 0.06 for i in range(len(narration))],
+        character_end_times_seconds=[(i + 1) * 0.06 for i in range(len(narration))],
+    )
+    result = result.model_copy(update={"alignment": timing})
     speech = files.store_speech(directory, result, narration)
     assert speech["character_count"] == len(narration)
     assert speech["provider"] == "elevenlabs"
@@ -593,7 +600,8 @@ def test_actual_composition_resume_and_integrity(directory, real_inputs, fonts):
         == manifest
     )
     assert len(requests) == 1
-    assert captions["schema_version"] == 2 and captions["layout"]["version"] == files.LAYOUT_VERSION
+    assert captions["schema_version"] == 3 and captions["layout"]["version"] == files.LAYOUT_VERSION
+    assert captions["timeline"]["version"] == "speech-readable-v1"
     with pytest.raises(files.MediaFileError, match="INTEGRITY"):
         files.compose(
             directory,
@@ -622,29 +630,35 @@ def test_actual_composition_resume_and_integrity(directory, real_inputs, fonts):
             *fonts,
             transport=transport,
         )
-    # A historical schema-1 sidecar is validated as legacy, never upgraded in place.
-    legacy = {
-        key: value for key, value in captions.items() if key not in {"layout", "text_layouts"}
-    }
-    legacy["schema_version"] = 1
-    legacy["cutaways"][0]["fact_ids"] = [fact_id]
-    legacy_bytes = files._json(legacy)
-    legacy_manifest = {**manifest, "captions_sha256": digest(legacy_bytes)}
-    (directory / "captions.json").write_bytes(legacy_bytes)
-    (directory / "compose.json").write_bytes(files._json(legacy_manifest))
-    assert (
-        files.compose(
-            directory,
-            "https://files.heygen.ai/fixture.mp4",
-            script,
-            speech,
-            "a" * 64,
-            *fonts,
-            transport=transport,
+    # Both historical sidecars recover with identical pinned bytes and hashes.
+    for version in (1, 2):
+        legacy = deepcopy(json.loads(captions_bytes))
+        legacy.pop("timeline")
+        if version == 1:
+            legacy.pop("layout")
+            legacy.pop("text_layouts")
+        legacy["schema_version"] = version
+        legacy["cutaways"] = files._cutaways(script, timing, ImageFont.truetype(str(fonts[1]), 72))
+        legacy_bytes = files._json(legacy)
+        legacy_manifest = {**manifest, "captions_sha256": digest(legacy_bytes)}
+        legacy_receipt = files._json(legacy_manifest)
+        (directory / "captions.json").write_bytes(legacy_bytes)
+        (directory / "compose.json").write_bytes(legacy_receipt)
+        assert (
+            files.compose(
+                directory,
+                "https://files.heygen.ai/fixture.mp4",
+                script,
+                speech,
+                "a" * 64,
+                *fonts,
+                transport=transport,
+            )
+            == legacy_manifest
         )
-        == legacy_manifest
-    )
-    assert (directory / "captions.json").read_bytes() == legacy_bytes
+        assert (directory / "captions.json").read_bytes() == legacy_bytes
+        assert (directory / "compose.json").read_bytes() == legacy_receipt
+        assert digest(files.validate_final(directory, legacy_manifest)) == manifest["video_sha256"]
     assert len(requests) == 1
     (directory / "alignment.json").write_text("{}")
     with pytest.raises(files.MediaFileError, match="INTEGRITY"):
@@ -812,7 +826,9 @@ def test_speech_integrity_is_checked_before_decode(directory, monkeypatch):
 
 def test_source_duration_mismatch_blocks_composition(directory, real_inputs, fonts, monkeypatch):
     result, source = real_inputs
-    speech = files.store_speech(directory, result, "Hola")
+    script = fact_script({"path": "caption", "kind": "CREATIVE", "text": "Hola", "fact_ids": []})
+    result = result.model_copy(update={"alignment": aligned(script["text"])})
+    speech = files.store_speech(directory, result, script["text"])
     original = files._probe
     monkeypatch.setattr(
         files, "_probe", lambda path, kind: (5.0, {}) if kind == "source" else original(path, kind)
@@ -821,7 +837,7 @@ def test_source_duration_mismatch_blocks_composition(directory, real_inputs, fon
         files.compose(
             directory,
             "https://files.heygen.ai/fixture.mp4",
-            {"text": "Hola", "disclosure": "AI character"},
+            script,
             speech,
             "a" * 64,
             *fonts,

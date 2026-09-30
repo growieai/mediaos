@@ -257,3 +257,11 @@ responses. The browser receives a public client token only, never a Paddle API k
 Media validation decodes files from tenant-owned persisted artifacts. No caller-supplied path,
 declared MIME type, dimensions or approved flag can substitute for the saved bytes. Rules expire
 and dispatch fails closed until the applicable policy is reviewed.
+
+## Video authoring and spend boundaries
+
+Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
+plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
+from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
+controls remain intact. See [video planning](VIDEO_PLANNING.md) for contracts, states, API routes and
+remaining real-quality acceptance.

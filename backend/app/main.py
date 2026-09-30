@@ -30,6 +30,7 @@ from app.social.routes import router as social_router
 from app.social_provider import SocialProviderError
 from app.studio.readiness_routes import router as readiness_router
 from app.studio.routes import router as studio_router
+from app.video.routes import router as video_router
 
 configure_logging()
 
@@ -159,6 +160,7 @@ app.include_router(metrics_router)
 app.include_router(community_router)
 app.include_router(conversion_router)
 app.include_router(media_router)
+app.include_router(video_router)
 app.include_router(ai_router)
 app.include_router(social_router)
 app.include_router(reply_router)
