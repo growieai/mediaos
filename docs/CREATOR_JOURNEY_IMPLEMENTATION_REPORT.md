@@ -49,7 +49,8 @@ elapsed generation time, guaranteed qualified research, or one-click final paid 
   no outstanding material code findings. Independent exact-span checks covered 2,000 randomized
   Unicode/newline cases.
 - Local production Next.js build: passed after the final reviewed source-save fix.
-- Hosted immutable image tests and verification are recorded below only after execution.
+- Linux immutable console image: production build passed; all **450 tests passed**.
+- Hosted HTTPS checks: **94 passed** (54 public/auth and 40 authenticated platform checks).
 
 The Windows backend check emitted existing dependency/cache warnings; no assertion failed.
 The first sandboxed Next build compiled but could not spawn its TypeScript worker (EPERM);
@@ -58,9 +59,33 @@ not represented as rerun for this frontend-only slice.
 
 ## Hosted verification
 
-Pending the reviewed immutable console build, console-only activation, read-only HTTPS checks
-and repeat signed-in browser walk-through. No paid call, research-policy change, fabricated
-production source, approval or social post is required for this deployment.
+Activated at **21:57 IST on 30 September 2026** at https://mediaos.growie.ai/app.
+
+- Console source: `51c61dc08c15911f5bd9c32024e80117466ee7ac`.
+- Console image: `sha256:e6e588aab0d509ca7f8ca5a86a1c0e6763726b42fe7bb4c39b0af09b8043ca6f`.
+- Archive SHA256: `b81e4f201751dffbdd3837251238e7287e820d2eea551257c79cd894e24bd9cd`.
+- Backend stays at `121d56a65445161b22fea6b9e184aac894515f85`; schema stays **0027**.
+- Private activation receipt: `/srv/mediaos/artifacts/release-51c61dc.json`.
+
+Only the console container was replaced. Exact backend/infrastructure file sets and bytes matched
+the prior release. API, standalone database/ingress and three existing Growie service container
+identities, image IDs and start times stayed unchanged. Runtime configuration content matched its
+preflight hash; no migration ran. The reviewed activation helper preserves a private configuration
+backup and rolls back only the console on failure, holding it stopped if recovery cannot verify.
+
+The signed-in browser walk-through verified direct content entry, Sofía's five blocked results
+with actionable recovery and collapsed diagnostics, Varie's source fallback, paste-once paragraph
+selection and optional title suggestion, and a category-card shortcut opening onboarding at step
+2. Practice text was entered only in the unsaved form, explicitly marked test evidence, and
+discarded. Counts stayed at two influencers and zero saved workflows; no source, approval or
+content record was created. The browser was left at the story-team starting point. A local
+verification screenshot is `.local/journey-live-51c61dc.jpg` (ignored, not published).
+
+The qualified-story-to-draft and guided approval paths are covered by offline component tests.
+They were not demonstrated against a live qualified result because the recorded opportunities
+were blocked. No real paid video, research-policy adoption, paid call, social post or new public
+GitHub push was performed or claimed. A subsequent documentation-only commit does not change
+the deployed image.
 
 ## Remaining product limits
 
