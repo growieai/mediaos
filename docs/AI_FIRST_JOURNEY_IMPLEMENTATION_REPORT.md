@@ -1,6 +1,6 @@
 # AI-first creator journey
 
-Status: application code verified; private hosted rollout and browser acceptance pending. Live provider, checkout and publishing acceptance remain separate dependencies.
+Status: application code verified and privately deployed. Influencer creation and hosted guards were demonstrated. Fully hands-free live factual drafting, real provider output, checkout and publishing acceptance remain incomplete.
 
 ## User journey
 
@@ -49,11 +49,19 @@ All existing evidence, approval, tenant RLS and content revision guards remain i
 - Independent reviews covered the UI/coordinator, approval and allowance boundaries, accepted-provider uncertainty, script checkpoints and private rollout safeguards. Material findings were fixed before the final regression run; no remaining material findings were reported.
 - Controlled HTTP/database tests demonstrate one coordinated call reaching exact `AWAITING_APPROVAL`, zero paid text calls, no automatic approval, immutable provenance, retry/idempotent replay, incompatible/default isolation, quota blocks, uncertain submission holds and free completion after subscription expiry.
 
-Pending: immutable committed release build, guarded private rollout, hosted authenticated contract checks and browser acceptance. No real paid video or merchant transaction has been run in this task.
+- Deployed application source: `c6f08313d527112fdd1fb3cad6b2274f4952e03c`, schema `0030`, at `https://mediaos.growie.ai`. The immutable archive matched 366 tested application/configuration/fixture files after Git text line-ending normalization; official recorded responses and binaries were compared exactly. Committed Docker release tests again passed all 506 frontend tests.
+- Private rollout: pinned images, authenticated readiness, consistent database/assets backup, unchanged runtime configuration and protected PostgreSQL/ingress/existing Growie container identities verified. Only Media OS API/console were replaced. No public Git push occurred.
+- Hosted HTTPS checks: **108/108 passed** (54 public/auth, 40 platform, 14 new contract/role/tenant denials). Denial requests did not create content. Owner subscription exemption remains explicit; paid providers, checkout and publishing remain disabled.
+- Configured one versioned `business / ES` default from this workspace's existing reviewed Spain SMB policy and its seven owned Spain audience segments. Existing creators were unchanged by configuration. The new default does not apply to unrelated categories.
+- Browser acceptance: selecting **Business & money** produced a complete Alex preview without mandatory fields; **Create influencer** persisted Alex and opened **Generate stories** directly. The first generation inherited the reviewed default without the user configuring audiences, geography or policy. Varie's unsupported education mission remained unchanged.
+- Live official-source check: the one-click search completed with five saved proposals but no qualifying draft. A further bounded `pyme` query derived from the saved audience found relevant official programmes, but all five remained blocked by missing opening/eligibility evidence and unresolved sector hierarchy, with some incomplete mandatory evidence. These were kept `NEEDS_INPUT`; no workflow was misrepresented as ready and no approval was created. This is a remaining factual-research/enrichment gap, not a successful live end-to-end content demonstration.
+
+No real paid video or merchant transaction has been run in this task. Positive coordinated drafting and final-media completion are verified with isolated controlled transports and database tests; live content/video quality acceptance remains pending.
 
 ## Remaining dependencies
 
 - Official factual discovery needs configured, qualified source coverage and a reviewed editorial policy for each category/geography. A generic source-less factual story cannot safely bypass these requirements. Unsupported categories retain guided manual source review.
+- The live Spain sample needs programme-document enrichment to establish exact dates, eligibility and sector restrictions. Structured extraction must preserve exact evidence and uncertainty; a better writing model or larger search alone cannot make missing facts verified. Other content categories still need their own suitable source connectors/policies. The platform is not yet a fully autonomous content engine across every category.
 - Real portrait/voice/video generation needs server provider credentials, funded accounts/product access, approved character reference/profile, dated prices and an explicit bounded spending policy. Real pronunciation, expression and lip-sync quality require an actual paid audition and human review.
 - Customer payments need verified Paddle merchant/environment/catalog/customer/webhook configuration and live merchant acceptance testing. No charge or subscription was initiated in this task.
 - Social connection, platform approval and publishing permissions remain prerequisites for posting. No content was published in this task.
