@@ -100,6 +100,17 @@ review of already generated output. Existing source, revision and approval guard
 No paid generation was used in the automated tests. A synthetic encode proves format and
 compositing only; a real provider sample and human review remain required for live acceptance.
 
+The pre-funding [video quality audit](VIDEO_QUALITY_AUDIT.md) records current creative and
+recovery gaps. Speech is fully decoded with bounded resources to reject complete digital
+silence or decode failure before its successful checkpoint, and saved speech is checked again
+before a paid avatar reservation. This check leaves the exact audio bytes unchanged; it does
+not certify listening volume, clipping, pronunciation, intelligibility or lip sync.
+
+The console allows already-submitted video polling/composition to resume without an active
+spend policy; it does not grant permission for another paid stage. The latest voice profile
+and character reference must still match. Changed configuration requires a new reviewed request,
+and old selections/listening acknowledgements cannot authorize it.
+
 `POST /v1/media-runs/{id}/audition` uses the same execution, policy, budget and recovery guards
 and requires ElevenLabs plus the local media tools; HeyGen is not needed until the presenter
 step. `GET /v1/media-runs/{id}/audio/{sha256}` returns bounded private `audio/mpeg` bytes only
@@ -166,8 +177,11 @@ HeyGen's [image-to-video API](https://developers.heygen.com/image-to-video) acce
 audio asset. This implementation uses Avatar IV via v3, with
 [asset upload](https://developers.heygen.com/reference/upload-asset),
 [video creation](https://developers.heygen.com/reference/create-video) and
-[status polling](https://developers.heygen.com/reference/get-video). Generation submission has
-no assumed idempotency support. User-provided arbitrary media URLs are never fetched.
+[status polling](https://developers.heygen.com/reference/get-video). The current Create Video
+documentation supports a bounded idempotency replay window, but this adapter does not yet use
+it for submission/reconciliation. Ambiguous paid submission still stops without blind replay;
+adding the documented support requires exact persisted keys/hashes, time bounds and tests.
+User-provided arbitrary media URLs are never fetched.
 
 Higgsfield adapters support typed estimates/submission/polling for optional future cutaways,
 using [official API documentation](https://docs.higgsfield.ai/docs) and
