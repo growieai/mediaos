@@ -65,8 +65,34 @@ ambiguous, changed, expired or historical unkeyed requests cannot automatically 
   immutable records, direct approval bypass, budget races, retry estimates and interruption.
 
 No paid provider call, real generated customer MP4, social publishing, or new hosted GitHub CI
-run is claimed by these results. The private deployment/upgrade receipt is recorded separately
-after rollout; the tested source snapshot matches every current source file byte-for-byte.
+run is claimed by these results. The full-suite source snapshot matches the implemented source
+files byte-for-byte. The committed production image also passed **218 focused backend checks**
+plus lint/format/mypy, and the Linux console image passed all **401 frontend tests**.
+
+## Private hosted release
+
+Activated at **20:12 IST on 30 September 2026** at https://mediaos.growie.ai, from source commit
+`121d56a65445161b22fea6b9e184aac894515f85`, on schema **0027**. This report's subsequent documentation
+commit does not change the deployed application images.
+
+- API image: `sha256:0c7fa4850baebb9678d3aee288a3328f973d574714c559aec3251bd916a2dc8b`
+- Console image: `sha256:a29edb5d7221bb5b01f2eab0d02354d896d1e1e73cfa965782ef905fb63ac5be`
+- Source archive SHA256: `23590a2607fadf1d620cd99cc2af40bc11579e0ed582317e650fa59e6eb5dc40`
+- Private receipt: `/srv/mediaos/artifacts/release-121d56a.json`
+- Quiesced verified database/asset backup: `/srv/mediaos/backups/before-121d56a`
+
+An isolated old-image migration/seed at 0024 followed by upgrade to 0027 preserved seeded public
+data counts and hashes and verified new forced-RLS/read-only runtime privileges and no unscoped
+tenant visibility. Its initial helper failed on a Docker logging-driver option before migration;
+the corrected isolated rehearsal passed and removed its resources. No production database was
+used by that test. The production rollout then migrated only the standalone Media OS database;
+API/console health and authenticated readiness passed. Identity/image/start time for the five
+protected PostgreSQL/ingress/existing Growie containers stayed unchanged.
+
+Post-release HTTPS smoke checks: **94 passed** (54 public/auth/marketing and 40 authenticated
+platform/readiness/private-route checks). Paid model/media execution, provider credentials and
+social execution remain disabled/absent under the existing runtime policy. No new credentials,
+spend policy, fake production evidence, approval or social post was created by the rollout.
 
 ## Testing and remaining dependencies
 
