@@ -34,7 +34,9 @@ VALIDATOR_PROMPT = (
 )
 
 
-def write_mock(brief: VideoBrief, research: ResearchPack) -> VideoScriptProposal:
+def write_mock(
+    brief: VideoBrief, research: ResearchPack, max_narration_characters: int | None = None
+) -> VideoScriptProposal:
     """Useful credential-free production rehearsal; not a quality-certified model sample."""
     spanish = brief.language.split("-")[0] == "es"
     hook = (
@@ -52,9 +54,17 @@ def write_mock(brief: VideoBrief, research: ResearchPack) -> VideoScriptProposal
         if spanish
         else "Read the original source and save these details for your own review."
     )
+    chosen = research.facts[:2]
+    if max_narration_characters is not None:
+        hook = "¿Qué comprobar?" if spanish else "What to check?"
+        takeaway = "Revisa las condiciones." if spanish else "Check the conditions."
+        cta = "Lee la fuente." if spanish else "Read the source."
+        # Select one complete fact. If even the shortest fact cannot fit, retain
+        # it verbatim so the independent validator persists a clear revision.
+        chosen = sorted(research.facts, key=lambda fact: len(fact.statement))[:1]
     blocks = [SpokenBlock(id="hook", role="HOOK", kind="CREATIVE", text=hook, fact_ids=[])]
     # Never silently paraphrase, shorten or omit a qualification inside a selected fact.
-    for index, fact in enumerate(research.facts[:2]):
+    for index, fact in enumerate(chosen):
         blocks.append(
             SpokenBlock(
                 id=f"fact_{index + 1}",

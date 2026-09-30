@@ -246,3 +246,13 @@ reached QA BLOCKED, an exact approval attempt returned 409, and its ten audit ev
 [Hosted CI for `748e455`](https://github.com/growieai/mediaos/actions/runs/36483787929) passed the
 full backend/PostgreSQL and frontend suites, lint/type checks, clean migrations, persisted
 acceptance, production build, container builds/startup and standalone Compose/ingress validation.
+
+
+## AI-first journey (0030)
+
+Category selection now prepares one complete influencer preview. Creation is explicit;
+name, audience, mission and language are optional edits under Customize. The saved creator
+opens Generate stories, which coordinates official research through QA in one request.
+Compatible administrator-approved research defaults remove individual policy setup.
+Unsupported categories require qualified coverage or the existing manual source review.
+See [implementation and acceptance](AI_FIRST_JOURNEY_IMPLEMENTATION_REPORT.md).

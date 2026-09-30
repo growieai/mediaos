@@ -11,12 +11,19 @@ console and restart the API/console. No package, external service or credential 
 preview uses local templates. Its saved source is always test material and cannot be approved;
 paste real source evidence into a new story for the normal publication workflow.
 
-The current schema head is 0023. Run migrate and seed after updating this branch, then rebuild
+The current schema head is 0030. Run migrate and seed after updating this branch, then rebuild
 and restart the API/console. Seed creates `.local/media` and `.local/social` for private bind mounts; no paid
 profile or budget is seeded. On this prepared Windows host the standalone PostgreSQL service
 uses port 55432 and `mediaos_dev`; the Docker example uses port 55433 and database `mediaos`.
 These are different standalone environments. Keep the environment URLs consistent with the
 chosen one and never substitute an existing Growie production URL.
+
+The default creator journey is category → complete preview → **Create influencer** →
+**Generate stories**. Customization is optional. Coordinated carousel generation remains
+deterministic and does not initiate paid calls. Automatic factual stories require reviewed
+category/country research coverage; an administrator can configure its versioned default with
+`POST /v1/organization/research-defaults`. Unsupported categories retain source review.
+See [AI-first journey](AI_FIRST_JOURNEY_IMPLEMENTATION_REPORT.md) for allowance and retry semantics.
 
 `python scripts/dev.py check` includes the offline console behavior tests. An ADMIN can configure
 the selected voice, current provider prices and an explicit expiring budget in **Speaking video →

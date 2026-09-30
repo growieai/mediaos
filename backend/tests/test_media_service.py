@@ -308,11 +308,12 @@ def test_timeline_revision_returns_safe_findings_before_upload_or_paid_avatar(
 
     monkeypatch.setattr(service.files, "preflight_speech_layout", reject)
     response = client.post(f"/v1/media-runs/{run_id}/execute", headers=headers(identity))
-    assert response.status_code == 409
+    assert response.status_code == 200
     assert "FACT_CARD_READING_TIME" in response.text and "revise the script" in response.text
     assert executor == []
     assert len(records(identity, "media_jobs", run_id)) == len(stages)
-    assert row(identity, "media_runs", run_id)["status"] == checkpoint
+    assert row(identity, "media_runs", run_id)["status"] == "BLOCKED"
+    assert response.json()["error_category"] == "TIMELINE_REVISION_REQUIRED"
 
 
 def test_paid_avatar_receives_exact_persisted_submission_contract(media_run, monkeypatch, tmp_path):

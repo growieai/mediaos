@@ -5,6 +5,7 @@ const { load, mount, elements, text, field, change, form, submit, deferred } = r
 
 const MediaSetup = load("MediaSetup.tsx");
 const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: MediaSetup }, "./VideoPlanning": { default: () => null } });
+const internalAllowance = { schema_version: 1, status: "UNENROLLED", plan: null, max_duration_seconds: 60, max_narration_characters: null, remaining: null, reservation_status: null, can_plan: true, can_use_paid_model: true, can_generate: true, platform_managed: false, blockers: [] };
 
 const configurations = [
   { id: "visual-old", version: 1, payload: { display_name: "Old" } },
@@ -131,20 +132,22 @@ test("strict-mode effect replay still loads the current character configuration"
 test("parent/child StrictMode replay does not reuse the parent's aborted fetch signal", async () => {
   const originalFetch = global.fetch;
   const first = deferred(), renderCalls = [], parentCalls = [];
+  let childCalls = 0;
   const response = value => ({ ok: true, headers: { get: () => "application/json" }, json: async () => value });
   global.fetch = async (endpoint, options) => {
     if (endpoint.endsWith("/renders")) {
       renderCalls.push(options.signal);
       if (options.signal?.aborted) throw new Error("aborted");
-      return renderCalls.length === 1 ? first.promise : response({ configurations });
+      return !parentCalls.includes(options.signal) && ++childCalls === 1 ? first.promise : response({ configurations });
     }
     parentCalls.push(options.signal);
-    return response({ profiles: [], spend_policies: [], dependencies: {}, runs: [] });
+    return response({ profiles: [], spend_policies: [], dependencies: {}, runs: [], allowance: internalAllowance });
   };
   let parent, child;
   try {
     const props = { tenant: "tenant-fixture", token: "credential-placeholder", run: { id: "workflow", influencer_id: "influencer", state: "APPROVED" }, operator: true, approver: true, admin: true, choices: [] };
-    parent = mount(MediaPanel, props, false);
+    parent = mount(MediaPanel, props);
+    await parent.settle();
     child = mount(MediaSetup, elements(parent.tree).find(node => node.type === MediaSetup).props);
     // React mounts child effects before the parent's and replays cleanup before
     // remount. Reproduce the child remount while the parent signal is still aborted.
@@ -171,12 +174,23 @@ test("parent/child StrictMode replay does not reuse the parent's aborted fetch s
   } finally { child?.unmount(); parent?.unmount(); global.fetch = originalFetch; }
 });
 
-test("MediaPanel exposes setup only to administrators", () => {
+test("MediaPanel exposes setup only after server permission to a platform administrator", async () => {
   const props = { tenant: "tenant-fixture", token: "credential-placeholder", run: { id: "workflow", influencer_id: "influencer", state: "APPROVED" }, operator: true, approver: true, admin: false, choices: [] };
-  const host = mount(MediaPanel, props, false);
-  assert.ok(!elements(host.tree).some(node => node.type === MediaSetup));
-  host.render({ ...props, admin: true });
-  const setupNodes = elements(host.tree).filter(node => node.type === MediaSetup);
-  assert.equal(setupNodes.length, 1);
-  assert.ok(!setupNodes[0].key.includes(props.token), "credential must not enter the React key");
+  const originalFetch = global.fetch; let allowance = internalAllowance; let host;
+  global.fetch = async endpoint => ({ ok: true, headers: { get: () => "application/json" }, json: async () => endpoint.endsWith("/renders") ? { configurations } : { profiles: [], spend_policies: [], dependencies: {}, runs: [], allowance } });
+  try {
+    host = mount(MediaPanel, props);
+    await host.settle();
+    assert.ok(!elements(host.tree).some(node => node.type === MediaSetup));
+    host.render({ ...props, admin: true });
+    assert.ok(!elements(host.tree).some(node => node.type === MediaSetup), "missing refreshed authority fails closed");
+    await host.settle();
+    const setupNodes = elements(host.tree).filter(node => node.type === MediaSetup);
+    assert.equal(setupNodes.length, 1);
+    assert.ok(!setupNodes[0].key.includes(props.token), "credential must not enter the React key");
+    allowance = { ...internalAllowance, status: "ENROLLED", plan: "FREE", platform_managed: true };
+    elements(host.tree).find(node => node.type === "button" && text(node) === "Refresh videos and dependencies").props.onClick();
+    await host.settle();
+    assert.ok(!elements(host.tree).some(node => node.type === MediaSetup), "customer ADMIN cannot configure platform budgets");
+  } finally { host?.unmount(); global.fetch = originalFetch; }
 });

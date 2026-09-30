@@ -15,7 +15,7 @@ class VideoBrief(StrictModel):
     objective: PlainText
     angle: str = Field(max_length=500)
     language: str = Field(min_length=2, max_length=20)
-    target_duration_seconds: int = Field(ge=20, le=60)
+    target_duration_seconds: int = Field(ge=5, le=60)
     disclosure: str = Field(min_length=1, max_length=500)
     uncertainty: list[str] = Field(max_length=50)
     opportunity_context: OpportunityResearch | None = None
@@ -111,7 +111,7 @@ class PlanRequest(StrictModel):
     audience: PlainText
     objective: PlainText
     angle: str = Field(default="", max_length=500)
-    target_duration_seconds: int = Field(default=30, ge=20, le=60)
+    target_duration_seconds: int = Field(default=30, ge=5, le=60)
     allow_model_spend: bool = False
     model_policy_id: UUID | None = None
     model_policy_limit_usd: Money | None = None

@@ -18,12 +18,14 @@ const saved = (status = "AWAITING_APPROVAL", overrides = {}) => ({
   payload: { schema_version: 1, brief, script: { schema_version: 2, language: "es", disclosure: brief.disclosure, text: blocks.map(block => block.text).join("\n"), blocks, shots: blocks.map(block => ({ block_id: block.id, kind: block.kind === "FACT" ? "FACT_CARD" : "PRESENTER", purpose: "Explain this exact block", overlay_text: block.kind === "FACT" ? block.text : null })) }, validation: { status: "PASS", findings: [], estimated_duration_seconds: 26.3, creative_review_required: ["hook", "takeaway", "cta"], notice: "Independent rule checks; human creative review required." } }, ...overrides,
 });
 const estimated = { schema_version: 1, characters: 180, estimated_duration_seconds: 26.3, measured_duration_seconds: null, speech_usd: "0.036", presenter_usd: "2.7", total_usd: "2.736", profile_id: "profile", policy_id: "policy", eligible: true, blockers: [], notice: "Nominal upper-bound rate-card estimate." };
+const allowance = { schema_version: 1, status: "UNENROLLED", plan: null, max_duration_seconds: 60, max_narration_characters: null, remaining: null, reservation_status: null, can_plan: true, can_use_paid_model: true, can_generate: true, platform_managed: false, blockers: [] };
 
 async function environment(work, options = {}) {
   let plans = options.plans ?? [saved()]; let estimate = options.estimate ?? estimated;
   let generation = options.generation ?? { mode: "mock", notice: "No paid text model was called.", configured: false, policy_id: null, policy_limit_usd: null };
+  let currentAllowance = options.allowance ?? allowance;
   const calls = [], prepared = []; let intercept;
-  const collection = () => ({ schema_version: 1, defaults: brief, facts: [{ id: "fact-a", statement: blocks[1].text, fact_type: "GENERAL", grant: null }], plans, generation });
+  const collection = () => ({ schema_version: 1, defaults: options.defaults ?? { ...brief, target_duration_seconds: Math.min(30, currentAllowance.max_duration_seconds) }, facts: [{ id: "fact-a", statement: blocks[1].text, fact_type: "GENERAL", grant: null }], plans, generation, allowance: currentAllowance });
   const json = async (path, method = "GET", body, signal) => {
     calls.push({ path, method, body, signal });
     if (intercept) { const response = intercept(path, method, body); if (response !== undefined) return response; }
@@ -35,7 +37,7 @@ async function environment(work, options = {}) {
   };
   const props = { run: workflow, operator: true, approver: true, json, profileId: "profile", configurationKey: "profile:visual:policy", onPrepared: async id => { prepared.push(id); }, ...options.props };
   const host = mount(VideoPlanning, props); await host.settle();
-  async function refresh(nextPlans = plans, nextEstimate = estimate, nextGeneration = generation) { plans = nextPlans; estimate = nextEstimate; generation = nextGeneration; button(host, "Refresh video plans").props.onClick(); await host.settle(); }
+  async function refresh(nextPlans = plans, nextEstimate = estimate, nextGeneration = generation, nextAllowance = currentAllowance) { plans = nextPlans; estimate = nextEstimate; generation = nextGeneration; currentAllowance = nextAllowance; button(host, "Refresh video plans").props.onClick(); await host.settle(); }
   try { await work({ host, calls, prepared, props, refresh, intercept: value => { intercept = value; } }); }
   finally { host.unmount(); }
 }
@@ -279,11 +281,11 @@ test("approved planning integrates with saved media without starting paid execut
     calls.push({ url, options }); let payload;
     if (url === "/api/internal/video-plans/plan/media-runs" && options.method === "POST") {
       assert.equal(JSON.parse(options.body).plan_hash, plan.plan_hash);
-      media = { id: "new-media", sequence: 1, status: "CREATED", video_plan_id: plan.id, plan_current: true, profile_id: "profile", visual_config_version_id: "visual", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script_hash: "script", script: plan.payload.script, manifest_hash: null, jobs: [], approvals: [] }; payload = media;
+      media = { id: "new-media", sequence: 1, status: "CREATED", video_plan_id: plan.id, plan_current: true, profile_id: "profile", visual_config_version_id: "visual", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script_hash: "script", script: plan.payload.script, manifest_hash: null, jobs: [], approvals: [], preflight: { schema_version: 1, action: "AUDITION", allowed: false, auto_resume: false, blockers: [{ code: "MEDIA_SETUP_REQUIRED", message: "Paid execution is disabled" }], allowance } }; payload = media;
     } else if (url.endsWith("/renders")) payload = { configurations: [{ id: "visual", version: 1 }] };
-    else if (url.endsWith("/video-plans")) payload = { schema_version: 1, defaults: brief, facts: [], plans: [plan], generation: { mode: "mock", notice: "No live writing model.", configured: false, policy_id: null, policy_limit_usd: null } };
+    else if (url.endsWith("/video-plans")) payload = { schema_version: 1, defaults: brief, facts: [], plans: [plan], allowance, generation: { mode: "mock", notice: "No live writing model.", configured: false, policy_id: null, policy_limit_usd: null } };
     else if (url.includes("/estimates/") || url.endsWith("/estimate")) payload = { ...estimated, eligible: false, blockers: ["Paid execution is disabled"] };
-    else if (url.endsWith("/media-runs")) payload = { profiles: [{ id: "profile", version: 1, visual_config_version_id: "visual", payload: { voice_id: "voice", presenter_provider: "heygen" } }], spend_policies: [], dependencies: { live_enabled: false }, runs: media ? [media] : [] };
+    else if (url.endsWith("/media-runs")) payload = { profiles: [{ id: "profile", version: 1, visual_config_version_id: "visual", payload: { voice_id: "voice", presenter_provider: "heygen" } }], spend_policies: [], dependencies: { live_enabled: false }, allowance, runs: media ? [media] : [] };
     else throw new Error(`Unexpected flow request ${url}`);
     return new Response(JSON.stringify(payload), { headers: { "Content-Type": "application/json" } });
   };
@@ -300,3 +302,71 @@ test("approved planning integrates with saved media without starting paid execut
     assert.deepEqual(calls.filter(call => call.options.method === "POST").map(call => call.url), ["/api/internal/video-plans/plan/media-runs"]);
   } finally { child?.unmount(); parent?.unmount(); global.fetch = original; }
 });
+
+const freeAllowance = { ...allowance, status: "ENROLLED", plan: "FREE", max_duration_seconds: 15, max_narration_characters: 150, remaining: 1, platform_managed: true };
+
+test("free video planning defaults to its server 15-second allowance with optional brief edits", async () => environment(async ({ host, calls }) => {
+  assert.equal(field(host, "Target length in seconds").props.value, "15");
+  assert.equal(field(host, "Target length in seconds").props.min, 5); assert.equal(field(host, "Target length in seconds").props.max, 15);
+  const customize = elements(host.tree).find(node => node.type === "details" && [].concat(node.props.children).some(item => item?.type === "summary" && text(item).startsWith("Customize video direction")));
+  assert.equal(customize.props.open, undefined); assert.match(text(host.tree), /15-second story for Small business owners/); assert.match(text(host.tree), /up to 150 narration characters/);
+  assert.ok(calls.every(call => call.method === "GET")); submit(host, 0); await host.settle();
+  const creation = calls.find(call => call.method === "POST"); assert.equal(creation.body.target_duration_seconds, 15); assert.equal(creation.body.audience, brief.audience); assert.equal(creation.body.objective, brief.objective);
+  assert.equal(creation.body.allow_model_spend, false); assert.equal(creation.body.proposal, undefined);
+}, { plans: [], allowance: freeAllowance }));
+
+test("paid planning uses the server 30-second default and refuses a longer edited target", async () => environment(async ({ host, calls }) => {
+  assert.equal(field(host, "Target length in seconds").props.value, "30"); assert.equal(field(host, "Target length in seconds").props.max, 30);
+  change(host, "Target length in seconds", "31"); assert.equal(button(host, "Draft video plan").props.disabled, true); submit(host, 0); await host.settle();
+  assert.ok(calls.every(call => call.method === "GET")); assert.match(text(host.tree), /Choose a target from 5 to 30 seconds/);
+  change(host, "Target length in seconds", "5"); assert.equal(button(host, "Draft video plan").props.disabled, false);
+}, { plans: [], allowance: { ...freeAllowance, plan: "PAID", max_duration_seconds: 30, max_narration_characters: 300 } }));
+
+for (const reason of ["The video trial is exhausted.", "The subscription is inactive.", "Payment review is required."]) test(`server planning blocker prevents direct draft submission: ${reason}`, async () => environment(async ({ host, calls }) => {
+  assert.match(text(host.tree), new RegExp(reason.replaceAll(".", "\\."))); assert.equal(button(host, "Draft video plan").props.disabled, true);
+  submit(host, 0); await host.settle(); assert.ok(calls.every(call => call.method === "GET"));
+}, { plans: [], allowance: { ...freeAllowance, can_plan: false, remaining: 9, blockers: [{ code: "ENTITLEMENT", message: reason }] } }));
+
+test("planning follows the server boolean rather than inferring eligibility from remaining units", async () => environment(async ({ host, calls }) => {
+  assert.equal(button(host, "Draft video plan").props.disabled, false); submit(host, 0); await host.settle(); assert.equal(calls.filter(call => call.method === "POST").length, 1);
+}, { plans: [], allowance: { ...freeAllowance, remaining: 0, can_plan: true, can_generate: false } }));
+
+test("a sandbox paid-model prohibition remains binding even with a configured spend policy", async () => environment(async ({ host, calls }) => {
+  const consent = field(host, "Authorize one script model call"); assert.equal(consent.props.disabled, true);
+  consent.props.onChange({ target: { checked: true } }); host.render(); submit(host, 0); await host.settle();
+  assert.equal(button(host, "Draft video plan").props.disabled, true); assert.ok(calls.every(call => call.method === "GET")); assert.match(text(host.tree), /does not permit a paid script model call/);
+}, { plans: [], generation: modelGeneration, allowance: { ...freeAllowance, can_use_paid_model: false, can_generate: false, blockers: [{ code: "SANDBOX", message: "Sandbox billing cannot authorize paid generation." }] } }));
+
+test("an allowance change invalidates captured draft and paid-model consent", async () => environment(async ({ host, calls, refresh }) => {
+  change(host, "Authorize one script model call", true); const stale = elements(host.tree).find(node => node.type === "form").props.onSubmit;
+  await refresh([], estimated, modelGeneration, { ...freeAllowance, can_plan: false, can_use_paid_model: false, blockers: [{ code: "EXHAUSTED", message: "No video units remain." }] });
+  stale({ preventDefault() {} }); await host.settle(); assert.ok(calls.every(call => call.method === "GET")); assert.equal(field(host, "Authorize one script model call").props.checked, false);
+}, { plans: [], generation: modelGeneration, allowance: freeAllowance }));
+
+test("an unverifiable allowance refresh clears old permissions and cannot keep stale consent", async () => environment(async ({ host, calls, refresh }) => {
+  change(host, "Authorize one script model call", true); const stale = elements(host.tree).find(node => node.type === "form").props.onSubmit;
+  await refresh([], estimated, modelGeneration, { ...freeAllowance, can_use_paid_model: "yes" }); stale({ preventDefault() {} }); await host.settle();
+  assert.match(text(host.tree), /allowance could not be verified/); assert.equal(button(host, "Draft video plan").props.disabled, true); assert.ok(calls.every(call => call.method === "GET"));
+}, { plans: [], generation: modelGeneration, allowance: freeAllowance }));
+
+test("source text that cannot fit the allowance stays exact and blocked rather than truncated", async () => {
+  const plan = saved("BLOCKED"); plan.payload.brief = { ...brief, target_duration_seconds: 15 };
+  plan.payload.validation = { ...plan.payload.validation, status: "BLOCKED", findings: [{ code: "ALLOWANCE_CHARACTERS", message: "Complete source evidence and disclosure cannot fit the 150-character allowance." }] };
+  await environment(async ({ host, calls }) => {
+    const exactScript = elements(host.tree).find(node => node.props["aria-label"] === "Exact spoken script"); assert.ok(exactScript); assert.match(text(exactScript), /Texto exacto de la fuente\./);
+    assert.match(text(host.tree), /cannot fit the 150-character allowance/); assert.equal(button(host, "Approve exact script and shots").props.disabled, true); assert.equal(button(host, "Prepare approved video (no paid calls)").props.disabled, true);
+    assert.ok(calls.every(call => call.method === "GET"));
+  }, { plans: [plan], allowance: freeAllowance });
+});
+
+test("generation allowance blockers do not prevent inspecting or preparing an already approved exact plan", async () => environment(async ({ host, calls, prepared }) => {
+  assert.match(text(host.tree), /Paid execution remains disabled/); assert.equal(button(host, "Prepare approved video (no paid calls)").props.disabled, false);
+  click(host, "Prepare approved video (no paid calls)"); await host.settle(); assert.deepEqual(prepared, ["media-from-plan"]);
+  assert.ok(calls.every(call => !/\/(audition|execute)$/.test(call.path)));
+}, { plans: [saved("APPROVED")], allowance: { ...allowance, can_generate: false, blockers: [{ code: "EXECUTION", message: "Paid execution remains disabled." }] } }));
+
+for (const invalid of [undefined, { ...freeAllowance, max_duration_seconds: 61 }, { ...freeAllowance, can_plan: undefined }]) test(`invalid video allowance fails closed: ${JSON.stringify(invalid)}`, async () => environment(async ({ host, calls, intercept }) => {
+  intercept((path, method) => method === "GET" && path.endsWith("/video-plans") ? { schema_version: 1, defaults: brief, facts: [], plans: [], generation: { mode: "mock", notice: "No model", configured: false, policy_id: null, policy_limit_usd: null }, allowance: invalid } : undefined);
+  click(host, "Refresh video plans"); await host.settle(); submit(host, 0); await host.settle();
+  assert.match(text(host.tree), /allowance could not be verified/); assert.equal(button(host, "Draft video plan").props.disabled, true); assert.ok(calls.every(call => call.method === "GET"));
+}, { plans: [] }));

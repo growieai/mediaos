@@ -505,10 +505,24 @@ class Runner:
                     previous = repo.all(
                         "skill_runs", workflow_run_id=run_id, step_key="content.carousel"
                     )
-                real_creator = any(row["provider"] == "openai" for row in previous) or (
-                    not previous
-                    and not get_settings().ai_mock_mode
-                    and type(self.adapter) in {MockAdapter, DeterministicAdapter}
+                    deterministic = repo.connection.execute(
+                        text(
+                            "SELECT EXISTS(SELECT 1 FROM organization_proposal_workflows binding "
+                            "JOIN organization_proposals proposal ON proposal.tenant_id=binding.tenant_id "
+                            "AND proposal.id=binding.proposal_id JOIN organization_cycles cycle "
+                            "ON cycle.tenant_id=proposal.tenant_id AND cycle.id=proposal.cycle_id "
+                            "WHERE binding.tenant_id=:tenant AND binding.workflow_run_id=:run "
+                            "AND cycle.request->>'execution_mode'='DETERMINISTIC')"
+                        ),
+                        {"tenant": repo.tenant_id, "run": run_id},
+                    ).scalar_one()
+                real_creator = not deterministic and (
+                    any(row["provider"] == "openai" for row in previous)
+                    or (
+                        not previous
+                        and not get_settings().ai_mock_mode
+                        and type(self.adapter) in {MockAdapter, DeterministicAdapter}
+                    )
                 )
                 if real_creator:
                     from app.ai.runtime import execute_creator

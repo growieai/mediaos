@@ -314,8 +314,20 @@ their approval onto new bytes. See [the test flow](CONTENT_AND_VIDEO_TESTING.md)
 
 ## Video plan and independent approval
 
-Migrations 0025�0027 add exact provider submission recovery, immutable tenant-owned video
+Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
 plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
 from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
 controls remain intact. See [video planning](VIDEO_PLANNING.md) for contracts, states, API routes and
 remaining real-quality acceptance.
+
+
+## AI-first story coordination (0029–0030)
+
+A tenant-scoped story request pins DETERMINISTIC execution in its immutable research cycle.
+It uses configured research defaults only when uniquely compatible, checks allowance, then
+selects current verified evidence and reuses the existing proposal-to-workflow boundary.
+Same-key resume reuses the pinned operation and workflow; QA never becomes human approval.
+Typed blockers separate missing input, retry backoff, execution failure and ready-for-review.
+Video planning pins current allowances; only already submitted work may automatically poll
+or compose through the free-only endpoint. Uncertain provider outcomes retain their unit.
+See [the journey report](AI_FIRST_JOURNEY_IMPLEMENTATION_REPORT.md).

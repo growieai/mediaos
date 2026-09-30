@@ -62,6 +62,18 @@ def call(writer, case, **changes):
     )
 
 
+def test_paid_writer_request_pins_complete_narration_allowance(case):
+    writer = model.OpenAIVideoAdapter(
+        SelectionSettings(api_key=SecretStr(SECRET), model="selected-model"),
+        max_narration_characters=150,
+    )
+    payload = writer.prepare(*case)
+    context = json.loads(payload["input"][1]["content"])
+    assert context["narration_allowance"]["max_characters_including_newlines"] == 150
+    assert "never truncate" in context["narration_allowance"]["rule"]
+    assert context["research"] == case[1].model_dump(mode="json")
+
+
 def test_exact_typed_video_schema_and_complete_context(case):
     calls = []
     expected = write_mock(*case[:2])

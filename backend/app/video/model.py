@@ -79,8 +79,15 @@ def _script(output: str, brief: VideoBrief, research: ResearchPack) -> VideoScri
 
 
 class OpenAIVideoAdapter:
-    def __init__(self, settings: SelectionSettings, transport: httpx.BaseTransport | None = None):
+    def __init__(
+        self,
+        settings: SelectionSettings,
+        transport: httpx.BaseTransport | None = None,
+        *,
+        max_narration_characters: int | None = None,
+    ):
         self.settings, self.transport = settings, transport
+        self.max_narration_characters = max_narration_characters
 
     def prepare(self, brief: VideoBrief, research: ResearchPack, config: CharacterConfig) -> dict:
         if (
@@ -92,11 +99,16 @@ class OpenAIVideoAdapter:
             or brief.disclosure != config.disclosure
         ):
             raise ModelSelectionError("INVALID_INPUT")
-        context = {
+        context: dict = {
             "brief": brief.model_dump(mode="json"),
             "research": research.model_dump(mode="json"),
             "character": config.model_dump(mode="json"),
         }
+        if self.max_narration_characters is not None:
+            context["narration_allowance"] = {
+                "max_characters_including_newlines": self.max_narration_characters,
+                "rule": "Fit the entire narration, including exact facts and disclosure. Use one short complete fact and concise creative blocks; never truncate or paraphrase factual evidence.",
+            }
         payload = {
             "model": self.settings.model,
             "store": False,
@@ -295,7 +307,10 @@ def execute_script(
                 model=policy.model,
                 max_output_tokens=policy.max_output_tokens,
                 max_input_bytes=policy.max_input_bytes,
-            )
+            ),
+            max_narration_characters=(
+                repo.one("video_plans", id=plan_id).get("allowance") or {}
+            ).get("max_narration_characters"),
         )
         try:
             payload = adapter.prepare(brief, research, config)

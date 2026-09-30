@@ -11,7 +11,7 @@ async function environment(work, status = "AVATAR_PENDING", policies = [policy])
   let data = {
     profiles: [profile("profile", 1)], spend_policies: policies,
     dependencies: { live_enabled: true, elevenlabs_configured: true, heygen_configured: true, ffmpeg_available: true, ffprobe_available: true },
-    runs: [{ id: "media", sequence: 1, status, video_plan_id: null, plan_current: true, profile_id: "profile", visual_config_version_id: "visual", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script: { text: "Approved script", disclosure: "AI disclosure" }, manifest_hash: status === "APPROVED" || status === "AWAITING_APPROVAL" ? "manifest" : null, qa_result: { status: "PASS", findings: [] }, approvals: [], jobs: [{ stage: "SPEECH", status: "SUCCEEDED", result: { audio_sha256: "a".repeat(64) } }] }],
+    runs: [{ preflight: { schema_version: 1, action: status === "CREATED" ? "AUDITION" : ["AVATAR_PENDING", "AVATAR_READY"].includes(status) ? "RESUME_FREE" : "CONTINUE_PAID", allowed: true, auto_resume: false, blockers: [] }, id: "media", sequence: 1, status, video_plan_id: null, plan_current: true, profile_id: "profile", visual_config_version_id: "visual", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script: { text: "Approved script", disclosure: "AI disclosure" }, manifest_hash: status === "APPROVED" || status === "AWAITING_APPROVAL" ? "manifest" : null, qa_result: { status: "PASS", findings: [] }, approvals: [], jobs: [{ stage: "SPEECH", status: "SUCCEEDED", result: { audio_sha256: "a".repeat(64) } }] }],
   };
   global.fetch = async (url, options) => {
     calls.push({ url, options });
@@ -32,10 +32,42 @@ for (const status of ["AVATAR_PENDING", "AVATAR_READY"]) {
       const resume = button(host, "Resume video processing"); assert.ok(resume); assert.ok(!resume.props.disabled);
       assert.ok(!text(host.tree).includes("I authorize this exact saved video"));
       resume.props.onClick(); await host.settle();
-      assert.deepEqual(calls.filter(call => call.options.method === "POST").map(call => call.url), ["/api/internal/media-runs/media/execute"]);
+      assert.deepEqual(calls.filter(call => call.options.method === "POST").map(call => call.url), ["/api/internal/media-runs/media/resume-free"]);
     }, status, policies));
   }
 }
+
+test("automatic progress uses only the free endpoint and stops after capability revocation", async () => {
+  const timers = new Map(); const originalSet = global.setTimeout; const originalClear = global.clearTimeout;
+  let counter = 0;
+  global.setTimeout = (callback, delay) => { const id = ++counter; timers.set(id, { callback, delay }); return id; };
+  global.clearTimeout = id => timers.delete(id);
+  try { await environment(async ({ host, calls, data, refresh }) => {
+    await refresh({ runs: data.runs.map(row => ({ ...row, next_poll_at: new Date(Date.now() + 60000).toISOString(), preflight: { ...row.preflight, auto_resume: true } })) });
+    assert.equal(timers.size, 1);
+    const scheduled = [...timers.values()][0]; assert.ok(scheduled.delay >= 59000);
+    timers.clear(); scheduled.callback(); await host.settle();
+    assert.deepEqual(calls.filter(call => call.options.method === "POST").map(call => call.url), ["/api/internal/media-runs/media/resume-free"]);
+    const stale = [...timers.values()][0]?.callback;
+    await refresh({ runs: data.runs.map(row => ({ ...row, preflight: { ...row.preflight, allowed: false, auto_resume: false, blockers: [{ code: "STALE_MEDIA", message: "Review the new source." }] } })) });
+    stale?.(); await host.settle();
+    assert.equal(calls.filter(call => call.options.method === "POST").length, 1);
+  }); } finally { global.setTimeout = originalSet; global.clearTimeout = originalClear; }
+});
+
+test("missing server capability fails closed for paid execution", async () => environment(async ({ host, data, refresh, calls }) => {
+  await refresh({ runs: data.runs.map(row => ({ ...row, preflight: undefined })) });
+  assert.ok(!button(host, "Generate voice preview"));
+  assert.match(text(host.tree), /next permitted action could not be verified/);
+  assert.ok(calls.every(call => call.options.method === "GET"));
+}, "CREATED"));
+
+test("a confirmed duration failure exposes only local recovery", async () => environment(async ({ host, data, refresh, calls }) => {
+  await refresh({ runs: data.runs.map(row => ({ ...row, preflight: { ...row.preflight, action: "RECORD_FAILURE", allowed: true } })) });
+  assert.ok(!button(host, "Continue to paid video"));
+  button(host, "Record confirmed failure (no paid calls)").props.onClick(); await host.settle();
+  assert.deepEqual(calls.filter(call => call.options.method === "POST").map(call => call.url), ["/api/internal/media-runs/media/check-layout"]);
+}, "SPEECH_READY"));
 
 for (const status of ["CREATED", "SPEECH_READY", "IMAGE_READY", "ASSETS_READY"]) {
   test(`${status} still requires an enabled budget before paid progress`, async () => environment(async ({ host, calls }) => {
@@ -45,8 +77,10 @@ for (const status of ["CREATED", "SPEECH_READY", "IMAGE_READY", "ASSETS_READY"])
   }, status, [{ ...policy, enabled: false }]));
 }
 
-test("free resume retains execution-flag and dependency gates", async () => environment(async ({ host, data, refresh }) => {
+test("free completion follows the server capability when new paid generation is disabled", async () => environment(async ({ host, data, refresh }) => {
   await refresh({ dependencies: { ...data.dependencies, live_enabled: false } });
+  assert.ok(button(host, "Resume video processing"));
+  await refresh({ runs: data.runs.map(row => ({ ...row, preflight: { ...row.preflight, allowed: false, blockers: [{ code: "MEDIA_SETUP_REQUIRED", message: "Status access unavailable." }] } })) });
   assert.ok(!button(host, "Resume video processing"));
 }));
 
@@ -107,5 +141,5 @@ for (const status of ["AWAITING_APPROVAL", "APPROVED"]) {
 test("current approved plan still permits already-paid processing", async () => environment(async ({ host, calls, data, refresh }) => {
   await refresh({ runs: data.runs.map(run => ({ ...run, video_plan_id: "plan", plan_current: true })) });
   button(host, "Resume video processing").props.onClick(); await host.settle();
-  assert.deepEqual(calls.filter(call => call.options.method === "POST").map(call => call.url), ["/api/internal/media-runs/media/execute"]);
+  assert.deepEqual(calls.filter(call => call.options.method === "POST").map(call => call.url), ["/api/internal/media-runs/media/resume-free"]);
 }));

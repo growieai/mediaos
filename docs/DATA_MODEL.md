@@ -277,8 +277,20 @@ stale content, approve a media run or authorize spending. No tables or workflow 
 
 ## Video planning persistence
 
-Migrations 0025�0027 add exact provider submission recovery, immutable tenant-owned video
+Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
 plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
 from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
 controls remain intact. See [video planning](VIDEO_PLANNING.md) for contracts, states, API routes and
 remaining real-quality acceptance.
+
+
+## AI-first allowance and research defaults (0028–0030)
+
+Video plans include immutable allowance snapshots. Historical NULL snapshots retain prior
+validation. organization_cycles.request can pin DETERMINISTIC; its identity is immutable,
+one proposal workflow is enforced per coordinated cycle, and paid text attempts are denied
+at the database boundary. organization_research_defaults stores immutable tenant/category/
+country versions, exact policy and audience bindings, administrator and creation timestamp.
+Forced RLS and guarded configuration/application follow the existing tenant model. Policy
+adoption records retain default_binding_id for lineage. No source-less verified research
+mode or automatic approval is introduced.

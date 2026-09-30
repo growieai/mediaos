@@ -14,13 +14,17 @@ Services Private Limited, with support/privacy contact `info@techizta.com`.
 See the [public site implementation report](docs/PUBLIC_SITE_IMPLEMENTATION_REPORT.md) for
 the deployed revision, tests, auth acceptance and remaining commercial launch dependencies.
 
-The primary interface is now [Creator Studio](docs/CREATOR_STUDIO.md): select a category,
-create a saved influencer, prepare sourced content, review the carousel design and connect
+The primary interface is [Creator Studio](docs/CREATOR_STUDIO.md): select a category,
+review a complete influencer preview, press **Create influencer**, then **Generate stories**.
+Editing is optional. With reviewed source coverage, the saved team selects a verified story,
+drafts its carousel and runs QA in one request. See the
+[AI-first journey report](docs/AI_FIRST_JOURNEY_IMPLEMENTATION_REPORT.md) for exact capability,
+payment gates, video recovery and remaining dependencies. Review the carousel design and connect
 Instagram through the existing protected publishing flow. The [new design system](docs/SOCIAL_DESIGN.md)
 uses distinct cover, evidence and closing layouts. [Content readiness](docs/CONTENT_READINESS.md)
 provides transparent suggestions, not a prediction of virality.
 
-Migrate through `0023` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
+Migrate through `0030` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
 creator setup, then rebuild/restart. The [agent organization](docs/AGENT_ORGANIZATION.md)
 prepares sourced story recommendations from supported connectors, with versioned editorial
 preferences, measured outcomes and independent validation. The manual source form remains optional.
@@ -152,7 +156,7 @@ See [Community testing](docs/COMMUNITY_TESTING.md). No social account or paid AI
 
 ## Reviewed video planning
 
-Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
+Migrations 0025â€“0027 add exact provider submission recovery, immutable tenant-owned video
 plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
 from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
 controls remain intact. See [video planning](docs/VIDEO_PLANNING.md) for contracts, states, API routes and

@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
+from starlette.concurrency import run_in_threadpool
 
 from app.api.routes import Context, authenticated, body_as, run_response
 from app.db.repository import transaction
@@ -9,12 +10,16 @@ from app.models.schemas import RunResponse
 from app.organization.schemas import (
     AdoptResearchPolicy,
     AgentRegistry,
+    ConfigureResearchDefault,
     ResearchRequest,
     SaveProfile,
+    StoryGenerationRequest,
+    StoryGenerationResult,
 )
 from app.organization.service import (
     ResearchRunner,
     adopt_policy,
+    configure_research_default,
     create_cycle,
     create_proposal_workflow,
     cycle_detail,
@@ -23,8 +28,24 @@ from app.organization.service import (
     registry,
     save_profile,
 )
+from app.organization.stories import generate_story
 
 router = APIRouter(prefix="/v1/organization")
+
+
+@router.post("/research-defaults")
+async def configure_default(request: Request, ctx: Annotated[Context, Depends(authenticated)]):
+    data = await body_as(request, ConfigureResearchDefault)
+    with transaction(ctx.tenant, ctx.token) as repo:
+        return configure_research_default(repo, data)
+
+
+@router.post("/story-generations", response_model=StoryGenerationResult)
+async def generate(request: Request, ctx: Annotated[Context, Depends(authenticated)]):
+    data = await body_as(request, StoryGenerationRequest)
+    return await run_in_threadpool(
+        generate_story, ctx.tenant, ctx.token, data, request.state.correlation_id
+    )
 
 
 @router.get("/registry", response_model=AgentRegistry)

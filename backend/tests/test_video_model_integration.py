@@ -153,7 +153,13 @@ def writer(monkeypatch, video_case):
             )
 
         monkeypatch.setattr(
-            model, "OpenAIVideoAdapter", lambda config: original(config, httpx.MockTransport(send))
+            model,
+            "OpenAIVideoAdapter",
+            lambda config, *, max_narration_characters=None: original(
+                config,
+                httpx.MockTransport(send),
+                max_narration_characters=max_narration_characters,
+            ),
         )
 
     install()

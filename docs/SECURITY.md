@@ -260,8 +260,20 @@ and dispatch fails closed until the applicable policy is reviewed.
 
 ## Video authoring and spend boundaries
 
-Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
+Migrations 0025â€“0027 add exact provider submission recovery, immutable tenant-owned video
 plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
 from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
 controls remain intact. See [video planning](VIDEO_PLANNING.md) for contracts, states, API routes and
 remaining real-quality acceptance.
+
+
+## AI-first defaults and free completion
+
+Optional UI editing does not remove verification or permission checks. Only ADMIN may
+configure an exact category/country research default; OPERATOR may apply the unique current
+compatible binding. Cross-tenant templates, audiences and arbitrary policy adoption are
+rejected. Deterministic coordinated stories cannot reserve paid carousel model attempts.
+The free-only media route admits already submitted polling/composition, rechecks current
+revisions and reservations and never submits new paid speech/avatar jobs. Observation
+failures hold uncertain quota. Customer ADMIN accounts do not receive platform-maintenance
+provider setup controls; human approval and explicit spending gates remain separate.

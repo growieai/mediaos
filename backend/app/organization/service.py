@@ -21,12 +21,14 @@ from app.organization.schemas import (
     AdoptResearchPolicy,
     AgentRegistry,
     AgentSkill,
+    ConfigureResearchDefault,
     DiscoveryOutcome,
     EditorialOutcome,
     EditorialProfile,
     ProposalPayload,
     ResearchRequest,
     SaveProfile,
+    StoryResearchRequest,
     SupervisorOutcome,
     ValidatorOutcome,
 )
@@ -45,6 +47,7 @@ TABLES = (
     "organization_proposal_workflows",
     "organization_audit",
     "organization_policy_adoptions",
+    "organization_research_defaults",
 )
 log = logging.getLogger("mediaos")
 OUTCOMES: dict[str, type[StrictModel]] = {
@@ -141,6 +144,12 @@ def profile(repo: Repository, influencer_id: UUID) -> dict[str, Any]:
         if source["connector"] == item["connector"] and source["country"] == item["country"]
     ]
     coverage.sort(key=lambda item: (item["category_id"], item["country"], item["source"]))
+    default_id = repo.connection.execute(
+        text("SELECT organization_research_default(:iid)"), {"iid": influencer_id}
+    ).scalar_one()
+    reviewed_default = (
+        one(repo, "organization_research_defaults", id=default_id) if default_id else None
+    )
     return {
         "schema_version": 1,
         "id": latest["id"] if latest else None,
@@ -152,6 +161,14 @@ def profile(repo: Repository, influencer_id: UUID) -> dict[str, Any]:
         "audiences": audiences,
         "mission_policy_ready": bool(policies),
         "policy_templates": templates,
+        "research_default": {
+            "ready": reviewed_default is not None,
+            "binding_id": default_id,
+            "country": reviewed_default["country"] if reviewed_default else None,
+            "reason": None
+            if reviewed_default
+            else "No unique current compatible administrator-approved default is available.",
+        },
     }
 
 
@@ -167,6 +184,25 @@ def save_profile(repo: Repository, influencer_id: UUID, request: SaveProfile) ->
         },
     )
     return profile(repo, influencer_id)
+
+
+def configure_research_default(repo: Repository, request: ConfigureResearchDefault):
+    repo.require("ADMIN")
+    default_id = repo.connection.execute(
+        text(
+            "SELECT organization_configure_default(:cat,:country,:mid,:pid,CAST(:audiences AS jsonb),:version,:enabled)"
+        ),
+        {
+            "cat": request.category_id,
+            "country": request.country,
+            "mid": request.template_mission_id,
+            "pid": request.template_policy_id,
+            "audiences": json.dumps([str(value) for value in request.audience_segment_ids]),
+            "version": request.expected_version,
+            "enabled": request.enabled,
+        },
+    ).scalar_one()
+    return one(repo, "organization_research_defaults", id=default_id)
 
 
 def adopt_policy(repo: Repository, influencer_id: UUID, request: AdoptResearchPolicy):
@@ -201,6 +237,19 @@ def create_cycle(tenant, token, request: ResearchRequest, correlation_id):
             {"key": f"organization-profile:{tenant}:{request.influencer_id}"},
         )
         current = profile(repo, request.influencer_id)
+        if (
+            isinstance(request, StoryResearchRequest)
+            and not rows(repo, "organization_cycles", idempotency_key=request.idempotency_key)
+            and current["research_default"]["ready"]
+        ):
+            repo.connection.execute(
+                text("SELECT organization_apply_default(:iid,:binding)"),
+                {
+                    "iid": request.influencer_id,
+                    "binding": current["research_default"]["binding_id"],
+                },
+            )
+            current = profile(repo, request.influencer_id)
         if current["id"] is None:
             current = save_profile(
                 repo,

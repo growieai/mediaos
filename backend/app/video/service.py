@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import text
 
 from app.ai.policy import TextAIPolicy
+from app.billing.allowances import video_allowance
 from app.config import get_settings
 from app.db.repository import Repository, canonical_hash, engine, transaction
 from app.media import service as media
@@ -95,6 +96,7 @@ def collection(repo, workflow_id):
     policy_row = max(policies, key=lambda p: p["version"]) if policies else None
     policy = typed(TextAIPolicy, policy_row["payload"]) if policy_row else None
     settings = get_settings()
+    allowance = video_allowance(repo, workflow["influencer_id"])
     ready = bool(
         policy
         and policy.enabled
@@ -103,12 +105,13 @@ def collection(repo, workflow_id):
     )
     return {
         "schema_version": 1,
+        "allowance": allowance,
         "defaults": {
             "audience": ", ".join(config.audience)[:250],
             "objective": config.objective[:250],
             "language": asset["language"],
             "disclosure": asset["disclosure"],
-            "target_duration_seconds": 30,
+            "target_duration_seconds": min(30, allowance["max_duration_seconds"]),
             "angle": research.opportunity_context.recommended_angle
             if research.opportunity_context
             else "",
@@ -240,7 +243,17 @@ def execute(tenant: UUID, token: str, plan_id: UUID):
                     else [],
                 ),
             )
-            if not get_settings().ai_mock_mode and data.proposal is None:
+            cap = (plan.get("allowance") or {}).get("max_narration_characters")
+            # Necessary lower bound: one whole fact, exact disclosure, three
+            # nonempty creative blocks and four newlines. Do not run a writer
+            # before its durable SCRIPT checkpoint. Final validation still applies.
+            cannot_fit = cap is not None and (
+                len(brief.disclosure)
+                + min((len(fact.statement) for fact in research.facts), default=cap + 1)
+                + 7
+                > cap
+            )
+            if not get_settings().ai_mock_mode and data.proposal is None and not cannot_fit:
                 from app.video.model import execute_script
 
                 script = execute_script(conn, tenant, token, plan_id, brief, research, config)
@@ -261,9 +274,10 @@ def execute(tenant: UUID, token: str, plan_id: UUID):
                         "proposal": data.proposal.model_dump(mode="json")
                         if data.proposal
                         else None,
+                        **({"narration_allowance": cap} if plan.get("allowance") else {}),
                     },
                     VideoScriptProposal,
-                    lambda: data.proposal or skills.write_mock(brief, research),
+                    lambda: data.proposal or skills.write_mock(brief, research, cap),
                 )
             directed = _step(
                 conn,
@@ -383,7 +397,17 @@ def estimate(repo, *, plan_id=None, media_id=None, profile_id=None):
     ) * Decimal(rates["avatar_usd_per_second"])
     policies = repo.all("media_spend_policies")
     policy = max(policies, key=lambda p: p["version"]) if policies else None
-    blockers = []
+    blockers: list[str] = []
+    allowance = video_allowance(repo, workflow["influencer_id"], media_id)
+    if not allowance["can_generate"]:
+        blockers.extend(item["message"] for item in allowance["blockers"])
+    cap = allowance["max_narration_characters"]
+    if cap is not None and characters > cap:
+        blockers.append(
+            "Complete narration exceeds this account allowance; revise without truncating factual evidence."
+        )
+    if measured is not None and measured > allowance["max_duration_seconds"]:
+        blockers.append("Measured speech exceeds this account video duration allowance.")
     now = datetime.now(UTC)
     if profile != max(
         repo.all("media_profiles", influencer_id=workflow["influencer_id"]),
@@ -455,5 +479,5 @@ def estimate(repo, *, plan_id=None, media_id=None, profile_id=None):
         "eligible": not blockers,
         "execution_enabled": available["live_enabled"],
         "blockers": blockers,
-        "notice": "Provisional configured-rate estimate, not a provider invoice or execution authorization. Presenter duration is measured after audition; failed attempts retain reservations. Server gates recheck each stage.",
+        "notice": "Provisional configured-rate media estimate, not a provider invoice or execution authorization. Script-model spending uses a separate text-model policy and is not included. Presenter duration is measured after audition; failed attempts retain cost reservations. Server gates recheck each stage.",
     }

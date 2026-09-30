@@ -1,9 +1,10 @@
-from typing import Annotated, Literal
+from datetime import datetime
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import Field, StringConstraints, model_validator
 
-from app.models.schemas import StrictModel
+from app.models.schemas import RunResponse, StrictModel
 from app.studio.schemas import CategoryID
 
 Label = Annotated[str, StringConstraints(min_length=1, max_length=150)]
@@ -38,6 +39,22 @@ class AdoptResearchPolicy(StrictModel):
     expected_profile_version: int = Field(ge=0)
 
 
+class ConfigureResearchDefault(StrictModel):
+    category_id: CategoryID
+    country: str = Field(pattern=r"^[A-Z]{2}$")
+    template_mission_id: UUID
+    template_policy_id: UUID
+    audience_segment_ids: list[UUID] = Field(min_length=1, max_length=20)
+    expected_version: int = Field(ge=0)
+    enabled: bool
+
+    @model_validator(mode="after")
+    def unique_audiences(self):
+        if len(set(self.audience_segment_ids)) != len(self.audience_segment_ids):
+            raise ValueError("Audience choices must be unique")
+        return self
+
+
 class ResearchRequest(StrictModel):
     influencer_id: UUID
     idempotency_key: str = Field(min_length=1, max_length=128)
@@ -57,6 +74,73 @@ class ResearchRequest(StrictModel):
 class ProposalWorkflowRequest(StrictModel):
     # Exact proposal is the operation key. Replays always resume the same workflow.
     proposal_id: UUID
+
+
+class StoryGenerationRequest(StrictModel):
+    creator_id: UUID
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    topic: str = Field(default="", max_length=150)
+
+    @model_validator(mode="after")
+    def plain_topic(self):
+        if self.topic != self.topic.strip() or any(
+            ord(c) < 32 or ord(c) == 127 for c in self.topic
+        ):
+            raise ValueError("Topic must be trimmed plain text")
+        return self
+
+
+class StoryResearchRequest(ResearchRequest):
+    # Server-selected and hashed into the immutable cycle request before any execution.
+    execution_mode: Literal["DETERMINISTIC"] = "DETERMINISTIC"
+
+
+class StoryBlocker(StrictModel):
+    code: str = Field(min_length=1, max_length=80)
+    message: str = Field(min_length=1, max_length=500)
+    action: Literal[
+        "ADD_SOURCE",
+        "CONFIGURE_RESEARCH",
+        "START_NEW_SEARCH",
+        "RETRY",
+        "REVIEW_CONTENT",
+        "CONTACT_ADMIN",
+        "CHECK_PLAN",
+    ]
+    retry_at: datetime | None = None
+
+
+class ResearchCycleDetail(StrictModel):
+    # The existing cycle envelope includes immutable, versioned skill payloads.
+    schema_version: Literal[1] = 1
+    cycle: dict[str, Any]
+    proposals: list[dict[str, Any]]
+    attempts: list[dict[str, Any]]
+    ingestions: list[dict[str, Any]]
+    audit: list[dict[str, Any]]
+
+
+class StoryGenerationResult(StrictModel):
+    schema_version: Literal[1] = 1
+    status: Literal["READY_FOR_REVIEW", "NEEDS_INPUT", "RETRY_WAIT", "FAILED"]
+    execution_mode: Literal["DETERMINISTIC"] = "DETERMINISTIC"
+    cycle: ResearchCycleDetail
+    selected_proposal_id: UUID | None = None
+    workflow: RunResponse | None = None
+    blockers: list[StoryBlocker] = Field(default_factory=list, max_length=12)
+
+    @model_validator(mode="after")
+    def ready_requires_reviewable_workflow(self):
+        if self.status == "READY_FOR_REVIEW" and (
+            not self.workflow
+            or self.workflow.state != "AWAITING_APPROVAL"
+            or not self.selected_proposal_id
+            or self.blockers
+        ):
+            raise ValueError("Ready requires an exact workflow awaiting human approval")
+        if self.workflow and not self.selected_proposal_id:
+            raise ValueError("A workflow must be associated with its selected proposal")
+        return self
 
 
 class AgentSkill(StrictModel):

@@ -67,6 +67,75 @@ def test_mock_authors_its_fact_card_explicitly_before_direction():
     assert skills.direct(script).model_dump_json() == script.model_dump_json()
 
 
+@pytest.mark.parametrize("language", ["es-ES", "en-US"])
+def test_trial_template_fits_one_complete_short_fact_and_disclosure(language):
+    statement = (
+        "Abierto de lunes a viernes." if language == "es-ES" else "Open Monday through Friday."
+    )
+    fact = Fact(
+        id=uuid4(),
+        source_snapshot_id=uuid4(),
+        start=0,
+        end=len(statement),
+        statement=statement,
+        verification_status="VERIFIED",
+        confidence=1.0,
+        fact_type="GENERAL",
+    )
+    brief = VideoBrief(
+        audience="Visitors",
+        objective="Check hours",
+        angle="",
+        language=language,
+        target_duration_seconds=15,
+        disclosure="Contenido creado por IA." if language == "es-ES" else "AI-created content.",
+        uncertainty=[],
+    )
+    script = skills.write_mock(
+        brief, ResearchPack(facts=[fact], verification_status="VERIFIED"), 150
+    )
+    assert len(script.text) <= 150
+    assert [block.role for block in script.blocks] == [
+        "HOOK",
+        "BODY",
+        "TAKEAWAY",
+        "CTA",
+        "DISCLOSURE",
+    ]
+    assert script.blocks[1].text == statement and script.blocks[1].fact_ids == [fact.id]
+    assert script.blocks[-1].text == brief.disclosure
+
+
+def test_trial_template_never_truncates_a_fact_that_cannot_fit():
+    statement = "La ayuda exige cumplir todas las condiciones publicadas. " * 6
+    statement = statement.strip()
+    fact = Fact(
+        id=uuid4(),
+        source_snapshot_id=uuid4(),
+        start=0,
+        end=len(statement),
+        statement=statement,
+        verification_status="VERIFIED",
+        confidence=1.0,
+        fact_type="GENERAL",
+    )
+    brief = VideoBrief(
+        audience="Teams",
+        objective="Check conditions",
+        angle="",
+        language="es-ES",
+        target_duration_seconds=15,
+        disclosure="Contenido creado por IA.",
+        uncertainty=[],
+    )
+    script = skills.write_mock(
+        brief, ResearchPack(facts=[fact], verification_status="VERIFIED"), 150
+    )
+    assert len(script.text) > 150
+    assert script.blocks[1].text == statement
+    assert script.shots[1].overlay_text == statement
+
+
 def test_director_preserves_exact_presenter_choice_purpose_and_evidence():
     script = presenter_revision(proposal())
     original = script.model_dump_json()

@@ -7,7 +7,8 @@ import logging
 import os
 import re
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -15,6 +16,7 @@ from PIL import Image
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.billing.allowances import video_allowance
 from app.config import get_settings
 from app.db.repository import Repository, canonical_hash, engine, transaction
 from app.media import files
@@ -78,7 +80,162 @@ def details(repo: Repository, run_id: UUID):
             job["result"] = {k: v for k, v in job["result"].items() if k != "output_url"}
     row["jobs"] = jobs
     row["approvals"] = repo.all("media_approval_records", media_run_id=run_id)
+    row["preflight"] = preflight(repo, row, jobs)
     return row
+
+
+def preflight(repo: Repository, row: dict, jobs: list[dict]) -> dict:
+    """Display the next server-permitted action; SQL rechecks before each reservation."""
+    allowance = video_allowance(repo, row["influencer_id"], row["id"])
+    blockers: list[dict] = []
+
+    def block(code, message):
+        blockers.append({"code": code, "message": message})
+
+    status = row["status"]
+    action = {
+        "CREATED": "AUDITION",
+        "SPEECH_READY": "CONTINUE_PAID",
+        "IMAGE_READY": "CONTINUE_PAID",
+        "ASSETS_READY": "CONTINUE_PAID",
+        "AVATAR_PENDING": "RESUME_FREE",
+        "AVATAR_READY": "RESUME_FREE",
+        "AWAITING_APPROVAL": "REVIEW",
+        "APPROVED": "DOWNLOAD",
+    }.get(status, "NONE")
+    current = repo.connection.execute(
+        text("SELECT media_run_current(:r)"), {"r": row["id"]}
+    ).scalar_one()
+    if not current:
+        block(
+            "STALE_MEDIA",
+            "Review the current source, script and character configuration before continuing.",
+        )
+    if action == "NONE":
+        block(
+            row.get("error_category") or "MEDIA_TERMINAL",
+            "This saved request cannot continue. For a confirmed layout or duration failure, its video allowance is released and a revised script needs new approval. Provider costs are retained. Uncertain submissions require reconciliation.",
+        )
+        findings = repo.connection.execute(
+            text(
+                "SELECT details->'findings' FROM audit_events WHERE tenant_id=:t AND workflow_run_id=:w AND event_type='MEDIA_PREFLIGHT_BLOCKED' AND details->>'media_run_id'=:r ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"t": repo.tenant_id, "w": row["workflow_run_id"], "r": str(row["id"])},
+        ).scalar_one_or_none()
+        for finding in findings or []:
+            block(finding["code"], finding["message"])
+    elif action in {"AUDITION", "CONTINUE_PAID", "RESUME_FREE"}:
+        operator = repo.connection.execute(text("SELECT has_role('OPERATOR')")).scalar_one()
+        if not operator:
+            block(
+                "OPERATOR_REQUIRED",
+                "An operator must authorize video generation or resume processing.",
+            )
+        available = dependencies()
+        if action == "RESUME_FREE":
+            if not any(j["stage"] == "AVATAR_SUBMIT" and j["status"] == "SUCCEEDED" for j in jobs):
+                block(
+                    "SUBMISSION_REQUIRED",
+                    "A saved successful avatar submission is required before free completion.",
+                )
+            if (
+                allowance["status"] != "UNENROLLED"
+                and allowance["reservation_status"] != "RESERVED"
+            ):
+                block(
+                    "RESERVATION_REQUIRED",
+                    "This video needs its existing reserved allowance before completion.",
+                )
+            required = (
+                ["heygen_configured"]
+                if status == "AVATAR_PENDING"
+                else ["ffmpeg_available", "ffprobe_available"]
+            )
+        else:
+            if not allowance["can_generate"]:
+                blockers.extend(allowance["blockers"])
+            required = [
+                "live_enabled",
+                "ffmpeg_available",
+                "ffprobe_available",
+                "elevenlabs_configured" if action == "AUDITION" else "heygen_configured",
+            ]
+            cap = allowance["max_narration_characters"]
+            if cap is not None and len(row["script"]["text"]) > cap:
+                block(
+                    "NARRATION_ALLOWANCE",
+                    "The complete narration exceeds this allowance. Revise it without truncating factual evidence.",
+                )
+            speech = next(
+                (
+                    j["result"]
+                    for j in jobs
+                    if j["stage"] == "SPEECH" and j["status"] == "SUCCEEDED"
+                ),
+                None,
+            )
+            if (
+                cap is not None
+                and speech
+                and speech["duration_seconds"] > allowance["max_duration_seconds"]
+            ):
+                # This action only records a definite failure; it never submits paid work.
+                action = "RECORD_FAILURE"
+            policies = repo.all("media_spend_policies")
+            policy = max(policies, key=lambda p: p["version"]) if policies else None
+            now = datetime.now(UTC)
+            profile = repo.one("media_profiles", id=row["profile_id"])["payload"]
+            checked = datetime.fromisoformat(profile["price_checked_at"].replace("Z", "+00:00"))
+            if not now - timedelta(days=30) <= checked <= now:
+                block("RATE_CARD_EXPIRED", "Platform support must refresh the provider rate card.")
+            if not policy or not policy["enabled"] or policy["expires_at"] <= now:
+                block(
+                    "MEDIA_BUDGET_UNAVAILABLE",
+                    "Platform support must configure an enabled, current media budget.",
+                )
+            else:
+                expected = (
+                    (
+                        Decimal(len(row["script"]["text"]))
+                        * Decimal(profile["tts_usd_per_1000_characters"])
+                        / 1000
+                    ).quantize(Decimal("0.000001"), rounding=ROUND_CEILING)
+                    if status == "CREATED"
+                    else Decimal(
+                        str(speech["duration_seconds"] if speech else 0)
+                    ).to_integral_value(rounding=ROUND_CEILING)
+                    * Decimal(profile["avatar_usd_per_second"])
+                )
+                spent = sum((j["expected_max_cost"] for j in jobs), Decimal(0))
+                daily = repo.connection.execute(
+                    text(
+                        "SELECT coalesce(sum(expected_max_cost),0) FROM media_jobs WHERE tenant_id=:t AND started_at>=date_trunc('day',clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+                    ),
+                    {"t": repo.tenant_id},
+                ).scalar_one()
+                if (
+                    spent + expected > policy["per_run_usd"]
+                    or daily + expected > policy["per_day_usd"]
+                ):
+                    block(
+                        "MEDIA_BUDGET_EXHAUSTED",
+                        "The next generation would exceed the current media spending ceiling.",
+                    )
+        if action == "RECORD_FAILURE":
+            blockers = [b for b in blockers if b["code"] in {"STALE_MEDIA", "OPERATOR_REQUIRED"}]
+        elif any(not available.get(key) for key in required):
+            block(
+                "MEDIA_SETUP_REQUIRED",
+                "Video processing needs platform setup before this step is available.",
+            )
+    return {
+        "schema_version": 1,
+        "action": action,
+        "allowed": not blockers,
+        "auto_resume": action == "RESUME_FREE" and not blockers,
+        "blockers": blockers,
+        "allowance": allowance,
+    }
 
 
 def workflow_media(repo: Repository, workflow_id: UUID):
@@ -87,6 +244,7 @@ def workflow_media(repo: Repository, workflow_id: UUID):
         "profiles": repo.all("media_profiles", influencer_id=workflow["influencer_id"]),
         "spend_policies": repo.all("media_spend_policies"),
         "dependencies": dependencies(),
+        "allowance": video_allowance(repo, workflow["influencer_id"]),
         "runs": [
             details(repo, row["id"]) for row in repo.all("media_runs", workflow_run_id=workflow_id)
         ],
@@ -275,9 +433,37 @@ def _timeline_conflict(error: files.MediaTimelineError) -> ConflictError:
     )
 
 
+def _block_preflight(conn, tenant, token, run_id, category, findings=None):
+    with conn.begin():
+        repo = Repository(conn, tenant, token)
+        safe = [
+            {
+                "code": str(f["code"])[:80],
+                "message": str(f["message"])[:240],
+                "block_id": str(f["block_id"])[:100] if f.get("block_id") is not None else None,
+            }
+            for f in (findings or [])[:5]
+        ]
+        conn.execute(
+            text("SELECT block_media_preflight(:r,:c,CAST(:f AS jsonb))"),
+            {"r": run_id, "c": category, "f": json.dumps(safe)},
+        )
+        return details(repo, run_id)
+
+
 def _invoke(directory, row, job, profile, cfg, reference, successes):
     settings = get_settings()
     stage = job["stage"]
+    if stage == "COMPOSE":
+        return files.compose(
+            directory,
+            successes["AVATAR_POLL"]["output_url"],
+            row["script"],
+            successes["SPEECH"],
+            job["input"]["visual_reference_sha256"],
+            Path(cfg.regular_font_path),
+            Path(cfg.bold_font_path),
+        )
     if stage == "SPEECH":
         assert settings.elevenlabs_api_key is not None
         result = ElevenLabs(settings.elevenlabs_api_key).speech(
@@ -324,7 +510,15 @@ def _invoke(directory, row, job, profile, cfg, reference, successes):
     )
 
 
-def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False):
+def execute(
+    tenant: UUID,
+    token: str,
+    run_id: UUID,
+    *,
+    speech_only: bool = False,
+    free_only: bool = False,
+    preflight_only: bool = False,
+):
     with engine().connect() as conn:
         with conn.begin():
             repo = Repository(conn, tenant, token)
@@ -332,14 +526,32 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
             row = repo.one("media_runs", id=run_id)
             if row["status"] in TERMINAL:
                 return details(repo, run_id)
+            if free_only and row["status"] not in {"AVATAR_PENDING", "AVATAR_READY"}:
+                raise ConflictError("Free resume only completes an already submitted video")
+            if preflight_only and row["status"] not in {
+                "CREATED",
+                "SPEECH_READY",
+                "IMAGE_READY",
+                "ASSETS_READY",
+            }:
+                raise ConflictError("Only unsubmitted media can record a preflight failure")
             available = dependencies()
             required = [
                 "live_enabled",
-                "elevenlabs_configured",
                 "ffmpeg_available",
                 "ffprobe_available",
             ]
-            if not speech_only:
+            if row["status"] == "CREATED" or speech_only:
+                required.append("elevenlabs_configured")
+            if preflight_only:
+                required = []
+            elif free_only:
+                required = (
+                    ["heygen_configured"]
+                    if row["status"] == "AVATAR_PENDING"
+                    else ["ffmpeg_available", "ffprobe_available"]
+                )
+            elif not speech_only:
                 required.append("heygen_configured")
             if not all(available.get(key) for key in required):
                 raise ConflictError(
@@ -364,6 +576,8 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                         return details(repo, run_id)
                     if speech_only and row["status"] != "CREATED":
                         return details(repo, run_id)
+                    if free_only and row["status"] not in {"AVATAR_PENDING", "AVATAR_READY"}:
+                        raise ConflictError("Free resume cannot submit paid generation")
                     if row["next_poll_at"] and row["next_poll_at"] > datetime.now(UTC):
                         return details(repo, run_id)
                     jobs = repo.all("media_jobs", media_run_id=run_id)
@@ -377,6 +591,7 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                     visual = repo.one("visual_config_versions", id=row["visual_config_version_id"])
                     cfg, reference = visual_config(visual)
                     _portrait(reference, visual["reference_sha256"])
+                    allowance = video_allowance(repo, row["influencer_id"], run_id)
                 if active:
                     # The advisory lock proves the prior executor ended. Recover a receipt,
                     # otherwise hold any submission which could have reached a provider.
@@ -396,7 +611,16 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                                 # Keep the saved receipt recoverable after an operational
                                 # database failure; do not mislabel it as a policy block.
                                 raise
-                            _fail(conn, tenant, token, active, "POLICY_BLOCKED")
+                            _fail(
+                                conn,
+                                tenant,
+                                token,
+                                active,
+                                "POLICY_BLOCKED",
+                                provider_request_id=saved.get("request_id")
+                                if active["stage"] == "AVATAR_SUBMIT"
+                                else None,
+                            )
                     else:
                         safe = active["stage"] in {"AVATAR_POLL", "COMPOSE"}
                         _fail(
@@ -416,7 +640,9 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                             row["script"], Path(cfg.regular_font_path), Path(cfg.bold_font_path)
                         )
                     except files.MediaTimelineError as exc:
-                        raise _timeline_conflict(exc) from None
+                        return _block_preflight(
+                            conn, tenant, token, run_id, "TIMELINE_REVISION_REQUIRED", exc.findings
+                        )
                     except files.MediaFileError:
                         raise ConflictError("Media layout must pass before paid speech") from None
                 if row["status"] == "ASSETS_READY":
@@ -426,7 +652,15 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                         raise ConflictError(
                             "Saved speech must contain decodable, non-silent audio before paid video"
                         ) from None
-                if row["status"] in {"SPEECH_READY", "ASSETS_READY"}:
+                if row["status"] in {"SPEECH_READY", "IMAGE_READY", "ASSETS_READY"}:
+                    if (
+                        allowance["max_narration_characters"] is not None
+                        and successes["SPEECH"]["duration_seconds"]
+                        > allowance["max_duration_seconds"]
+                    ):
+                        return _block_preflight(
+                            conn, tenant, token, run_id, "SPEECH_DURATION_EXCEEDED"
+                        )
                     try:
                         files.preflight_speech_layout(
                             directory,
@@ -436,11 +670,16 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                             Path(cfg.bold_font_path),
                         )
                     except files.MediaTimelineError as exc:
-                        raise _timeline_conflict(exc) from None
+                        return _block_preflight(
+                            conn, tenant, token, run_id, "TIMELINE_REVISION_REQUIRED", exc.findings
+                        )
                     except files.MediaFileError:
                         raise ConflictError(
                             "Saved speech timing must pass before paid presenter generation"
                         ) from None
+                if preflight_only:
+                    with conn.begin():
+                        return details(Repository(conn, tenant, token), run_id)
                 with conn.begin():
                     repo = Repository(conn, tenant, token)
                     jid = conn.execute(
@@ -462,7 +701,16 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                     except DBAPIError as exc:
                         if getattr(exc.orig, "sqlstate", None) != "23514":
                             raise
-                        _fail(conn, tenant, token, job, "POLICY_BLOCKED")
+                        _fail(
+                            conn,
+                            tenant,
+                            token,
+                            job,
+                            "POLICY_BLOCKED",
+                            provider_request_id=result.get("request_id")
+                            if job["stage"] == "AVATAR_SUBMIT"
+                            else None,
+                        )
                 except ProviderError as exc:
                     _fail(
                         conn,

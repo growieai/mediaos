@@ -76,6 +76,16 @@ def audition(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     return service.execute(ctx.tenant, ctx.token, media_id, speech_only=True)
 
 
+@router.post("/media-runs/{media_id}/resume-free")
+def resume_free(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
+    return service.execute(ctx.tenant, ctx.token, media_id, free_only=True)
+
+
+@router.post("/media-runs/{media_id}/check-layout")
+def check_layout(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
+    return service.execute(ctx.tenant, ctx.token, media_id, preflight_only=True)
+
+
 @router.get("/media-runs/{media_id}/audio/{audio_hash}")
 def audio(
     media_id: UUID,

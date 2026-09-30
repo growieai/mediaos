@@ -33,7 +33,7 @@ function button(host, label) {
 function click(host, label) { const node = button(host, label); assert.ok(!node.props.disabled, `${label} enabled`); node.props.onClick(); host.render(); }
 function setup(name, props, handler = async () => ({})) {
   const calls = [];
-  const request = async (...args) => { calls.push(args); return handler(...args); };
+  const request = async (...args) => { if (name === "CreatorWizard" && args[1] === "billing/summary") return { schema_version: 1, status: "UNENROLLED", environment: "sandbox", checkout_ready: false }; calls.push(args); return handler(...args); };
   const component = load(`studio/${name}.tsx`, {
     "./types": { ...types, request }, "./Icons": icons, "./Modal": { default: () => null },
     ...Object.fromEntries(["VisualReview", "SocialPanel", "MediaPanel", "CommunityReview", "ConversionPanel"].map(key => [`../${key}`, { default: () => null }])),
@@ -54,12 +54,12 @@ function fillSource(host) {
 }
 function wizard(handler) {
   const created = [];
-  const props = { session, categories, initialCategory: "business", onClose() {}, onCreated: async value => { created.push(value); } };
+  const props = { session, categories, initialCategory: "business", mockMode: false, onClose() {}, onCreated: async value => { created.push(value); } };
   return { ...setup("CreatorWizard", props, handler), props, created };
 }
 function fillCreator(host) {
-  submit(host, 0); change(host, "Creator name", "  New Educator  "); change(host, "Who is their content for?", "Owners, Local teams");
-  submit(host, 0); change(host, "Editorial mission", "Explain practical opportunities from official evidence.");
+  change(host, "Creator name", "  New Educator  "); change(host, "Who is their content for?", "Owners, Local teams");
+  change(host, "Editorial mission", "Explain practical opportunities from official evidence.");
 }
 function channels(handler, extra = {}) {
   const props = { session, creators: [creator, { ...creator, id: "creator-b", name: "Another Creator" }], accounts: { connections: [], revocations: [] }, dependencies: { connect_enabled: true, app_configured: true, vault_configured: true }, admin: true, refresh: async () => {}, ...extra };
@@ -220,9 +220,9 @@ for (const kind of ["source", "creator"]) {
   });
 }
 
-test("creator cannot advance with an audience consisting only of separators", () => {
-  const { host } = wizard(); submit(host, 0); change(host, "Creator name", "Creator"); change(host, "Who is their content for?", ", , ,");
-  assert.equal(button(host, "Continue").props.disabled, true);
+test("creator cannot save with an audience consisting only of separators", () => {
+  const { host, calls } = wizard(); change(host, "Creator name", "Creator"); change(host, "Who is their content for?", ", , ,"); change(host, "Editorial mission", "A complete mission with evidence and review.");
+  assert.equal(button(host, "Create influencer").props.disabled, true); submit(host, 0); assert.equal(calls.length, 0);
 });
 
 for (const fieldName of ["connect_enabled", "app_configured", "vault_configured"]) {

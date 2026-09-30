@@ -122,6 +122,23 @@ authenticated catalog GET and records the verified contract/secret, never a char
 
 ## Remaining merchant acceptance
 
+Video planning now reads the server allowance before drafting: the free trial uses
+15 seconds and at most 150 narration characters; the paid plan uses 30 seconds and
+300 characters. These are conservative pre-dispatch limits, not a promise of measured
+speech duration. Facts and AI disclosure remain complete. A draft that cannot fit
+requires a revision before speech; existing plan receipts retain their original verdicts.
+
+A confirmed layout or measured-duration failure before any avatar submission is saved
+as blocked and releases its video unit through the billing audit. Provider cost reservations
+remain recorded. Running or uncertain provider attempts and any avatar submission cannot
+use this release path. They require the existing recovery/reconciliation process.
+
+The console can poll and compose an already submitted video through a free-only endpoint
+while its view is open. That endpoint cannot generate speech, upload inputs, or submit an
+avatar. Its existing reserved video unit can finish after a subscription expires. New paid
+work still needs explicit consent, current entitlement and provider budget. Media and script
+model budgets remain separate; no aggregate ceiling is advertised.
+
 Validate a real sandbox checkout, renewal, payment failure, cancellation, signed webhook,
 refund and crash reconciliation before enabling live billing. Customer portal, self-service
 cancellation, abandoned checkout recovery, first-influencer upgrade, proration/refund policy
