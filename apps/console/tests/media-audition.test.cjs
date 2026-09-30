@@ -4,7 +4,7 @@ const { load, mount, elements, text, field, change, deferred } = require("./comp
 const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null } });
 const digest = "a".repeat(64);
 const workflow = { id: "workflow", influencer_id: "influencer", state: "APPROVED", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa" };
-const saved = status => ({ id: "11111111-1111-4111-8111-111111111111", sequence: 1, status, profile_id: "profile", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script_hash: "script", script: { text: "Approved evidence. AI disclosure.", disclosure: "AI disclosure." }, manifest_hash: null, manifest: null, qa_result: null, next_poll_at: null, error_category: null, approvals: [], jobs: status === "CREATED" ? [] : [{ stage: "SPEECH", status: "SUCCEEDED", result: { audio_sha256: digest } }] });
+const saved = status => ({ id: "11111111-1111-4111-8111-111111111111", sequence: 1, status, profile_id: "profile", visual_config_version_id: "visual", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script_hash: "script", script: { text: "Approved evidence. AI disclosure.", disclosure: "AI disclosure." }, manifest_hash: null, manifest: null, qa_result: null, next_poll_at: null, error_category: null, approvals: [], jobs: status === "CREATED" ? [] : [{ stage: "SPEECH", status: "SUCCEEDED", result: { audio_sha256: digest } }] });
 const button = (host, label) => elements(host.tree).find(node => node.type === "button" && text(node) === label);
 function click(host, label) { const node = button(host, label); assert.ok(node, label); assert.ok(!node.props.disabled, `${label} enabled`); node.props.onClick(); host.render(); }
 async function environment(work, status = "CREATED", heygen = false) {
@@ -12,9 +12,10 @@ async function environment(work, status = "CREATED", heygen = false) {
   const props = { tenant: "tenant", token: "", run: workflow, operator: true, approver: true, admin: false, choices: [] };
   global.fetch = async (url, options) => {
     calls.push({ url, options });
+    if (url.endsWith("/renders")) return new Response(JSON.stringify({ configurations: [{ id: "visual", version: 1 }] }), { headers: { "Content-Type": "application/json" } });
     if (url.includes("/audio/")) return delayed ?? new Response(new Blob(["synthetic-audio"]), { headers: { "Content-Type": "audio/mpeg" } });
     if (url.endsWith("/audition")) current = saved("SPEECH_READY");
-    const payload = url.endsWith("/media-runs") ? { profiles: [], spend_policies: [{ id: "policy", version: 1, enabled: true, per_run_usd: "2", per_day_usd: "5", expires_at: new Date(Date.now() + 3600000).toISOString() }], dependencies: { live_enabled: true, elevenlabs_configured: true, heygen_configured: heygen, ffmpeg_available: true, ffprobe_available: true }, runs: [current] } : current;
+    const payload = url.endsWith("/media-runs") ? { profiles: [{ id: "profile", version: 1, visual_config_version_id: "visual", payload: { voice_id: "voice", presenter_provider: "heygen" } }], spend_policies: [{ id: "policy", version: 1, enabled: true, per_run_usd: "2", per_day_usd: "5", expires_at: new Date(Date.now() + 3600000).toISOString() }], dependencies: { live_enabled: true, elevenlabs_configured: true, heygen_configured: heygen, ffmpeg_available: true, ffprobe_available: true }, runs: [current] } : current;
     return new Response(JSON.stringify(payload), { headers: { "Content-Type": "application/json" } });
   };
   const host = mount(MediaPanel, props); await host.settle();

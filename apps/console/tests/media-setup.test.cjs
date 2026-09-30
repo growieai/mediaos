@@ -156,11 +156,14 @@ test("parent/child StrictMode replay does not reuse the parent's aborted fetch s
     await child.settle(); await parent.settle();
     first.resolve(response({ configurations: [{ id: "stale", version: 99, payload: { display_name: "Disposed response" } }] }));
     await child.settle();
-    assert.equal(renderCalls.length, 2);
-    assert.ok(renderCalls.every(signal => signal instanceof AbortSignal));
-    assert.notEqual(renderCalls[0], renderCalls[1]);
-    assert.notEqual(renderCalls[1], parentCalls[0]);
-    assert.equal(renderCalls[1].aborted, false);
+    // MediaPanel also reads visual revisions now. Identify the child's independent
+    // requests by excluding the parent signals shared with its media collection.
+    const childRenderCalls = renderCalls.filter(signal => !parentCalls.includes(signal));
+    assert.equal(childRenderCalls.length, 2);
+    assert.ok(childRenderCalls.every(signal => signal instanceof AbortSignal));
+    assert.notEqual(childRenderCalls[0], childRenderCalls[1]);
+    assert.notEqual(childRenderCalls[1], parentCalls[0]);
+    assert.equal(childRenderCalls[1].aborted, false);
     assert.ok(text(child.tree).includes("Current · version 2"));
     assert.ok(!text(child.tree).includes("Disposed response"));
     fillProfile(child); change(child, "I verified voice access", true);

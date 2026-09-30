@@ -54,6 +54,8 @@ def executor(monkeypatch, media_run, tmp_path):
     )
     monkeypatch.setattr(service, "get_settings", lambda: settings)
     monkeypatch.setattr(service.shutil, "which", lambda _: "test-executable")
+    # These are orchestration-only receipts. Actual decoding is covered in test_media_files.
+    monkeypatch.setattr(service.files, "validate_speech", lambda *args: 1.0)
     calls = []
 
     def invoke(directory, saved, job, *args):
@@ -227,6 +229,58 @@ def test_voice_audition_preserves_receipt_recovery_without_new_layout_check(
     monkeypatch.setattr(service.files, "preflight_layout", must_not_run)
     response = client.post(f"/v1/media-runs/{run_id}/audition", headers=headers(identity))
     assert response.json()["status"] == "SPEECH_READY" and executor == []
+
+
+@pytest.mark.parametrize("category", ["SILENT_SPEECH_AUDIO", "INVALID_SPEECH_AUDIO"])
+def test_recovered_speech_receipt_is_checked_before_success(
+    client, media_run, executor, monkeypatch, category
+):
+    identity, _, run_id = media_run
+    job = row(identity, "media_jobs", reserve(identity, run_id, "SPEECH"))
+    directory = service.files.media_directory(
+        service.get_settings().media_storage_path, UUID(identity["tenant_id"]), run_id
+    )
+    result = synthetic_result(identity, run_id, "SPEECH")
+    service._receipt(directory, job, result)
+    checked = []
+
+    def reject(path, digest):
+        checked.append((path, digest))
+        raise MediaFileError(category)
+
+    monkeypatch.setattr(service.files, "validate_speech", reject)
+    response = client.post(f"/v1/media-runs/{run_id}/audition", headers=headers(identity))
+    assert response.status_code == 200 and response.json()["status"] == "FAILED"
+    assert checked == [(directory, result["audio_sha256"])]
+    jobs = records(identity, "media_jobs", run_id)
+    assert len(jobs) == 1 and jobs[0]["status"] == "FAILED"
+    assert jobs[0]["error_category"] == "INVALID_MEDIA_OUTPUT" and executor == []
+
+
+@pytest.mark.parametrize("category", ["SILENT_SPEECH_AUDIO", "INVALID_SPEECH_AUDIO"])
+def test_existing_speech_is_rechecked_before_paid_avatar_reservation(
+    client, media_run, executor, monkeypatch, category
+):
+    identity, _, run_id = media_run
+    for stage in ("SPEECH", "IMAGE_UPLOAD", "AUDIO_UPLOAD"):
+        finish(
+            identity, reserve(identity, run_id, stage), synthetic_result(identity, run_id, stage)
+        )
+    expected = synthetic_result(identity, run_id, "SPEECH")["audio_sha256"]
+    checked = []
+
+    def reject(path, digest):
+        checked.append(digest)
+        raise MediaFileError(category)
+
+    monkeypatch.setattr(service.files, "validate_speech", reject)
+    response = client.post(f"/v1/media-runs/{run_id}/execute", headers=headers(identity))
+    assert response.status_code == 409
+    assert checked == [expected] and executor == []
+    jobs = records(identity, "media_jobs", run_id)
+    assert len(jobs) == 3
+    assert {job["stage"] for job in jobs} == {"SPEECH", "IMAGE_UPLOAD", "AUDIO_UPLOAD"}
+    assert row(identity, "media_runs", run_id)["status"] == "ASSETS_READY"
 
 
 def saved_audio(media_run):

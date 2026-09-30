@@ -365,7 +365,11 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                         saved = None
                     if saved is not None:
                         try:
+                            if active["stage"] == "SPEECH":
+                                files.validate_speech(directory, saved["audio_sha256"])
                             _finish(conn, tenant, token, active, saved)
+                        except (files.MediaFileError, KeyError):
+                            _fail(conn, tenant, token, active, "INVALID_MEDIA_OUTPUT")
                         except DBAPIError as exc:
                             if getattr(exc.orig, "sqlstate", None) != "23514":
                                 # Keep the saved receipt recoverable after an operational
@@ -392,6 +396,13 @@ def execute(tenant: UUID, token: str, run_id: UUID, *, speech_only: bool = False
                         )
                     except files.MediaFileError:
                         raise ConflictError("Media layout must pass before paid speech") from None
+                if row["status"] == "ASSETS_READY":
+                    try:
+                        files.validate_speech(directory, successes["SPEECH"]["audio_sha256"])
+                    except files.MediaFileError:
+                        raise ConflictError(
+                            "Saved speech must contain decodable, non-silent audio before paid video"
+                        ) from None
                 with conn.begin():
                     repo = Repository(conn, tenant, token)
                     jid = conn.execute(

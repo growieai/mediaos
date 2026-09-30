@@ -5,6 +5,7 @@ import io
 import json
 import shutil
 import socket
+import struct
 import subprocess
 from copy import deepcopy
 from pathlib import Path
@@ -672,6 +673,141 @@ def test_no_fake_audio_allowed(directory):
         files.store_speech(
             directory, SpeechResult(audio=b"ID3not-audio", alignment=aligned()), "Hola"
         )
+
+
+def test_digital_silence_is_rejected_before_speech_receipt(directory):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not shutil.which("ffprobe"):
+        pytest.skip("Local FFmpeg tools unavailable")
+    fixture = directory / "silent-fixture.mp3"
+    subprocess.run(
+        [
+            ffmpeg,
+            *"-nostdin -hide_banner -loglevel error -n -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -c:a libmp3lame".split(),
+            str(fixture),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    audio = fixture.read_bytes()
+    with pytest.raises(files.MediaFileError, match="^SILENT_SPEECH_AUDIO$"):
+        files.store_speech(directory, SpeechResult(audio=audio, alignment=aligned()), "Hola")
+    assert (directory / "speech.mp3").read_bytes() == audio
+    assert not (directory / "alignment.json").exists()
+
+
+def test_nonzero_speech_check_preserves_audio_and_existing_receipt(directory, real_inputs):
+    result, _ = real_inputs
+    receipt = files.store_speech(directory, result, "Hola")
+    original = (directory / "speech.mp3").read_bytes()
+    assert files.validate_speech(directory, receipt["audio_sha256"]) == receipt["duration_seconds"]
+    assert original == result.audio == (directory / "speech.mp3").read_bytes()
+    assert receipt["audio_sha256"] == digest(result.audio)
+    assert files.store_speech(directory, result, "Hola") == receipt
+
+
+@pytest.fixture
+def fake_speech_decoder(monkeypatch):
+    class Decoder:
+        def __init__(self, raw, returncode):
+            self.stdout = io.BytesIO(raw)
+            self.returncode = returncode
+            self.killed = False
+
+        def wait(self, timeout):
+            return self.returncode
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            self.killed = True
+            self.returncode = -9
+
+    def start(raw, returncode=0):
+        decoder = Decoder(raw, returncode)
+        monkeypatch.setattr(files, "_tool", lambda _: "ffmpeg-test-only")
+        monkeypatch.setattr(files.subprocess, "Popen", lambda *args, **kwargs: decoder)
+        return decoder
+
+    return start
+
+
+@pytest.mark.parametrize(
+    "raw,returncode,category",
+    [
+        (b"", 0, "INVALID_SPEECH_AUDIO"),
+        (struct.pack("<ff", 0.0, -0.0), 0, "SILENT_SPEECH_AUDIO"),
+        (struct.pack("<f", 0.1) + b"x", 0, "INVALID_SPEECH_AUDIO"),
+        (struct.pack("<ff", 0.1, float("nan")), 0, "INVALID_SPEECH_AUDIO"),
+        (struct.pack("<ff", 0.1, float("inf")), 0, "INVALID_SPEECH_AUDIO"),
+        (struct.pack("<f", 0.1), 1, "INVALID_SPEECH_AUDIO"),
+    ],
+)
+def test_full_speech_decode_rejects_invalid_or_silent_pcm(
+    tmp_path, fake_speech_decoder, raw, returncode, category
+):
+    decoder = fake_speech_decoder(raw, returncode)
+    with pytest.raises(files.MediaFileError, match=f"^{category}$"):
+        files._decode_speech(tmp_path / "speech.mp3")
+    assert decoder.stdout.closed
+
+
+def test_speech_decode_does_not_introduce_a_loudness_threshold(tmp_path, fake_speech_decoder):
+    fake_speech_decoder(struct.pack("<ff", 0.0, 1e-30))
+    files._decode_speech(tmp_path / "speech.mp3")
+
+
+def test_speech_decode_has_a_hard_output_bound(tmp_path, fake_speech_decoder, monkeypatch):
+    decoder = fake_speech_decoder(struct.pack("<fff", 0.1, 0.1, 0.1), returncode=None)
+    monkeypatch.setattr(files, "SPEECH_PCM_LIMIT", 8)
+    with pytest.raises(files.MediaFileError, match="^INVALID_SPEECH_AUDIO$"):
+        files._decode_speech(tmp_path / "speech.mp3")
+    assert decoder.killed and decoder.stdout.closed
+
+
+def test_speech_decode_deadline_kills_decoder(tmp_path, fake_speech_decoder, monkeypatch):
+    decoder = fake_speech_decoder(struct.pack("<f", 0.1), returncode=None)
+
+    class ExpiredTimer:
+        def __init__(self, seconds, callback):
+            assert seconds == 30
+            self.callback = callback
+
+        def start(self):
+            self.callback()
+
+        def cancel(self):
+            pass
+
+    monkeypatch.setattr(files.threading, "Timer", ExpiredTimer)
+    with pytest.raises(files.MediaFileError, match="^INVALID_SPEECH_AUDIO$"):
+        files._decode_speech(tmp_path / "speech.mp3")
+    assert decoder.killed and decoder.stdout.closed
+
+
+def test_speech_decode_failure_does_not_expose_process_diagnostics(tmp_path, monkeypatch):
+    monkeypatch.setattr(files, "_tool", lambda _: "ffmpeg-test-only")
+
+    def fail(*args, **kwargs):
+        raise OSError("private executable path or decoder diagnostics")
+
+    monkeypatch.setattr(files.subprocess, "Popen", fail)
+    with pytest.raises(files.MediaFileError) as error:
+        files._decode_speech(tmp_path / "speech.mp3")
+    assert str(error.value) == "INVALID_SPEECH_AUDIO"
+
+
+def test_speech_integrity_is_checked_before_decode(directory, monkeypatch):
+    files._write(directory, "speech.mp3", b"tampered")
+
+    def must_not_decode(*args):
+        raise AssertionError("Changed speech must fail its hash before decoding")
+
+    monkeypatch.setattr(files, "_decode_speech", must_not_decode)
+    with pytest.raises(files.MediaFileError, match="MEDIA_INTEGRITY_FAILED"):
+        files.validate_speech(directory, "0" * 64)
 
 
 def test_source_duration_mismatch_blocks_composition(directory, real_inputs, fonts, monkeypatch):

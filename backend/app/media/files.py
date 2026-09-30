@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import threading
 import time
@@ -25,6 +26,9 @@ from PIL import Image, ImageDraw, ImageFont
 from app.media_providers.schemas import Alignment, SpeechResult, https_url
 
 LIMIT = 200_000_000
+# Full decoding stays bounded even if a malformed file understates its duration.
+SPEECH_PCM_LIMIT = 301 * 48000 * 2 * 4
+SPEECH_DECODE_TIMEOUT = 30
 NAMES = {"speech.mp3", "alignment.json", "source.mp4", "video.mp4", "captions.json", "compose.json"}
 FINAL_CONTRACT = dict(
     schema_version=1,
@@ -198,7 +202,7 @@ def store_speech(
     if "".join(result.alignment.characters) != narration:
         raise MediaFileError("ALIGNMENT_MISMATCH")
     _write(directory, "speech.mp3", result.audio)
-    duration, _ = _probe(_file(directory, "speech.mp3"), "speech")
+    duration = validate_speech(directory, _hash(result.audio))
     if result.alignment.character_end_times_seconds[-1] > duration + 0.25:
         raise MediaFileError("ALIGNMENT_MISMATCH")
     alignment = _json(result.alignment.model_dump())
@@ -215,6 +219,82 @@ def store_speech(
         request_id=result.request_id,
         character_count=len(narration),
     )
+
+
+def validate_speech(directory: Path, expected_sha256: str) -> float:
+    """Check intact, fully decodable, nonzero audio; not pronunciation or loudness QA.
+
+    Reused before paid avatar submission so legacy/recovered receipts cannot bypass
+    the check. Decoding is read-only and never changes the pinned MP3 or its timing.
+    """
+    load_blob(directory, "speech.mp3", expected_sha256, 12_000_000)
+    path = _file(directory, "speech.mp3")
+    duration, _ = _probe(path, "speech")
+    _decode_speech(path)
+    return duration
+
+
+def _decode_speech(path: Path) -> None:
+    process = None
+    timer = None
+    timed_out = threading.Event()
+    try:
+        process = subprocess.Popen(
+            [
+                _tool("ffmpeg"),
+                *"-nostdin -hide_banner -loglevel error -xerror -threads 1 -err_detect explode -protocol_whitelist file,pipe -f mp3 -i".split(),
+                str(_check(path)),
+                *"-map 0:a:0 -vn -sn -dn -threads 1 -c:a pcm_f32le -f f32le pipe:1".split(),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+
+        def stop_decoder():
+            timed_out.set()
+            try:
+                process.kill()
+            except OSError:
+                pass
+
+        timer = threading.Timer(SPEECH_DECODE_TIMEOUT, stop_decoder)
+        timer.daemon = True
+        timer.start()
+        assert process.stdout is not None
+        total, tail, has_signal = 0, b"", False
+        while chunk := process.stdout.read(65536):
+            total += len(chunk)
+            if timed_out.is_set() or total > SPEECH_PCM_LIMIT:
+                raise MediaFileError("INVALID_SPEECH_AUDIO")
+            raw = tail + chunk
+            complete = len(raw) - len(raw) % 4
+            for (sample,) in struct.iter_unpack("<f", raw[:complete]):
+                if not math.isfinite(sample):
+                    raise MediaFileError("INVALID_SPEECH_AUDIO")
+                has_signal = has_signal or sample != 0.0
+            tail = raw[complete:]
+        process.wait(timeout=5)
+        if timed_out.is_set() or process.returncode or not total or tail:
+            raise MediaFileError("INVALID_SPEECH_AUDIO")
+        if not has_signal:
+            raise MediaFileError("SILENT_SPEECH_AUDIO")
+    except (OSError, subprocess.SubprocessError):
+        raise MediaFileError("INVALID_SPEECH_AUDIO") from None
+    finally:
+        if timer is not None:
+            timer.cancel()
+        if process is not None:
+            if process.poll() is None:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+            try:
+                process.wait(timeout=5)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            if process.stdout is not None:
+                process.stdout.close()
 
 
 def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
