@@ -28,6 +28,34 @@ function stories(handler) {
   const host = mount(load("studio/AgentWorkspace.tsx", { ...stubs, "./types": { ...types, request } }), props); return { host, props, calls, created, manual };
 }
 test("story assistant loads saved preferences without starting discovery or paid work", async () => { const v = stories(); await v.host.settle(); assert.ok(v.calls.every(row => row[2] === "GET")); assert.match(text(v.host.tree), /Find stories for me/); assert.ok(!text(v.host.tree).includes("Original source text")); v.host.unmount(); });
+test("unsupported saved category starts with a source instead of a known-failing discovery", async () => {
+  const unsupported = clone(profile); unsupported.profile.category_ids = ["beauty"];
+  const v = stories((_s, route) => route.endsWith("/profile") ? unsupported : undefined);
+  await v.host.settle(); assert.ok(!elements(v.host.tree).some(row => row.type === "button" && text(row) === "Find stories for me"));
+  click(v.host, "Paste a source to start"); assert.deepEqual(v.manual, [creator.id]); assert.ok(v.calls.every(row => row[2] === "GET")); v.host.unmount();
+});
+test("an unreviewed mission never starts research or silently adopts a policy", async () => {
+  const unconfigured = { ...clone(profile), mission_policy_ready: false, policy_templates: [{ mission_id: id(70), policy_id: id(71), name: "Reviewed policy" }] };
+  const v = stories((_s, route) => route.endsWith("/profile") ? unconfigured : undefined); v.host.render({ ...v.props, admin: true }); await v.host.settle();
+  click(v.host, "Paste a source to start"); assert.deepEqual(v.manual, [creator.id]); assert.ok(v.calls.every(row => row[2] === "GET")); v.host.unmount();
+});
+test("all blocked saved stories have one actionable recovery above collapsed evidence", async () => {
+  const blocked = clone(cycle); blocked.proposals[0].status = "BLOCKED"; Object.assign(blocked.proposals[0].payload, { verification: "BLOCKED", next_action: "REVIEW_EVIDENCE", reasons: ["EVIDENCE_VALIDATION_BLOCKED"] });
+  const v = stories((_s, route) => route === "organization/dashboard" ? { cycles: [{ id: cycle.cycle.id, influencer_id: creator.id }] } : route === `organization/research-cycles/${cycle.cycle.id}` ? blocked : undefined);
+  await v.host.settle(); assert.match(text(v.host.tree), /No story is ready to draft yet/);
+  assert.ok(!elements(v.host.tree).some(row => row.type === "button" && text(row) === "Create sourced draft"));
+  const held = elements(v.host.tree).find(row => row.type === "details" && text(row).includes("1 story needs more evidence")); assert.ok(held); assert.ok(!held.props.open);
+  click(v.host, "Add a trusted source"); assert.deepEqual(v.manual, [creator.id]); assert.ok(v.calls.every(row => row[2] === "GET")); v.host.unmount();
+});
+test("research coverage respects selected category and geography", () => {
+  assert.equal(helpers.discoveryReady(profile, profile.profile, "ES"), true);
+  assert.equal(helpers.discoveryReady(profile, profile.profile, "es"), false);
+  assert.equal(helpers.discoveryReady(profile, profile.profile, "US"), false);
+  assert.equal(helpers.discoveryReady(profile, { ...profile.profile, category_ids: ["beauty"] }, "ES"), false);
+  assert.equal(helpers.discoveryReady({ ...profile, mission_policy_ready: false }, profile.profile, "ES"), false);
+  assert.equal(helpers.discoveryReady(profile, profile.profile, ""), true);
+  assert.equal(helpers.discoveryReady(profile, { ...profile.profile, audience_segment_ids: [] }, "ES"), false);
+});
 test("one action persists and executes research, then explicit draft keeps human approval", async () => { const v = stories(); await v.host.settle(); click(v.host, "Find stories for me"); await v.host.settle(); assert.equal(v.calls.filter(row => row[1] === "organization/research-cycles").length, 1); assert.ok(v.calls.some(row => row[1].endsWith("/execute"))); assert.match(text(v.host.tree), /Recorded official story/); click(v.host, "Create sourced draft"); await v.host.settle(); assert.equal(v.created[0].state, "AWAITING_APPROVAL"); assert.ok(!v.calls.some(row => row[1].includes("approve") || row[1].includes("publish"))); v.host.unmount(); });
 test("retry after unknown create outcome reuses the same research idempotency key", async () => { let first = true; const v = stories((_session, route) => { if (route === "organization/research-cycles" && first) { first = false; return Promise.reject(new Error("Connection lost")); } }); await v.host.settle(); click(v.host, "Find stories for me"); await v.host.settle(); click(v.host, "Find stories for me"); await v.host.settle(); const writes = v.calls.filter(row => row[1] === "organization/research-cycles"); assert.equal(writes.length, 2); assert.equal(writes[0][3].idempotency_key, writes[1][3].idempotency_key); v.host.unmount(); });
 test("rapid double-click cannot start duplicate research cycles", async () => { const pending = deferred(); const v = stories((_s, route) => route === "organization/research-cycles" ? pending.promise : undefined); await v.host.settle(); const button = elements(v.host.tree).find(row => row.type === "button" && text(row) === "Find stories for me"); button.props.onClick(); button.props.onClick(); await v.host.settle(); assert.equal(v.calls.filter(row => row[1] === "organization/research-cycles").length, 1); pending.resolve(clone(cycle)); await v.host.settle(); v.host.unmount(); });

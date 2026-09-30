@@ -13,10 +13,13 @@ function textChoices(artifacts: Artifacts, run: Workflow) {
   const draft = carouselFrom(artifacts, run); if (!draft) return [];
   return [...draft.slides.flatMap((slide, index) => [{ path: `slides.${index}.headline`, ...slide.headline }, { path: `slides.${index}.body`, ...slide.body }]), { path: "caption", ...draft.caption }, { path: "cta", ...draft.cta }];
 }
+type GuidedAction = { title: string; reason: string; label: string; kind: "review" | "draft" | "replace" | "design" | "refresh"; disabled?: boolean };
 export default function ContentDetail({ session, initialRun, creator, roles, onClose, onChange, onReplace }: { session: Session; initialRun: Workflow; creator?: Influencer; roles: string[]; onClose: () => void; onChange: () => Promise<void>; onReplace?: () => void }) {
   const [run, setRun] = useState(initialRun); const [artifacts, setArtifacts] = useState<Artifacts>({}); const [audit, setAudit] = useState<Record<string, unknown>[]>([]);
   const [readiness, setReadiness] = useState<Readiness | null>(null); const [tab, setTab] = useState("Content"); const [slide, setSlide] = useState(0); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [comment, setComment] = useState(""); const [reviewed, setReviewed] = useState(false);
   const abort = useRef<AbortController | null>(null); const lock = useRef(false);
+  const reviewPanel = useRef<HTMLElement | null>(null); const [reviewFocus, setReviewFocus] = useState(0);
+  useEffect(() => { if (reviewFocus && tab === "Content") { reviewPanel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); reviewPanel.current?.focus(); } }, [reviewFocus, tab]);
   const operator = roles.includes("OPERATOR") || roles.includes("ADMIN"); const approver = roles.includes("APPROVER") || roles.includes("ADMIN");
   const scope = `${session.tenant}:${session.token}:${initialRun.id}:${operator}:${approver}`;
   const currentScope = useRef(scope); currentScope.current = scope;
@@ -31,7 +34,7 @@ export default function ContentDetail({ session, initialRun, creator, roles, onC
   }
   useEffect(() => {
     const controller = new AbortController(); abort.current = controller; lock.current = false;
-    setRun(initialRun); setArtifacts({}); setAudit([]); setReadiness(null); setReviewed(false); setComment(""); setSlide(0); setTab("Content"); setMessage(""); setBusy(false); setLoading(true);
+    setRun(initialRun); setArtifacts({}); setAudit([]); setReadiness(null); setReviewed(false); setComment(""); setSlide(0); setTab("Content"); setReviewFocus(0); setMessage(""); setBusy(false); setLoading(true);
     void load(controller).catch(error => { if (active(controller)) setMessage(error.message); }).finally(() => { if (active(controller)) setLoading(false); });
     return () => controller.abort();
   }, [scope]);
@@ -53,6 +56,8 @@ export default function ContentDetail({ session, initialRun, creator, roles, onC
   const sourceMetadata = source?.metadata && typeof source.metadata === "object" && !Array.isArray(source.metadata) ? source.metadata as Record<string, unknown> : null;
   const manualClaimType = typeof sourceMetadata?.manual_claim_classification === "string" ? sourceMetadata.manual_claim_classification : null;
   const generatedSource = source?.source_type === "GENERATED" || !!sourceMetadata?.source_draft_policy;
+  const practiceSource = generatedSource || source?.is_fixture === true;
+  const mockDraft = artifacts.skill_runs?.some(row => row.is_mock === true) === true;
   const sourceVerified = source?.verification_status === "VERIFIED";
   const needsSourceReview = run.state === "SOURCE_CAPTURED" && !sourceVerified && !generatedSource;
   const needsReplacement = source?.is_fixture === true || ["BLOCKED", "REVISION_REQUIRED", "FAILED"].includes(run.state) || ["BLOCKED", "REVISION_REQUIRED"].includes(readiness?.gate ?? "");
@@ -60,7 +65,7 @@ export default function ContentDetail({ session, initialRun, creator, roles, onC
     if (!operator || busy || loading || lock.current || !active(abort.current)) return;
     onReplace?.();
   }
-  const replacementAction = operator && onReplace ? <section className="approval-card"><h3>Start a replacement story</h3><p className="muted small">Use corrected source evidence or shorter exact excerpts to address the checks. A replacement starts a new workflow with fresh QA and approval. This story and its review history stay saved.</p><button className="button secondary" disabled={busy || loading} onClick={replaceStory}>Create replacement story<Icon name="arrow" size={16}/></button></section> : null;
+  const replacementAction = operator && onReplace ? <section className="approval-card"><h3>Start a replacement story</h3><p className="muted small">Use corrected source evidence or shorter exact excerpts to address the checks. A replacement starts a new workflow with fresh QA and approval. This story and its review history stay saved.</p>{tab !== "Content" && <button className="button secondary" disabled={busy || loading} onClick={replaceStory}>Create replacement story<Icon name="arrow" size={16}/></button>}</section> : null;
   const qaRecord = artifacts.qa_reports?.find(row => row.id === run.qa_report_id);
   const qa = qaRecord?.payload;
   const findings = Array.isArray(qa?.findings) ? qa.findings as { code: string; message: string }[] : [];
@@ -69,7 +74,7 @@ export default function ContentDetail({ session, initialRun, creator, roles, onC
     const rows = artifacts.research_pack_versions?.find(row => row.id === run.research_version_id)?.payload?.facts;
     return Array.isArray(rows) ? rows.filter((row): row is { id: string; statement: string } => !!row && typeof row === "object" && typeof row.id === "string" && typeof row.statement === "string" && allowed.has(row.id)) : [];
   }, [artifacts, run]);
-  const approvalReady = !!readiness && ["NOT_READY", "REQUIRES_APPROVAL_CHECKS"].includes(readiness.gate) &&
+  const approvalReady = !practiceSource && !!readiness && ["NOT_READY", "REQUIRES_APPROVAL_CHECKS"].includes(readiness.gate) &&
     readiness.current_ids?.asset_version_id === run.asset_version_id && readiness.current_ids?.research_version_id === run.research_version_id && readiness.current_ids?.qa_report_id === run.qa_report_id &&
     !!run.asset_version_id && !!run.research_version_id && !!run.qa_report_id && qa?.status === "PASS" && findings.length === 0 &&
     qaRecord?.asset_version_id === run.asset_version_id && qaRecord?.research_version_id === run.research_version_id;
@@ -77,8 +82,37 @@ export default function ContentDetail({ session, initialRun, creator, roles, onC
     if (!approver || run.state !== "AWAITING_APPROVAL" || !comment.trim() || (kind === "approve" && (!reviewed || !approvalReady))) return;
     return request(session, `workflow-runs/${run.id}/${kind}`, "POST", { asset_version_id: run.asset_version_id, research_version_id: run.research_version_id, qa_report_id: run.qa_report_id, comment: comment.trim() || null }, abort.current?.signal);
   }
+  const resumable = ["CREATED", "SOURCE_CAPTURED", "RESEARCHING", "RESEARCH_COMPLETE", "BRIEFING", "BRIEF_COMPLETE", "CONTENT_GENERATING", "CONTENT_COMPLETE", "QA_RUNNING"].includes(run.state);
+  const canResume = operator && resumable && sourceVerified && !practiceSource && !needsReplacement;
+  const stage = practiceSource || !sourceVerified ? 0 : run.state === "APPROVED" && approvalReady && !needsReplacement ? 3 : run.state === "AWAITING_APPROVAL" || !!run.asset_version_id && needsReplacement ? 2 : 1;
+  const next: GuidedAction = (() => {
+    if (!readiness || !source) return { title: "Check the saved story", reason: "The current source and checks must load before you continue.", label: "Refresh saved story", kind: "refresh" };
+    if (practiceSource) return { title: "Practice story · real evidence needed", reason: "Generated or fixture evidence stays test material and cannot be approved for publication. An operator can start a replacement with a real source.", label: operator && onReplace ? "Create replacement story" : "Review practice evidence", kind: operator && onReplace ? "replace" : "review" };
+    if (needsReplacement) return { title: "Resolve the saved checks", reason: `${readiness.blockers[0]?.message || findings[0]?.message || "This story needs corrected evidence or a new draft before it can continue."} ${operator && onReplace ? "Start a replacement with fresh QA and approval." : "An operator must create a replacement story to continue."}`, label: operator && onReplace ? "Create replacement story" : "Review blocking checks", kind: operator && onReplace ? "replace" : "review" };
+    if (run.state === "AWAITING_APPROVAL") return { title: "Review the exact draft", reason: !approvalReady ? "Current passing QA and matching saved revisions are required. Review the checks before any approval." : approver ? "Read every slide and its source evidence, then add your review note and acknowledgement. Approval applies only to this saved content." : "An authorized reviewer must review and approve this exact draft. Your current role cannot approve content.", label: "Review this content", kind: "review" };
+    if (run.state === "APPROVED") return approvalReady ? { title: "Content approved · choose the format", reason: "Review the exact design next. Video scripts and finished videos have separate approvals; paid generation and publishing each require their own action.", label: "Review the design", kind: "design" } : { title: "Refresh the approval checks", reason: "Saved approval alone does not confirm that the current evidence and revisions still pass. Refresh and inspect the current checks.", label: "Refresh saved story", kind: "refresh" };
+    if (!sourceVerified) return { title: "Review the source first", reason: approver ? "Read the exact evidence and confirm its classification before adding your review note and source attestation." : "An authorized reviewer must verify the exact source evidence before an operator can generate a draft.", label: "Review source evidence", kind: "review" };
+    if (resumable) return { title: "Source ready · create the draft", reason: operator ? "The source is verified. Continue the saved drafting and QA steps, then review the result before approval." : "The source is verified. An operator must generate or resume the draft; your current role cannot start generation.", label: "Generate / resume draft", kind: "draft", disabled: !canResume };
+    return { title: "Check the saved progress", reason: "Refresh the current workflow before choosing its next step.", label: "Refresh saved story", kind: "refresh" };
+  })();
+  const nextIdentity = `${scope}:${run.state}:${run.source_snapshot_id}:${run.asset_version_id}:${run.research_version_id}:${run.qa_report_id}:${sourceVerified}:${practiceSource}:${readiness?.gate}:${approvalReady}:${next.kind}`;
+  const currentNext = useRef(nextIdentity); currentNext.current = nextIdentity;
+  function continueStory() {
+    if (!active(abort.current) || currentNext.current !== nextIdentity || busy || loading || lock.current || next.disabled) return;
+    if (next.kind === "replace") replaceStory();
+    else if (next.kind === "draft" && canResume) void act(() => request(session, `workflow-runs/${run.id}/execute`, "POST", undefined, abort.current?.signal));
+    else if (next.kind === "design") setTab("Design");
+    else if (next.kind === "refresh") void act(async () => {});
+    else if (next.kind === "review") { setTab("Content"); setReviewFocus(value => value + 1); }
+  }
   const tabNames = ["Content", "Design", "Video", "Publish", "Activity"];
   return <Modal title="Content studio" onClose={onClose} wide><header className="detail-header"><div><span className="eyebrow">{creator?.name ?? "YOUR CREATOR"} / CONTENT STUDIO</span><h2>{run.title || "Your next post"}</h2><span className={`pill ${stateTone(run.state)}`}>{label(run.state)}</span></div><button className="button secondary compact" disabled={busy} onClick={() => void act(async () => {})}>Refresh</button></header>
+    {!loading && <section className="readiness-card" aria-label="Story next step" style={{ marginBottom: 20 }}>
+      <ol aria-label="Story progress" style={{ display: "flex", flexWrap: "wrap", gap: "10px 20px", listStyle: "none", padding: 0, margin: "0 0 20px" }}>{["Source", "Draft", "Review", "Ready"].map((name, index) => <li key={name} aria-current={stage === index ? "step" : undefined} style={{ fontWeight: stage === index ? 700 : 400 }}><span aria-hidden="true">{index < stage ? "✓" : index + 1} </span>{name}{stage === index && <span className="small"> · current</span>}</li>)}</ol>
+      <h3>{next.title}</h3><p>{next.reason}</p>{mockDraft && !practiceSource && <p>Template rehearsal: this draft used the mock writer. Review the wording and evidence before approval.</p>}
+      <button className="button primary" disabled={busy || next.disabled === true} onClick={continueStory} style={{ marginTop: 16 }}>{next.label}<Icon name="arrow" size={16}/></button>
+    </section>}
+    <p className="small muted">Workspace tools · open a specific format or the saved history</p>
     <nav className="detail-tabs" aria-label="Content workspace">{tabNames.map(name => <button key={name} className={name === tab ? "active" : ""} aria-current={name === tab ? "page" : undefined} onClick={() => setTab(name)}>{name}</button>)}</nav>
     {message && <p className="notice error" role="alert">{message}</p>}{loading && <p className="loading">Loading the saved story and checks…</p>}
     {!loading && tab === "Content" && <div className="content-detail-grid"><section>
@@ -87,12 +121,10 @@ export default function ContentDetail({ session, initialRun, creator, roles, onC
       {source && <details className="evidence-details" open={!draft}><summary>Source evidence · {String(source.title ?? "Original source")}</summary><p className="small muted">{String(source.publisher ?? "")} · {String(source.verification_status ?? "Not verified")}{source.is_fixture ? " · Test fixture" : ""}</p><p className="small muted">Source relationship: {label(String(source.classification ?? "UNKNOWN"))}{manualClaimType ? ` · Submitted claim type: ${label(manualClaimType)}` : ""}</p>{manualClaimType && <p className="small">Verify this classification as well as the source text. Funding, eligibility and time-sensitive claims require the structured evidence workflow.</p>}<p className="source-origin">{String(source.origin ?? "")}</p><pre>{String(source.raw_content ?? "")}</pre></details>}
     </section><aside><section className="readiness-card"><div className="section-kicker"><Icon name="spark"/><strong>Content readiness</strong></div><div className="readiness-number">{readiness?.score ?? "—"}<small>{readiness?.score !== null && readiness ? "/100" : "Not scored yet"}</small></div><p>{readiness?.summary ?? "Create a draft to see actionable checks."}</p><div className="score-components">{readiness?.components.map(component => <details key={component.id}><summary><span>{component.label}</span><strong>{component.score === null ? "—" : `${component.score}/${component.max_points}`}</strong></summary><p>{component.reason}</p>{component.suggestion && <p className="suggestion">{component.suggestion}</p>}</details>)}</div><p className="score-disclaimer">{readiness?.disclaimer ?? "A transparent quality checklist, not a prediction of reach or virality."}</p></section>
       {readiness?.blockers.map(block => <p className="notice error small" key={block.code}>{block.message}</p>)}{findings.map((finding, index) => <p className="notice error small" key={`${finding.code}:${index}`}>{finding.message}</p>)}
-      <section className="approval-card"><h3>{generatedSource ? "Real evidence required" : run.state === "SOURCE_CAPTURED" ? sourceVerified ? "Source verified" : "Verify the source" : "Your approval. Your control."}</h3><p className="muted small">{generatedSource ? "This planning draft stays test material. Start a replacement story with a real source to continue toward approval." : run.state === "SOURCE_CAPTURED" ? sourceVerified ? "The exact source has been reviewed. An operator can now generate the draft; content approval follows QA." : "A reviewer must attest the exact source before generating content." : "Review each slide and its evidence. Approval applies only to these saved revisions."}</p>
+      <section className="approval-card" ref={reviewPanel} tabIndex={-1} aria-label="Exact evidence and content review"><h3>{generatedSource ? "Real evidence required" : run.state === "SOURCE_CAPTURED" ? sourceVerified ? "Source verified" : "Verify the source" : "Your approval. Your control."}</h3><p className="muted small">{generatedSource ? "This planning draft stays test material. Start a replacement story with a real source to continue toward approval." : run.state === "SOURCE_CAPTURED" ? sourceVerified ? "The exact source has been reviewed. An operator can now generate the draft; content approval follows QA." : "A reviewer must attest the exact source before generating content." : "Review each slide and its evidence. Approval applies only to these saved revisions."}</p>
         {approver && (needsSourceReview || run.state === "AWAITING_APPROVAL") && <><label>Review note<textarea rows={3} maxLength={2000} value={comment} onChange={event => { setComment(event.target.value); setReviewed(false); }} placeholder="What did you verify?"/></label><label className="checkbox-row"><input type="checkbox" checked={reviewed} onChange={event => setReviewed(event.target.checked)}/>I reviewed the exact content and source evidence.</label></>}
-        {approver && needsSourceReview && <button className="button primary" disabled={busy || !reviewed || !comment.trim() || !source || source.is_fixture === true} onClick={() => void act(() => request(session, `source-snapshots/${run.source_snapshot_id}/verify`, "POST", { decision: "VERIFIED", comment: comment.trim() }, abort.current?.signal))}>Verify source evidence<Icon name="check" size={16}/></button>}
-        {operator && !generatedSource && !["APPROVED", "BLOCKED", "REVISION_REQUIRED", "AWAITING_APPROVAL", "FAILED"].includes(run.state) && <button className="button primary" disabled={busy || source?.verification_status !== "VERIFIED"} onClick={() => void act(() => request(session, `workflow-runs/${run.id}/execute`, "POST", undefined, abort.current?.signal))}>Generate / resume draft<Icon name="spark" size={16}/></button>}
-        {approver && run.state === "AWAITING_APPROVAL" && <><button className="button primary" disabled={busy || !reviewed || !comment.trim() || !approvalReady} onClick={() => void act(() => decision("approve"))}>Approve this content<Icon name="check" size={16}/></button><button className="button secondary" disabled={busy || !comment.trim()} onClick={() => void act(() => decision("reject"))}>Request revision</button></>}
-        {run.state === "APPROVED" && <button className="button primary" onClick={() => setTab("Design")}>Review the design<Icon name="arrow" size={16}/></button>}
+        {approver && needsSourceReview && <button className="button secondary" disabled={busy || !reviewed || !comment.trim() || !source || practiceSource} onClick={() => { if (!reviewed || !comment.trim() || !source || practiceSource) return; void act(() => request(session, `source-snapshots/${run.source_snapshot_id}/verify`, "POST", { decision: "VERIFIED", comment: comment.trim() }, abort.current?.signal)); }}>Verify source evidence<Icon name="check" size={16}/></button>}
+        {approver && run.state === "AWAITING_APPROVAL" && <><button className="button secondary" disabled={busy || !reviewed || !comment.trim() || !approvalReady} onClick={() => void act(() => decision("approve"))}>Approve this content<Icon name="check" size={16}/></button><button className="button secondary" disabled={busy || !comment.trim()} onClick={() => void act(() => decision("reject"))}>Request revision</button></>}
         {!approver && (needsSourceReview || run.state === "AWAITING_APPROVAL") && <p className="notice small">An authorized reviewer must complete this step.</p>}
       </section>
       {needsReplacement && replacementAction}

@@ -35,7 +35,7 @@ function wizard(handler, extra = {}) {
 function buttons(host, name) { return elements(host.tree).filter(node => node.type === "button" && text(node).trim() === name); }
 function button(host, name, n = 0) { const node = buttons(host, name)[n]; assert.ok(node, `button exists: ${name}`); return node; }
 function click(host, name, n = 0) { const node = button(host, name, n); assert.ok(!node.props.disabled, `${name} enabled`); node.props.onClick(); host.render(); }
-function personality(host) { submit(host, 0); }
+function personality(host) { if (!elements(host.tree).some(node => node.type === "label" && text(node).startsWith("Creator name"))) submit(host, 0); }
 function mission(host) { personality(host); change(host, "Creator name", "My creator"); change(host, "Who is their content for?", "Owners, Local teams"); submit(host, 0); }
 function helperExports() {
   const source = fs.readFileSync(path.join(__dirname, "../app/studio/CreatorWizard.tsx"), "utf8");
@@ -45,10 +45,35 @@ function helperExports() {
   return result.exports;
 }
 
+test("a valid category entry skips its repeated step while preserving Back and entered identity", () => {
+  const { host, calls } = wizard();
+  assert.equal(host.tree.props.title, "Create new"); assert.match(text(host.tree), /STEP 2 OF 3/);
+  assert.equal(field(host, "Creator name").props.value, "");
+  change(host, "Creator name", "Keep this identity"); change(host, "Who is their content for?", "Readers");
+  click(host, "Back"); assert.match(text(host.tree), /STEP 1 OF 3/);
+  const technology = elements(host.tree).find(node => node.type === "button" && node.props.className?.includes("category-option category-technology"));
+  technology.props.onClick(); host.render(); submit(host, 0);
+  assert.match(text(host.tree), /STEP 2 OF 3/);
+  assert.equal(field(host, "Creator name").props.value, "Keep this identity");
+  assert.equal(field(host, "Who is their content for?").props.value, "Readers");
+  assert.match(text(host.tree), /Technology/); assert.equal(calls.length, 0);
+});
+
+for (const initialCategory of ["", "unavailable-category"]) {
+  test(`an unselected or unavailable category still requires an explicit choice: ${initialCategory}`, () => {
+    const { host, calls } = wizard(undefined, { initialCategory });
+    assert.match(text(host.tree), /STEP 1 OF 3/); assert.equal(button(host, "Continue").props.disabled, true);
+    submit(host, 0); assert.match(text(host.tree), /STEP 1 OF 3/); assert.equal(calls.length, 0);
+    const education = elements(host.tree).find(node => node.type === "button" && node.props.className?.includes("category-option category-education"));
+    education.props.onClick(); host.render(); submit(host, 0);
+    assert.match(text(host.tree), /STEP 2 OF 3/); assert.equal(field(host, "Creator name").props.value, "");
+  });
+}
+
 test("Create new onboarding suggests, applies, edits and saves the exact reviewed identity", async () => {
   const { host, calls, created } = wizard();
   assert.equal(host.tree.props.title, "Create new");
-  assert.equal(buttons(host, "Suggest with AI").length, 0);
+  assert.equal(buttons(host, "Suggest with AI").length, 1);
   personality(host); click(host, "Suggest with AI"); await host.settle();
   assert.equal(calls.length, 1); assert.equal(calls[0][0], session);
   assert.deepEqual(calls[0].slice(1, 4), ["studio/onboarding-drafts", "POST", { category_id: "education", language: "en", tone: "CLEAR", audience: [] }]);
@@ -146,7 +171,7 @@ for (const mode of ["tenant", "token", "category", "mock-mode"]) {
     const changed = mode === "tenant" ? { session: { ...session, tenant: "tenant-b" } } : mode === "token" ? { session: { ...session, token: "other-token" } } : mode === "category" ? { initialCategory: "technology" } : { mockMode: false };
     host.render({ ...props, ...changed }); response.resolve(drafts()); await host.settle(); suggest(); await host.settle();
     assert.equal(calls.length, 1); assert.equal(calls[0][4].aborted, true); assert.equal(buttons(host, "Use this starting point").length, 0);
-    assert.match(text(host.tree), /STEP 1 OF 3/);
+    assert.match(text(host.tree), /STEP 2 OF 3/);
   });
 }
 

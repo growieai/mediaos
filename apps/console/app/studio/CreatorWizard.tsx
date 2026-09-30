@@ -36,7 +36,8 @@ export function creatorFieldError(fields: CreatorFields, step: number) {
   return "";
 }
 export default function CreatorWizard({ session, categories, initialCategory = "", mockMode = true, onClose, onCreated }: { session: Session; categories: Category[]; initialCategory?: string; mockMode?: boolean; onClose: () => void; onCreated: (creator: Influencer) => Promise<void> }) {
-  const [step, setStep] = useState(0);
+  const initialStep = categories.some(category => category.id === initialCategory) ? 1 : 0;
+  const [step, setStep] = useState(initialStep);
   const [fields, setFields] = useState<CreatorFields>({ name: "", category_id: initialCategory, language: "en", tone: "CLEAR", audience: "", objective: "" });
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const [drafting, setDrafting] = useState(false); const [draftError, setDraftError] = useState("");
@@ -50,10 +51,10 @@ export default function CreatorWizard({ session, categories, initialCategory = "
   const currentDraftContext = useRef(draftContext); currentDraftContext.current = draftContext;
   useEffect(() => {
     const controller = new AbortController(); abort.current = controller; lock.current = false; keys.current.clear();
-    setStep(0); setFields({ name: "", category_id: initialCategory, language: "en", tone: "CLEAR", audience: "", objective: "" }); setBusy(false); setError("");
+    setStep(initialStep); setFields({ name: "", category_id: initialCategory, language: "en", tone: "CLEAR", audience: "", objective: "" }); setBusy(false); setError("");
     draftRequest.current?.abort(); draftRequest.current = null; setDrafting(false); setDrafts(null); setDraftError(""); setDraftNotice("");
     return () => { controller.abort(); draftRequest.current?.abort(); };
-  }, [scope, initialCategory]);
+  }, [scope, initialCategory, initialStep]);
   const category = categories.find(row => row.id === fields.category_id);
   function clearDrafts() { draftRequest.current?.abort(); draftRequest.current = null; setDrafts(null); setDrafting(false); setDraftError(""); setDraftNotice(""); }
   function edit(change: Partial<CreatorFields>) { clearDrafts(); setFields(old => ({ ...old, ...change })); setError(""); }

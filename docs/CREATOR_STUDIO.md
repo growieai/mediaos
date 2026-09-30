@@ -2,7 +2,8 @@
 
 This extension implements the requested category-led platform interface on top of the existing
 tenant, evidence, workflow and approval foundation. It replaces the main engineering console.
-The five workspace sections are Overview, Influencers, Content Studio, Channels and Insights;
+The workspace sections are Overview, Influencers, Content Studio, Channels, Insights, AI Team
+and Plan & Usage;
 creation and story review stay in dialogs rather than separate page flows.
 
 ## Try it locally
@@ -26,7 +27,10 @@ signing out revokes it. Advanced access still accepts the tenant ID and a human 
 from `.local/credentials.json` for internal testing. ADMIN can exercise creation and review
 locally; OPERATOR and APPROVER retain their separate permissions.
 
-Choose **Create new** to pick a category, name, audience, language, tone and mission.
+An empty workspace starts with **Create new** to pick a category, name, audience, language,
+tone and mission. Once an influencer exists, the homepage and header lead with **Create content**;
+**New influencer** remains a separate action. Selecting a category card skips the repeated category
+step; Back still lets you change it without discarding the identity fields.
 The new card is backed by PostgreSQL, including immutable initial configuration. Generic
 creators begin with abstract identity artwork; the app does not fabricate a generated portrait.
 Existing configured character references, including Sofía's, remain private authenticated images.
@@ -44,14 +48,36 @@ is not yet implemented; selecting real text mode does not silently enable it. Th
 content-model adapter is separate. The helper endpoint requires the same tenant membership,
 OPERATOR/ADMIN permission and creator feature flag as creation. No migration is needed.
 
-Choose **Create content** to provide a real source and exact evidence excerpts. An authorized
+Choose **Create content** to open the story team directly. Choose an influencer, optionally add
+a topic, and select **Find stories for me**. A qualified result's **Create sourced draft** creates
+and executes the persisted workflow; it never approves or publishes it. This ready-source path
+uses three actions from Overview instead of opening Content Studio first (four actions).
+
+If the saved mission or selected category/geography lacks supported discovery, **Paste a source
+to start** is the primary action. Research-policy adoption stays an explicit administrator choice.
+If all stories are blocked, the screen offers **Add a trusted source** above collapsed explanations;
+it never offers a draft action for those records. Qualified stories appear first, with technical
+selection details and research activity available on demand.
+
+The manual source form starts with the original text. Paste it once and select complete paragraphs
+as evidence; exact Unicode code-point offsets include every internal word and line break. Paragraphs
+over 2,000 characters are never truncated or automatically selected. Manual exact excerpts remain
+available for longer paragraphs or later passages. Changing text clears paragraph selections and
+the claim acknowledgement. A first-line title suggestion requires an explicit click. Source origin,
+publisher, relationship and claim classification remain required and are not inferred as verified
+facts. An authorized
 reviewer must attest the source before generation. Test evidence stays marked and cannot pass
 publication QA. Content generation preserves exact evidence and returns a saved workflow.
 The manual form requires an explicit claim type and source relationship; see
 [MANUAL_SOURCE_CLASSIFICATION.md](MANUAL_SOURCE_CLASSIFICATION.md) for its evergreen-claim scope
 and the structured evidence path required for funding, eligibility and dates.
 
-Open a story to inspect its content, caption, disclosure, source and readiness suggestions.
+Open a story to see **Source → Draft → Review → Ready** and one primary next action. The action
+uses current persisted state, checks and your roles: review source evidence, generate/resume a
+verified-source draft, review exact content, replace a blocked/practice story, or review the design
+after content approval. Opening review does not submit the human attestation. Other format/history
+tabs remain available below the guidance. Missing or stale checks cannot enable approval.
+Inspect its content, caption, disclosure, source and readiness suggestions.
 **Design** generates the exact 1080×1350 carousel with the latest visual configuration.
 Review every saved image. Content approval and visual approval are separate; downloading
 the approved ZIP needs both. Old previews remain historical after a configuration/revision
@@ -82,7 +108,8 @@ configured portrait reference. A reference's presence is not human approval. Tem
 starters remain practice fixtures and cannot pass publication approval. Mock text mode and
 paid media controls remain separate.
 
-For an approved story, choose **Video**, save the exact-excerpt script, then use **Generate voice
+For an approved story, choose **Video**, draft and review the typed video plan and shots, approve
+that exact script plan and prepare its media request. Then use **Generate voice
 preview** and **Load exact voice preview** to audition the saved audio before **Continue to paid
 video**. Voice and video still require their own provider setup, reviewed prices, spending
 authorization and current character reference. Review the exact finished images/video before
@@ -136,7 +163,8 @@ evidence relations, exact approvals, skill/cost logging and social guards are un
 
 ## Deliberate limits
 
-On **Source → Story**, enter a title, leave **Original source text** empty, then choose
+The secondary **Try a practice example** section is collapsed by default. Enter a title,
+leave **Original source text** empty, then choose
 **Generate draft → Use draft**. The editable starter uses the saved creator's language, audience
 and mission. Mock mode uses local templates and makes no AI call. A preview never overwrites
 existing text, chooses factual excerpts or attests evidence. Changed inputs/access invalidate
