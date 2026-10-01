@@ -15,7 +15,12 @@ from app.db.repository import Repository, canonical_hash, engine, transaction
 from app.intelligence.editorial import evaluate, start_opportunity_workflow
 from app.intelligence.http import SourceUnavailable
 from app.intelligence.ingestion import IngestionRunner, create_ingestion, service_token
-from app.intelligence.schemas import DiscoveryRequest, OpportunityWorkflowRequest
+from app.intelligence.schemas import (
+    DiscoveryRequest,
+    EditorialDecision,
+    OpportunityWorkflowRequest,
+    RelevanceScore,
+)
 from app.models.schemas import StrictModel
 from app.organization.schemas import (
     AdoptResearchPolicy,
@@ -63,6 +68,21 @@ def skill_output(skill: str, payload: dict[str, Any]) -> dict[str, Any]:
         OUTCOMES[skill]
         .model_validate_json(json.dumps(payload, default=str))
         .model_dump(mode="json")
+    )
+
+
+def editorial_rank(evaluation: dict[str, Any]) -> tuple[bool, float, str, str]:
+    """Eligibility precedes ranking; the database still validates exact evidence."""
+    score: RelevanceScore = typed(RelevanceScore, evaluation["score"]["payload"])
+    decision: EditorialDecision = typed(EditorialDecision, evaluation["decision"]["payload"])
+    qualified = (
+        decision.decision == "CREATE_CONTENT" and score.eligibility == "POTENTIALLY_ELIGIBLE"
+    )
+    return (
+        not qualified,
+        -score.final_score,
+        str(evaluation["audience_segment"]["id"]),
+        str(evaluation["score"]["opportunity_version_id"]),
     )
 
 
@@ -673,19 +693,17 @@ class ResearchRunner:
                         if item["audience_segment"]["id"] in preferences.audience_segment_ids
                     ]
                     if eligible:
-                        best = max(
-                            eligible, key=lambda item: item["score"]["payload"]["final_score"]
-                        )
-                        decisions.append(
-                            {
-                                "decision_id": str(best["decision"]["id"]),
-                                "score": best["score"]["payload"]["final_score"],
-                            }
-                        )
+                        decisions.append(min(eligible, key=editorial_rank))
                 return {
                     "schema_version": 1,
-                    "decisions": sorted(decisions, key=lambda item: item["score"], reverse=True)[
-                        : cycle["request"]["max_stories"]
+                    "decisions": [
+                        {
+                            "decision_id": str(item["decision"]["id"]),
+                            "score": item["score"]["payload"]["final_score"],
+                        }
+                        for item in sorted(decisions, key=editorial_rank)[
+                            : cycle["request"]["max_stories"]
+                        ]
                     ],
                 }
 

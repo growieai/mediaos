@@ -54,9 +54,40 @@ All existing evidence, approval, tenant RLS and content revision guards remain i
 - Hosted HTTPS checks: **108/108 passed** (54 public/auth, 40 platform, 14 new contract/role/tenant denials). Denial requests did not create content. Owner subscription exemption remains explicit; paid providers, checkout and publishing remain disabled.
 - Configured one versioned `business / ES` default from this workspace's existing reviewed Spain SMB policy and its seven owned Spain audience segments. Existing creators were unchanged by configuration. The new default does not apply to unrelated categories.
 - Browser acceptance: selecting **Business & money** produced a complete Alex preview without mandatory fields; **Create influencer** persisted Alex and opened **Generate stories** directly. The first generation inherited the reviewed default without the user configuring audiences, geography or policy. Varie's unsupported education mission remained unchanged.
-- Live official-source check: the one-click search completed with five saved proposals but no qualifying draft. A further bounded `pyme` query derived from the saved audience found relevant official programmes, but all five remained blocked by missing opening/eligibility evidence and unresolved sector hierarchy, with some incomplete mandatory evidence. These were kept `NEEDS_INPUT`; no workflow was misrepresented as ready and no approval was created. This is a remaining factual-research/enrichment gap, not a successful live end-to-end content demonstration.
+- Initial live official-source check on `c6f0831`: the one-click search completed with five saved proposals but no qualifying draft. A bounded `pyme` query derived from the saved audience found relevant official programmes, but selected an unknown retail audience for all five. Later inspection established that three records had verified programme-level SME classification and future deadlines; choosing an unresolved sector-specific audience concealed their broad SMB match. Missing opening dates are advisory and prohibit claiming applications are open; they are not independently a mandatory-evidence block. Two other records lacked mandatory deadlines. The saved result correctly remained `NEEDS_INPUT` and created no approval, but its blanket diagnosis of missing evidence was incomplete. The qualification-first selection correction is described below.
 
 No real paid video or merchant transaction has been run in this task. Positive coordinated drafting and final-media completion are verified with isolated controlled transports and database tests; live content/video quality acceptance remains pending.
+
+## Qualification-first retry correction (2026-10-01)
+
+The previous selector chose the highest relevance score before considering whether the
+audience was qualified. An unknown sector-specific audience could hide a qualified broad
+SMB audience on a higher score or a tie. The overall story limit could also admit blocked
+opportunities ahead of qualified ones.
+
+Fresh selection now validates typed score/decision payloads, prefers `CREATE_CONTENT` plus
+`POTENTIALLY_ELIGIBLE` at both levels, and uses persisted audience/version IDs for stable
+ties. It retains blocked recommendations when no candidate qualifies. Already committed
+selection checkpoints replay their original decisions. No database migration, source-policy
+relaxation, factual inference, QA bypass or approval change was introduced.
+
+- Seven new regressions cover higher/tied unknown audiences, blocked fallback, the overall
+  story limit, stable ordering and malformed typed assessments.
+- Focused PostgreSQL/invariant/organization/coordinator tests: **131 passed**.
+- Full backend/PostgreSQL suite: **2,020 passed**, no skips, one existing Starlette/AnyIO
+  deprecation warning; 592.72 seconds. Both test containers exited successfully without OOM.
+- Clean migration through `0030`, Ruff lint/format (240 files) and mypy (142 files): passed.
+  Tests ran on an isolated internal Docker network with disposable PostgreSQL and no
+  production configuration or provider credentials.
+- Independent application review reported no material findings. A separate rollout review
+  found and resolved two archive-integrity gaps in the private helper: proof now includes
+  every backend build input, and build/activation compare the expected archive checksum.
+- The console and frontend source are unchanged from the previously verified/deployed
+  `c6f0831` image. The rollout is API-only and must preserve schema `0030`, runtime policy,
+  console/PostgreSQL/ingress identities and existing Growie container identities.
+
+Live retry and deployment acceptance are recorded after actual execution; these checks alone
+do not establish real provider output or successful live factual drafting.
 
 ## Remaining dependencies
 

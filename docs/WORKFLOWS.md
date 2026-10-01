@@ -327,6 +327,13 @@ A tenant-scoped story request pins DETERMINISTIC execution in its immutable rese
 It uses configured research defaults only when uniquely compatible, checks allowance, then
 selects current verified evidence and reuses the existing proposal-to-workflow boundary.
 Same-key resume reuses the pinned operation and workflow; QA never becomes human approval.
+Selection first prefers `CREATE_CONTENT` with `POTENTIALLY_ELIGIBLE` for each opportunity,
+then applies the same preference before the overall story limit. Relevance scores rank
+within that class; persisted audience/version IDs make ties deterministic. A high-scoring
+unknown audience cannot hide a qualified audience or crowd out another qualified opportunity.
+The exact database evidence checks still run after selection. If nothing qualifies, saved
+blocked recommendations remain available for review. Existing successful selection checkpoints
+replay their original decision; this bug fix only changes fresh selection steps.
 Typed blockers separate missing input, retry backoff, execution failure and ready-for-review.
 Video planning pins current allowances; only already submitted work may automatically poll
 or compose through the free-only endpoint. Uncertain provider outcomes retain their unit.
