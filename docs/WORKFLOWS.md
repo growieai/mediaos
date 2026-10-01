@@ -367,3 +367,16 @@ The operator requests fresh topics, selects a current proposal and generates a f
 with fresh QA. A legacy incompatible evidence span returns an actionable conflict rather
 than an internal error or silently altered evidence. Reusing one normalization revision
 with different evidence fails closed. This recovery never carries an old approval forward.
+
+## Visual-first carousel review
+
+After content QA, **Preview carousel design** opens the design workspace before content approval.
+The latest visual configuration is selected automatically. **Generate carousel** creates/reuses
+the existing persisted deterministic render request; it performs no paid model call and grants no
+approval. The viewer shows the authenticated exact PNG, with previous/next and direct slide
+selection. Loading all slides remains necessary for visual acknowledgement.
+
+The v3 template uses the pinned owned character portrait and its checksum; missing portraits are
+explicit. Overflow or failed disclosure/contrast/glyph checks yields no publishable PNGs. Old
+configurations/renders stay historical. Content approval, exact visual approval and platform
+publishing authorization remain separate, and revision/freshness guards recheck each boundary.

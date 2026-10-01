@@ -22,6 +22,7 @@ type VisualConfiguration = {
 type Finding = { code: string; severity: string; field_path: string; message: string; slide_index: number | null };
 type Manifest = {
   status: string;
+  reference_sha256: string | null;
   caption: { text: string; fact_ids: string[] };
   slides: { index: number; sha256: string | null; width: number; height: number; overflow: boolean }[];
   findings: Finding[];
@@ -41,7 +42,7 @@ type Render = {
   approvals: { id: string; decision: string; approver_id: string; created_at: string; comment: string | null }[];
 };
 type RenderCollection = { configurations: VisualConfiguration[]; renders: Render[] };
-type Preview = { renderId: string; manifestHash: string; images: { index: number; url: string }[] };
+type Preview = { identity: string; renderId: string; manifestHash: string; images: { index: number; url: string }[] };
 type Props = {
   token: string;
   tenant: string;
@@ -50,6 +51,10 @@ type Props = {
   approver: boolean;
   refresh: (id?: string) => Promise<void>;
 };
+
+function templateLabel(version: string) {
+  return version === "social-studio-v3" ? "Social studio" : version === "social-editorial-v2" ? "Social editorial" : "Classic editorial";
+}
 
 async function responseError(response: Response): Promise<Error> {
   if (response.headers.get("content-type")?.split(";")[0] === "application/json") {
@@ -74,8 +79,10 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState("");
   const [previewReload, setPreviewReload] = useState(0);
+  const [slideIndex, setSlideIndex] = useState(0);
   const mounted = useRef(false);
   const scope = useMemo(() => ({ tenant, token, runId: run.id, operator, approver, assetId: run.asset_version_id, researchId: run.research_version_id, qaId: run.qa_report_id, state: run.state }), [tenant, token, run.id, operator, approver, run.asset_version_id, run.research_version_id, run.qa_report_id, run.state]);
+  const previewIdentity = `${tenant}:${token}:${run.id}:${run.asset_version_id}:${run.research_version_id}:${run.qa_report_id}:${run.state}:${operator}:${approver}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const controller = useRef<AbortController | null>(null);
@@ -107,7 +114,7 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
     const configurations = [...data.configurations].sort((a, b) => b.version - a.version);
     const renders = [...data.renders].sort((a, b) => b.sequence - a.sequence);
     setCollection({ configurations, renders });
-    setConfigurationId(previous => configurations.some(c => c.id === previous) ? previous : configurations[0]?.id ?? "");
+    setConfigurationId(configurations[0]?.id ?? "");
     setRenderId(previous => renders.some(r => r.id === preferredRender) ? preferredRender! : renders.some(r => r.id === previous) ? previous : renders[0]?.id ?? "");
   }, [json, scope]);
 
@@ -120,6 +127,7 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
     setConfigurationId("");
     setRenderId("");
     setRequestKey(crypto.randomUUID());
+    setSlideIndex(0);
     setLoading(true);
     setBusy(false);
     setMessage("");
@@ -149,11 +157,12 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
   useEffect(() => {
     setReviewed(false);
     setComment("");
+    setSlideIndex(0);
   }, [renderId, manifestHash, run.asset_version_id, run.qa_report_id, run.state]);
 
   useEffect(() => {
     setRequestKey(crypto.randomUUID());
-  }, [run.asset_version_id]);
+  }, [run.asset_version_id, configurationId]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -175,20 +184,23 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
         const url = URL.createObjectURL(blob);
         urls.push(url);
         images.push({ index: slide.index, url });
+        if (!cancelled) setPreview({ identity: previewIdentity, renderId: capturedRender, manifestHash: capturedHash, images: [...images] });
       }
-      if (!cancelled) setPreview({ renderId: capturedRender, manifestHash: capturedHash, images });
     }
     loadImages().catch(error => {
       if (!cancelled) {
         for (const url of urls) URL.revokeObjectURL(url);
+        setPreview(null);
         setPreviewError(error instanceof Error ? error.message : "Could not load preview images.");
       }
     });
     return () => { cancelled = true; abort.abort(); for (const url of urls) URL.revokeObjectURL(url); };
-  }, [renderId, status, manifestHash, manifest, request, previewReload, scope]);
+  }, [renderId, status, manifestHash, manifest, request, previewReload, scope, previewIdentity]);
 
-  const images = preview?.renderId === renderId && preview?.manifestHash === manifestHash ? preview.images : [];
+  const images = preview?.identity === previewIdentity && preview?.renderId === renderId && preview?.manifestHash === manifestHash ? preview.images : [];
   const allImagesLoaded = !!manifest && manifest.slides.length > 0 && images.length === manifest.slides.length;
+  const displayedImage = images[slideIndex];
+  const portraitIncluded = !!manifest?.reference_sha256 && manifest.reference_sha256 === renderedConfiguration?.reference_sha256;
   const canDecide = approver && contentApproved && status === "PASS" && !stale && !visualDecision && !!manifestHash;
   const latestConfigurationSelected = configurationId === collection.configurations[0]?.id;
   const canCreate = operator && !!run.asset_version_id && !!configurationId && latestConfigurationSelected && ["AWAITING_APPROVAL", "APPROVED"].includes(run.state);
@@ -257,7 +269,7 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
       <div>
         <p className="eyebrow">Instagram · Portrait carousel · 4:5</p>
         <h2 id="visual-review-heading">Carousel design</h2>
-        <p>Turn your sourced draft into a set of slides. Preview every image, review the caption, then approve the design.</p>
+        <p>See the exact artwork for the feed. Preview every slide and its caption before approving the design.</p>
       </div>
       <button disabled={busy || loading} onClick={() => action(() => refreshAfter())}>Refresh visual status</button>
     </div>
@@ -265,24 +277,24 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
     <p role="status">{loading ? "Loading your designs…" : busy ? "Working on your carousel…" : message}</p>
     {!loading && collection.configurations.length === 0 && <div className="empty-state"><h3>Choose a visual identity first</h3><p>This influencer needs a saved visual configuration before its carousel can be generated.</p></div>}
     {operator && collection.configurations.length > 0 && <fieldset disabled={busy || loading}>
-      <legend>Your visual direction</legend>
-      <label>Visual configuration <select value={configurationId} onChange={event => { setConfigurationId(event.target.value); setRequestKey(crypto.randomUUID()); }}>
-        {collection.configurations.map(c => <option key={c.id} value={c.id}>{c.payload.display_name} · {c.payload.template_version === "social-editorial-v2" ? "Social editorial" : "Classic editorial"} · version {c.version}</option>)}
-      </select></label>
-      {selectedConfiguration && <p>{selectedConfiguration.payload.template_version === "social-editorial-v2" ? "Bold headlines, generous typography and distinct cover, detail and closing layouts." : "The classic editorial layout for this saved visual version."}{" "}{selectedConfiguration.reference_sha256 ? "Includes your configured character portrait." : selectedConfiguration.payload.template_version === "social-editorial-v2" ? "Uses an abstract identity design without a portrait." : "Uses a text-only design without a portrait."}</p>}
+      <legend>Make the final artwork</legend>
+      {selectedConfiguration && <><p><strong>{templateLabel(selectedConfiguration.payload.template_version)}</strong> · {selectedConfiguration.payload.display_name} · 1080 × 1350</p><p>{selectedConfiguration.payload.template_version === "social-studio-v3" ? "A character-led cover, layered color, graphic accents and distinct story layouts." : selectedConfiguration.payload.template_version === "social-editorial-v2" ? "Bold headlines, generous typography and distinct cover, detail and closing layouts." : "The classic editorial layout for this saved visual version."}</p>{!selectedConfiguration.reference_sha256 && <p className="notice">No owned character portrait is saved for this visual identity. This design uses graphic artwork; it does not invent a face or borrow another influencer’s image.</p>}</>}
       <p><button className="primary" aria-label="Create / recover this render request" disabled={!canCreate || !requestKey} onClick={() => action(createRender)}>Generate carousel</button>{" "}
         <button onClick={() => { setRequestKey(crypto.randomUUID()); setMessage("A fresh design request is ready. Select Generate carousel to create it."); }}>Prepare new render request</button></p>
       {!canCreate && <p>Use the latest visual configuration and a draft that has passed content QA to generate a carousel.</p>}
       <details><summary>Design request details</summary>
+        <label>Visual configuration <select value={configurationId} onChange={event => { setConfigurationId(event.target.value); setRequestKey(crypto.randomUUID()); }}>
+          {collection.configurations.map(c => <option key={c.id} value={c.id}>{c.payload.display_name} · {templateLabel(c.payload.template_version)} · version {c.version}</option>)}
+        </select></label>
         <p style={{ overflowWrap: "anywhere" }}>Asset revision: {run.asset_version_id ?? "No content revision yet"}<br />Visual configuration: {configurationId}<br />Request key: {requestKey}</p>
         <p>The same request recovers its saved result. Prepare a new request to create another design. Previous designs and decisions remain in history.</p>
         {selectedConfiguration && <><h4>Character reference metadata</h4><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(selectedConfiguration.reference_metadata, null, 2)}</pre></>}
       </details>
     </fieldset>}
     {collection.renders.length > 0 && <>
-      <p><label>Render history <select disabled={busy} value={renderId} onChange={event => setRenderId(event.target.value)}>
+      <details><summary>Previous designs · {collection.renders.length} saved</summary><p><label>Render history <select disabled={busy} value={renderId} onChange={event => setRenderId(event.target.value)}>
         {collection.renders.map(r => <option key={r.id} value={r.id}>Design {r.sequence} · {r.status === "PASS" ? "Visual checks passed" : r.status} · {new Date(r.created_at).toLocaleString()}</option>)}
-      </select></label></p>
+      </select></label></p></details>
       {current && <>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "baseline" }}><h3>Design {current.sequence}</h3><p>Visual checks: <strong>{current.status === "PASS" ? "Passed" : current.status}</strong> · Your team: <strong>{visualDecision?.decision === "APPROVE" ? "Approved" : visualDecision?.decision === "REJECT" ? "Changes requested" : "Awaiting design review"}</strong></p></div>
         {stale && <p role="alert" style={{ color: "#8a2900" }}>Historical preview: {staleArtifact ? "the content, research or QA revision has changed. " : ""}{newerRender ? "A newer render exists. " : ""}{newerConfiguration ? "A newer visual configuration exists. " : ""}Review a current render before approval or export.</p>}
@@ -292,12 +304,15 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
           {manifest.findings.length > 0 && <div role="alert"><h4>Resolve these design checks</h4><ul>{manifest.findings.map((finding, index) => <li key={`${finding.code}:${index}`}><strong>{finding.severity}</strong>{finding.slide_index ? ` · Slide ${finding.slide_index}` : ""}<br />{finding.message}</li>)}</ul></div>}
           {status === "PASS" && <>
             {previewError ? <p role="alert">{previewError} <button disabled={busy} onClick={() => setPreviewReload(value => value + 1)}>Reload preview</button></p> : !allImagesLoaded && <p>Loading authenticated slide previews…</p>}
-            <div className="carousel-preview-gallery" style={{ display: "flex", gap: 20, overflowX: "auto", padding: "8px 2px 20px", scrollSnapType: "x mandatory" }}>
-              {images.map(image => <figure key={image.index} style={{ margin: 0, flex: "0 0 min(82vw, 390px)", scrollSnapAlign: "start" }}>
-                <img src={image.url} alt={`Rendered carousel slide ${image.index}. Exact text and disclosure are included in the image.`} width={1080} height={1350} style={{ display: "block", width: "100%", height: "auto", borderRadius: 14, boxShadow: "0 8px 24px #132a2a18" }} />
-                <figcaption style={{ padding: "12px 0", display: "flex", justifyContent: "space-between", gap: 12 }}><strong>Slide {image.index}</strong><span>1080 × 1350</span></figcaption>
-              </figure>)}
-            </div>
+            <section aria-label="Exact rendered carousel" style={{ padding: "20px clamp(12px, 3vw, 30px)", borderRadius: 18, background: "#e9eedf", border: "1px solid #d4dec8", margin: "16px 0 24px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16 }}><strong>{stale ? "Historical artwork" : "Exact saved artwork"}</strong><span style={{ fontSize: 11 }}>Instagram · 4:5 · {templateLabel(renderedConfiguration?.payload.template_version ?? "")}</span></div>
+              {displayedImage && <figure style={{ margin: "0 auto", maxWidth: 540 }}>
+                <img src={displayedImage.url} alt={`Rendered carousel slide ${displayedImage.index}. Exact text and disclosure are included in the image.`} width={1080} height={1350} style={{ display: "block", width: "100%", height: "auto", borderRadius: 10, boxShadow: "0 18px 44px #132a2a28" }}/>
+                <figcaption style={{ padding: "14px 0", display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10 }}><strong>Slide {displayedImage.index} of {manifest.slides.length}</strong><span>1080 × 1350 · complete image</span></figcaption>
+              </figure>}
+              {images.length > 0 && <><nav aria-label="Rendered slide navigation" style={{ display: "flex", gap: 14, alignItems: "center", justifyContent: "center", marginBottom: 18 }}><button disabled={slideIndex === 0} onClick={() => setSlideIndex(value => Math.max(0, value - 1))}>Previous slide</button><span aria-live="polite" style={{ fontSize: 12 }}>{slideIndex + 1} / {manifest.slides.length}</span><button disabled={slideIndex >= images.length - 1} onClick={() => setSlideIndex(value => Math.min(images.length - 1, value + 1))}>Next slide</button></nav><div role="group" aria-label="All rendered slides" style={{ display: "flex", gap: 10, overflowX: "auto", padding: "6px 2px 14px", scrollbarWidth: "thin" }}>{images.map((image, position) => <button key={image.index} aria-label={`View rendered slide ${image.index}`} aria-pressed={position === slideIndex} onClick={() => setSlideIndex(position)} style={{ display: "block", padding: 3, margin: 0, flex: "0 0 76px", border: `2px solid ${position === slideIndex ? "#234d3c" : "transparent"}`, borderRadius: 7, background: "transparent" }}><img src={image.url} alt="" width={1080} height={1350} style={{ display: "block", width: "100%", height: "auto", borderRadius: 3 }}/><span style={{ display: "block", paddingTop: 4, fontSize: 10 }}>{image.index}</span></button>)}</div></>}
+              <p className="small muted">{portraitIncluded ? "Character portrait is pinned to this render’s saved visual identity." : "Graphic identity artwork · no character portrait is included in this render."} These previews are the saved PNGs, not a browser recreation. Opening them does not approve or publish content.</p>
+            </section>
           </>}
           <h3>Your caption</h3>
           <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", padding: 20, borderRadius: 14, background: "#f7f5ef", color: "#132a2a" }}>{manifest.caption.text}</p>

@@ -89,9 +89,7 @@ def test_creation_persists_typed_generic_config_and_audit_receipt(client, identi
         assert typed.disclosure and typed.brand_association_level == 0
         assert "Sofía" not in json.dumps(config["payload"], ensure_ascii=False)
         visual = repo.one("visual_config_versions", id=UUID(item["visual_config_version_id"]))
-        assert (
-            VisualConfig.model_validate(visual["payload"]).template_version == "social-editorial-v2"
-        )
+        assert VisualConfig.model_validate(visual["payload"]).template_version == "social-studio-v3"
         assert visual["reference_path"] is None
         audit = repo.one("studio_creations", influencer_id=UUID(item["id"]))
         assert audit["created_by"] == repo.principal_id and audit["correlation_id"]

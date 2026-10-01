@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 from uuid import UUID
 
@@ -14,9 +15,10 @@ from app.rendering.renderer import render_carousel
 from app.rendering.schemas import VisualConfig, VisualPalette
 from app.rendering.seed import default_visual_config
 from app.rendering.social_template import social_regions
+from app.rendering.studio_template import studio_portrait_bounds, studio_regions
 
 
-@pytest.fixture(params=["editorial-v1", "social-editorial-v2"])
+@pytest.fixture(params=["editorial-v1", "social-editorial-v2", "social-studio-v3"])
 def visual(request):
     root = Path(__file__).resolve().parents[1]
     fonts = root / "assets" / "fonts"
@@ -28,8 +30,8 @@ def visual(request):
         required_disclosure="Contenido creado por una identidad virtual con IA.",
         regular_font_path=str(regular),
         bold_font_path=str(bold),
-        headline_font_size=72 if request.param == "social-editorial-v2" else 58,
-        body_font_size=48 if request.param == "social-editorial-v2" else 38,
+        headline_font_size=58 if request.param == "editorial-v1" else 72,
+        body_font_size=38 if request.param == "editorial-v1" else 48,
     )
 
 
@@ -97,6 +99,26 @@ def test_render_is_deterministic_and_filenames_are_content_independent(tmp_path,
     changed = render_carousel(draft, visual, tmp_path / "third")
     assert changed.slides[0].filename == "slide-01.png"
     assert not (tmp_path / "escape.png").exists()
+
+
+def test_existing_template_png_bytes_remain_pinned(tmp_path, draft, visual):
+    # Recorded with the pinned font bundle and Pillow 12.3.0 before adding v3.
+    # Windows and Linux FreeType/zlib builds produce different encoded PNGs;
+    # Linux baselines were independently rendered with the previous API image.
+    # Old template versions must keep their reviewed artwork, not adopt a new
+    # surface merely because the renderer executable was upgraded.
+    expected = {
+        "editorial-v1": "95b0b74f07d09d5c662ad3a92536a75b59c247228f4903e92d05f855a8a5231a",
+        "social-editorial-v2": "8dbc28b654faadeaa349be5d566d64ef01513dbd3babfb26880de7ec8702b624",
+    }
+    if sys.platform != "win32":
+        expected = {
+            "editorial-v1": "e5ba8dbdd254b8a2ba7615298c74bc81e0e2aa1c5582f6aaae646930bb54d63c",
+            "social-editorial-v2": "f2d8effaf7261c19e05d141127c8859a340d676f340003d590dd6e9a9a66e92e",
+        }
+    if visual.template_version in expected:
+        result = render_carousel(draft, visual, tmp_path)
+        assert result.slides[0].sha256 == expected[visual.template_version]
 
 
 def test_overflow_requires_revision_without_output_or_smaller_font(tmp_path, draft, visual):
@@ -224,7 +246,7 @@ def test_unavailable_glyph_does_not_silently_become_a_box(tmp_path, draft, visua
 
 def test_new_seed_template_is_explicit_and_old_configuration_stays_legacy():
     current = default_visual_config("Any creator", "A virtual AI creator.")
-    assert current.template_version == "social-editorial-v2"
+    assert current.template_version == "social-studio-v3"
     assert current.headline_font_size == 72
     assert current.body_font_size == 48
     assert current.palette.background == "#F7F5EF"
@@ -305,3 +327,94 @@ def test_social_excerpt_is_centered_with_visible_ink_inside_its_safe_region(
         ink_bounds = ImageChops.difference(crop, background).getbbox()
     assert ink_bounds is not None
     assert 50 < ink_bounds[1] < ink_bounds[3] < crop.height - 50
+
+
+@pytest.mark.parametrize("margin", [64, 72, 96])
+def test_studio_text_regions_exclude_owned_avatar_and_cover_portrait(visual, margin):
+    visual.template_version = "social-studio-v3"
+    visual.margin = margin
+    avatar = (margin, 76, margin + 64, 140)
+    for index in (1, 2, 3, 4):
+        regions = studio_regions(visual, index, 4)
+        for position, (left, top, right, bottom) in enumerate(regions):
+            assert margin <= left < right <= 1080 - margin
+            assert 64 <= top < bottom <= 1304
+            forbidden = regions[position + 1 :] + [avatar]
+            if index == 1:
+                forbidden.append(studio_portrait_bounds(visual))
+            for other in forbidden:
+                assert (
+                    right <= other[0] or left >= other[2] or bottom <= other[1] or top >= other[3]
+                )
+
+
+def test_studio_reference_is_large_on_cover_and_present_on_every_slide(tmp_path, draft, visual):
+    visual.template_version = "social-studio-v3"
+    draft.slides = [
+        draft.slides[0].model_copy(update={"index": i}, deep=True) for i in (1, 2, 3, 4)
+    ]
+    reference = tmp_path / "owned-reference.png"
+    Image.new("RGB", (300, 450), "#FA125C").save(reference)
+    result = render_carousel(draft, visual, tmp_path / "render", reference)
+    assert result.status == "PASS", result.findings
+    assert result.reference_sha256 == hashlib.sha256(reference.read_bytes()).hexdigest()
+    assert len({slide.sha256 for slide in result.slides}) == 4
+    for slide in result.slides:
+        with Image.open(tmp_path / "render" / slide.filename) as image:
+            assert image.getpixel((visual.margin + 32, 108)) == (250, 18, 92)
+            if slide.index == 1:
+                left, top, right, bottom = studio_portrait_bounds(visual)
+                assert right - left >= 344 and bottom - top >= 400
+                assert image.getpixel(((left + right) // 2, (top + bottom) // 2)) == (250, 18, 92)
+        assert [item.bounds for item in slide.text_coverage] == studio_regions(
+            visual, slide.index, 4
+        )
+        assert slide.text_coverage[1].text == draft.slides[slide.index - 1].headline.text
+        assert slide.text_coverage[2].text == draft.slides[slide.index - 1].body.text
+        assert slide.text_coverage[2].fact_ids == [str(draft.slides[0].body.fact_ids[0])]
+        assert slide.text_coverage[3].text == draft.cta.text
+        assert slide.text_coverage[4].text == draft.disclosure
+
+
+def test_studio_missing_portrait_uses_abstract_artwork_without_reference_binding(
+    tmp_path, draft, visual
+):
+    visual.template_version = "social-studio-v3"
+    result = render_carousel(draft, visual, tmp_path)
+    assert result.status == "PASS" and result.reference_sha256 is None
+    with Image.open(tmp_path / "slide-01.png") as image:
+        crop = image.crop(studio_portrait_bounds(visual))
+        assert len(crop.getcolors(crop.width * crop.height)) >= 3
+
+
+def test_studio_changed_owned_reference_changes_every_slide_and_exact_binding(
+    tmp_path, draft, visual
+):
+    visual.template_version = "social-studio-v3"
+    draft.slides.append(draft.slides[0].model_copy(update={"index": 2}, deep=True))
+    references = []
+    for color, name in (("#FA125C", "first"), ("#00A8EE", "second")):
+        path = tmp_path / f"{name}-reference.png"
+        Image.new("RGB", (300, 450), color).save(path)
+        references.append(path)
+    first = render_carousel(draft, visual, tmp_path / "first", references[0])
+    second = render_carousel(draft, visual, tmp_path / "second", references[1])
+    assert first.status == second.status == "PASS"
+    assert first.reference_sha256 != second.reference_sha256
+    assert first.draft_sha256 == second.draft_sha256
+    assert all(
+        one.sha256 != two.sha256 for one, two in zip(first.slides, second.slides, strict=True)
+    )
+
+
+def test_studio_exact_long_content_fails_closed_instead_of_rewriting_or_hiding(
+    tmp_path, draft, visual
+):
+    visual.template_version = "social-studio-v3"
+    draft.slides[0].body.text = "Una condición importante con evidencia. " * 120
+    result = render_carousel(draft, visual, tmp_path)
+    assert result.status == "REVISION_REQUIRED"
+    assert not list(tmp_path.glob("*.png"))
+    body = result.slides[0].text_coverage[2]
+    assert body.text == draft.slides[0].body.text and body.exact_coverage
+    assert body.font_size == visual.body_font_size

@@ -35,6 +35,14 @@ creates an immutable visual revision; old approvals never transfer. See [Creator
 [social design](SOCIAL_DESIGN.md) and [content readiness](CONTENT_READINESS.md). The readiness
 checklist is advisory, cannot authorize publication, and does not predict audience engagement.
 
+Migration 0033 adds `social-studio-v3` and appends exact owned visual revisions for existing
+creators without rewriting their former configurations, assets or approvals. A larger character
+portrait, recurring portrait header, layered surfaces and geometric accents improve the actual
+PNG export. Text remains exact and measured in database-validated safe regions; missing portraits
+remain explicit. The console offers visual preview before approval and displays complete private
+rendered PNGs with slide navigation. Content approval, visual approval and publication remain
+separate boundaries. See [social design](SOCIAL_DESIGN.md).
+
 ## Reviewed handoff and standalone pilot
 
 Migration 0016 extends manual conversion export with versioned business identity evidence,

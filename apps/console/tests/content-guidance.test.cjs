@@ -54,7 +54,7 @@ function posts(calls) { return calls.filter(call => call[2] === "POST"); }
 test("awaiting approval guides to exact review without approving or starting generation", async () => {
   const { host, calls } = fixture(); await host.settle();
   assert.match(step(host), /Review/); assert.equal(text(primary(host)), "Review this content");
-  assert.equal(elements(host.tree).filter(node => node.type === "button" && node.props.className === "button primary").length, 1);
+  assert.equal(button(host, "Preview carousel design").props.disabled, false);
   primary(host).props.onClick(); await host.settle();
   assert.equal(posts(calls).length, 0); assert.equal(button(host, "Approve this content").props.disabled, true);
   change(host, "Review note", "Reviewed every slide and its exact evidence.");
@@ -64,6 +64,29 @@ test("awaiting approval guides to exact review without approving or starting gen
   assert.deepEqual(posts(calls)[0].slice(1, 4), ["workflow-runs/run/approve", "POST", { asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", comment: "Reviewed every slide and its exact evidence." }]);
   host.unmount();
 });
+
+test("an awaiting draft opens the exact design before approval without a mutation", async () => {
+  const { host, calls } = fixture(); await host.settle();
+  assert.match(text(host.tree), /Story text preview.*not the final graphic/);
+  button(host, "Preview carousel design").props.onClick(); await host.settle();
+  assert.ok(elements(host.tree).some(node => node.type?.displayName === "VisualReview"));
+  assert.equal(posts(calls).length, 0);
+  button(host, "Content").props.onClick(); await host.settle();
+  assert.equal(button(host, "Approve this content").props.disabled, true);
+  assert.match(text(host.tree), /Caption & disclosure/); host.unmount();
+});
+
+for (const changed of ["tenant", "role", "unmount"]) {
+  test(`captured design-preview handler is invalid after ${changed}`, async () => {
+    const { host, props, calls } = fixture(); await host.settle();
+    const open = button(host, "Preview carousel design").props.onClick;
+    if (changed === "unmount") host.unmount();
+    else host.render({ ...props, ...(changed === "tenant" ? { session: { tenant: "new-tenant", token: "new-test-token" } } : { roles: ["APPROVER"] }) });
+    open(); await host.settle();
+    if (changed !== "unmount") assert.ok(!elements(host.tree).some(node => node.type?.displayName === "VisualReview"));
+    assert.equal(posts(calls).length, 0); host.unmount();
+  });
+}
 
 for (const state of ["BLOCKED", "REVISION_REQUIRED", "FAILED"]) {
   test(`${state} guides to replacement and retains the saved story`, async () => {

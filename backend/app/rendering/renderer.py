@@ -26,6 +26,7 @@ from app.rendering.schemas import (
     VisualConfig,
 )
 from app.rendering.social_template import paint_social_surface, social_regions
+from app.rendering.studio_template import paint_studio_surface, studio_regions
 
 
 def _hash(value: bytes) -> str:
@@ -182,7 +183,7 @@ def render_carousel(
                     reference = ImageOps.contain(
                         ImageOps.exif_transpose(source).convert("RGB"),
                         (1080, 1350)
-                        if config.template_version == "social-editorial-v2"
+                        if config.template_version in {"social-editorial-v2", "social-studio-v3"}
                         else (144, 144),
                     )
             except (OSError, ValueError, Image.DecompressionBombError):
@@ -258,6 +259,9 @@ def render_carousel(
         ]
         if config.template_version == "social-editorial-v2":
             regions = social_regions(config, slide.index, len(draft.slides))
+            fields = [(*field[:5], bounds) for field, bounds in zip(fields, regions, strict=True)]
+        elif config.template_version == "social-studio-v3":
+            regions = studio_regions(config, slide.index, len(draft.slides))
             fields = [(*field[:5], bounds) for field, bounds in zip(fields, regions, strict=True)]
         coverage = []
         drawing = []
@@ -348,6 +352,10 @@ def render_carousel(
                 text_colors = paint_social_surface(
                     image, config, rendered_slide.index, len(rendered), reference
                 )
+            elif config.template_version == "social-studio-v3":
+                text_colors = paint_studio_surface(
+                    image, config, rendered_slide.index, len(rendered), reference
+                )
             else:
                 canvas.rectangle(
                     (config.margin, 202, config.width - config.margin, 208),
@@ -361,9 +369,10 @@ def render_carousel(
                 font = font_for(style, record.font_size)
                 x, top, _, _ = record.bounds
                 line_height = _line_height(font, record.lines)
-                if config.template_version == "social-editorial-v2" and record.field_path.endswith(
-                    ".body"
-                ):
+                if config.template_version in {
+                    "social-editorial-v2",
+                    "social-studio-v3",
+                } and record.field_path.endswith(".body"):
                     # The entire measured block stays inside its guarded region.
                     # Centering short excerpts gives them editorial prominence;
                     # long excerpts keep their size and fail preflight on overflow.

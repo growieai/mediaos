@@ -424,7 +424,7 @@ def test_template_upgrade_preserves_old_revision_and_requires_new_visual_approva
         before = repo.one("visual_config_versions", id=old_config)
         after = repo.one("visual_config_versions", id=new_config)
         assert before["payload"]["template_version"] == "editorial-v1"
-        assert after["payload"]["template_version"] == "social-editorial-v2"
+        assert after["payload"]["template_version"] == "social-studio-v3"
         assert after["version"] == before["version"] + 1
     assert export(client, identity, old_render).status_code == 409
     current = render(client, identity, run, new_config)

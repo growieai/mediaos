@@ -14,7 +14,7 @@ from app.rendering.schemas import VisualConfig, VisualPalette
 def default_visual_config(display_name, disclosure):
     """A new seed is a new immutable template revision; old payloads stay v1."""
     return VisualConfig(
-        template_version="social-editorial-v2",
+        template_version="social-studio-v3",
         display_name=display_name,
         required_disclosure=disclosure,
         regular_font_path="backend/assets/fonts/Inter-Regular.ttf",

@@ -322,3 +322,16 @@ UPDATE or DELETE privilege. An immutable-revision trigger also rejects maintenan
 its narrow exception is the existing initial MANUAL-to-NORMALIZED workflow binding. A fresh
 normalization changes opportunity lineage and requires a fresh topic, ResearchPack and QA.
 No old content or approval is transferred.
+
+## Influencer-led visual revisions (0033)
+
+`social-studio-v3` has its own exact database-validated text regions. Its manifest keeps the
+original draft, facts, caption, disclosure, font hashes, character checksum and configuration
+hash. Larger portraits and geometric decoration do not introduce factual text or verification
+badges. Missing references remain null and produce abstract artwork rather than a substituted face.
+
+The migration appends one configuration revision to each influencer whose latest configuration
+uses v1/v2, changing only its template identifier. Owner locks serialize allocation; font bytes,
+palette, reference metadata and ownership stay unchanged. Existing render/manifests/approval rows
+are never modified. New creators use v3. A prior design approval does not authorize the new
+configuration; preview, visual QA and a fresh exact visual approval are required before export.
