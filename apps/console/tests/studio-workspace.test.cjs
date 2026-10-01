@@ -12,7 +12,7 @@ const creator = { id: id(1), name: "Saved Creator A", mission_id: id(2), opportu
 const workflow = { id: id(3), influencer_id: creator.id, mission_id: creator.mission_id, state: "AWAITING_APPROVAL", title: "Saved story A", source_snapshot_id: id(4), asset_version_id: id(5), research_version_id: id(6), qa_report_id: id(7), created_at: "2026-09-28T00:00:00Z", updated_at: "2026-09-28T00:00:00Z" };
 const category = { id: "business", name: "Business", description: "Verified business ideas", accent: "forest" };
 const icons = { default: () => null, categoryIcon: { business: "book" } };
-const stubs = Object.fromEntries(["Modal", "Avatar", "InfluencerSetup", "PostInsights", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => {
+const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorHome", "InfluencerSetup", "PostInsights", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => {
   const component = () => null; Object.defineProperty(component, "name", { value: name }); return [`./${name}`, { default: component }];
 }));
 function exported(name, dependencies = {}) {
@@ -29,13 +29,19 @@ const discoveryHelpers = exported("Discovery.tsx", { "./types": types });
 function button(host, name) {
   const nodes = elements(host.tree);
   const result = nodes.find(node => node.type === "button" && node.props["aria-label"] === name) ?? nodes.find(node => node.type === "button" && text(node).trim() === name);
+  if (!result) {
+    const home = child(host, "CreatorHome");
+    if (home && ["New influencer", "Create new"].includes(name)) return { props: { onClick: home.props.onCreate } };
+    if (home && name === "Generate stories") return { props: { onClick: () => home.props.onContent(home.props.creatorId) } };
+  }
   assert.ok(result, `button exists: ${name}`); return result;
 }
 function click(host, name) { const node = button(host, name); assert.ok(!node.props.disabled); node.props.onClick(); host.render(); }
 function child(host, name) { return elements(host.tree).find(node => typeof node.type === "function" && node.type.name === name); }
 function navigate(host, name) {
-  const nav = elements(host.tree).find(node => node.type === "nav" && node.props["aria-label"] === "Main navigation");
-  const node = elements(nav).find(node => node.type === "button" && text(node).startsWith(name)); assert.ok(node); node.props.onClick(); host.render();
+  const names = { Overview: "Home", "Content studio": "Content", Insights: "Analytics", Channels: "Social accounts", "AI team": "AI team details" };
+  const label = names[name] || name;
+  const node = elements(host.tree).find(node => node.type === "button" && text(node).startsWith(label)); assert.ok(node); node.props.onClick(); host.render();
 }
 function dataset(current = session, changes = {}) {
   return { identity: { tenant_id: current.tenant, memberships: [{ roles: ["OPERATOR", "APPROVER", "ADMIN"] }] }, overview: { tenant_id: current.tenant, tenant_name: current.tenant === session.tenant ? "Workspace A" : "Workspace B", counts: { influencers: 1, workflow_runs: 1, awaiting_approval: 1 }, workflows: [workflow] }, influencers: [creator], creationEnabled: true, categories: [category], accounts: { connections: [], revocations: [] }, dependencies: { connect_enabled: false }, ...changes };
@@ -67,26 +73,37 @@ test("workspace load keeps every request in the authenticated scope and requires
 test("unauthenticated workspace shows unknown counts and no saved private identity", () => {
   const { host, calls } = workspace(); assert.equal(calls.length, 0);
   assert.ok(!text(host.tree).includes(creator.name)); assert.ok(!text(host.tree).includes(workflow.title));
-  assert.equal(elements(host.tree).filter(node => node.props.className === "stat-card").length, 4);
-  assert.ok(elements(host.tree).filter(node => node.props.className === "stat-card").every(node => text(node).includes("—")));
+  assert.equal(elements(host.tree).filter(node => node.props.className === "stat-card").length, 0);
+  assert.equal(child(host, "CreatorHome").props.data, null);
 });
 
-test("saved creators with no content start a story directly from home or the top bar without requests", () => {
+test("home has one scoped content entry and follows the selected influencer without writes", () => {
   const { host, calls } = workspace();
   const data = dataset(); data.influencers.push({ ...creator, id: id(20), name: "Saved Creator B" });
   data.overview = { ...data.overview, workflows: [], counts: { influencers: 2, workflow_runs: 0, awaiting_approval: 0 } };
   connect(host, session, data);
-  assert.match(text(host.tree), /Your influencer chooses a sourced story/); assert.match(text(host.tree), /Let the team create/);
-  for (const surface of ["studio-topbar", "studio-hero"]) {
-    const region = elements(host.tree).find(node => node.props.className === surface);
-    const primary = elements(region).find(node => node.type === "button" && text(node) === "Generate stories");
-    assert.ok(primary, `${surface} offers content first`); primary.props.onClick(); host.render();
-    assert.equal(child(host, "AgentWorkspace").props.initialCreatorId, creator.id);
-    assert.equal(child(host, "CreatorWizard"), undefined);
-    child(host, "AgentWorkspace").props.onClose(); host.render();
-  }
-  click(host, "New influencer"); assert.ok(child(host, "CreatorWizard"));
-  assert.equal(calls.length, 0, "entry actions only open scoped forms; no setup, research, approval or provider calls");
+  const topbar = elements(host.tree).find(node => node.props.className === "studio-topbar");
+  assert.ok(!elements(topbar).some(node => node.type === "button" && text(node) === "Generate stories"));
+  child(host, "CreatorHome").props.onSelect(id(20)); host.render();
+  assert.equal(child(host, "CreatorHome").props.creatorId, id(20));
+  child(host, "CreatorHome").props.onContent(id(20)); host.render();
+  assert.equal(child(host, "AgentWorkspace").props.initialCreatorId, id(20));
+  assert.equal(child(host, "CreatorWizard"), undefined);
+  child(host, "AgentWorkspace").props.onClose(); host.render();
+  child(host, "CreatorHome").props.onCreate(); host.render(); assert.ok(child(host, "CreatorWizard"));
+  assert.equal(calls.length, 0, "navigation never starts research, approvals or paid calls");
+});
+
+test("social-account selection continues into the same influencer's analytics", () => {
+  const { host } = workspace(); const data = dataset(); data.influencers.push({ ...creator, id: id(20), name: "Saved Creator B" }); connect(host, session, data);
+  navigate(host, "Channels"); const channels = child(host, "Channels"); assert.equal(channels.props.initialCreatorId, creator.id);
+  channels.props.onSelectCreator(id(20)); host.render(); navigate(host, "Insights"); assert.equal(child(host, "PostInsights").props.influencerId, id(20));
+});
+
+test("old social selection callback cannot change a different tenant's selected influencer", () => {
+  const { host } = workspace(); connect(host); navigate(host, "Channels"); const prior = child(host, "Channels").props.onSelectCreator;
+  click(host, "Sign out / switch access"); const other = { ...creator, id: id(20), name: "Tenant B influencer" }; connect(host, secondSession, dataset(secondSession, { influencers: [other] }));
+  prior(creator.id); host.render(); assert.equal(child(host, "CreatorHome").props.creatorId, other.id);
 });
 
 test("an empty workspace retains Create new as its primary first step", () => {
@@ -94,7 +111,8 @@ test("an empty workspace retains Create new as its primary first step", () => {
   data.overview = { ...data.overview, workflows: [], counts: { influencers: 0, workflow_runs: 0, awaiting_approval: 0 } };
   connect(host, session, data);
   const topbar = elements(host.tree).find(node => node.props.className === "studio-topbar");
-  assert.ok(elements(topbar).some(node => node.type === "button" && text(node) === "Create new"));
+  assert.ok(!elements(topbar).some(node => node.type === "button" && text(node) === "Create new"));
+  assert.equal(child(host, "CreatorHome").props.data.influencers.length, 0);
   assert.ok(!elements(topbar).some(node => node.type === "button" && text(node) === "Generate stories"));
   click(host, "Create new"); assert.equal(child(host, "CreatorWizard").props.initialCategory, "");
   assert.equal(child(host, "AgentWorkspace"), undefined); assert.equal(calls.length, 0);
@@ -161,11 +179,10 @@ test("guide creation callbacks recheck revoked permission and feature flag", asy
   assert.equal(child(host, "TestingGuide").props.operator, false);
 });
 
-test("category choice opens sign-in and retains only the authorized creator intent", () => {
+test("first creation opens sign-in before category choice and retains only the authorized creator intent", () => {
   const { host } = workspace();
-  const tile = elements(host.tree).find(node => node.type === "button" && node.props.className?.includes("category-tile category-business"));
-  tile.props.onClick(); host.render(); child(host, "WorkspaceLogin").props.onConnected(session, dataset()); host.render();
-  assert.equal(child(host, "CreatorWizard").props.initialCategory, "business");
+  child(host, "CreatorHome").props.onCreate(); host.render(); child(host, "WorkspaceLogin").props.onConnected(session, dataset()); host.render();
+  assert.equal(child(host, "CreatorWizard").props.initialCategory, "");
 });
 
 test("cancelling sign-in clears the earlier category intent", () => {
@@ -209,7 +226,7 @@ test("creating an influencer opens its identity setup, never the source form or 
   await child(host, "CreatorWizard").props.onCreated(creator); await host.settle();
   assert.equal(child(host, "InfluencerSetup").props.creator, creator);
   assert.equal(child(host, "SourceComposer"), undefined); assert.equal(child(host, "AgentWorkspace"), undefined);
-  assert.match(text(host.tree), /Continue with their character, speaking voice and topic choices/);
+  assert.match(text(host.tree), /Continue with their appearance, voice and first story/);
   assert.ok(calls.every(call => call[2] === "GET"));
   child(host, "InfluencerSetup").props.onTopics(); host.render();
   assert.equal(child(host, "InfluencerSetup"), undefined); assert.equal(child(host, "AgentWorkspace").props.initialCreatorId, creator.id);

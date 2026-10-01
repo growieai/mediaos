@@ -18,7 +18,7 @@ const identity = { email: "operator@example.test", tenant_id: "aaaaaaaa-aaaa-4aa
 const session = types.accountSession(identity);
 const data = { identity: { tenant_id: session.tenant, memberships: [{ roles: ["OPERATOR"] }] }, overview: { tenant_id: session.tenant, tenant_name: "Test workspace", counts: { influencers: 0, workflow_runs: 0, awaiting_approval: 0 }, workflows: [] }, influencers: [], creationEnabled: true, categories: [], accounts: { connections: [], revocations: [] }, dependencies: {} };
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", ...headers } });
-const stubs = Object.fromEntries(["Modal", "Avatar", "InfluencerSetup", "PostInsights", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => [`./${name}`, { default: () => null }]));
+const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorHome", "InfluencerSetup", "PostInsights", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => [`./${name}`, { default: () => null }]));
 function studio(accountRequest, request) {
   return mount(load("studio/CreatorStudio.tsx", { "./Icons": { default: () => null, categoryIcon: {} }, ...stubs, "./types": { ...types, accountRequest, request: request || (async (_scope, route) => ({ context: data.identity, "studio/overview": data.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": data.accounts, "social/dependencies": {} })[route]) } }), {});
 }
@@ -97,7 +97,7 @@ test("session restoration fetches current workspace permissions and survives rel
   const scoped = []; const host = studio(async () => identity, async (current, route) => {
     scoped.push(current); return ({ context: data.identity, "studio/overview": data.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": data.accounts, "social/dependencies": {} })[route];
   });
-  try { await host.settle(); assert.match(text(host.tree), /Welcome to Test workspace/); assert.equal(scoped.length, 6); assert.ok(scoped.every(scope => scope.token === "" && scope.tenant === identity.tenant_id)); }
+  try { await host.settle(); assert.match(text(host.tree), /Test workspace/); assert.equal(scoped.length, 6); assert.ok(scoped.every(scope => scope.token === "" && scope.tenant === identity.tenant_id)); }
   finally { host.unmount(); }
 });
 
@@ -106,14 +106,14 @@ test("a manual login invalidates a pending session restoration", async () => {
   click(host, "Open workspace"); const child = loginChild(host);
   const legacy = { tenant: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", token: "advanced" };
   child.props.onConnected(legacy, { ...data, overview: { ...data.overview, tenant_name: "Chosen workspace" } }); host.render();
-  pending.resolve(identity); await host.settle(); assert.match(text(host.tree), /Welcome to Chosen workspace/); assert.ok(!text(host.tree).includes("Welcome to Test workspace")); host.unmount();
+  pending.resolve(identity); await host.settle(); assert.match(text(host.tree), /Chosen workspace/); assert.ok(!text(host.tree).includes("Test workspace")); host.unmount();
 });
 
 test("logout clears private state immediately, revokes the server session and offers retry on failure", async () => {
   let attempt = 0; const calls = []; const pending = deferred();
   const host = studio(async action => { calls.push(action); if (action === "logout") { attempt++; if (attempt === 1) return pending.promise; return null; } return identity; });
   try {
-    await host.settle(); click(host, "Sign out / switch access"); assert.ok(!text(host.tree).includes("Welcome to Test workspace")); assert.equal(calls.filter(action => action === "logout").length, 1);
+    await host.settle(); click(host, "Sign out / switch access"); assert.ok(!text(host.tree).includes("Test workspace")); assert.equal(calls.filter(action => action === "logout").length, 1);
     pending.reject(new Error("Connection interrupted")); await host.settle(); assert.match(text(host.tree), /Could not confirm server sign-out/);
     click(host, "Retry sign out"); await host.settle(); assert.equal(calls.filter(action => action === "logout").length, 2); assert.ok(!text(host.tree).includes("Retry sign out"));
   } finally { host.unmount(); }
@@ -133,7 +133,7 @@ test("opening another setup fragment in an existing tab aborts restoration and c
   try {
     global.window.location.hash = `#setup=${"a".repeat(40)}`; listeners.get("hashchange")(); host.render();
     assert.equal(loginChild(host).props.setupToken, "a".repeat(40)); assert.equal(global.window.location.hash, "");
-    pending.resolve(identity); await host.settle(); assert.ok(!text(host.tree).includes("Welcome to Test workspace"));
+    pending.resolve(identity); await host.settle(); assert.ok(!text(host.tree).includes("Test workspace"));
     global.window.location.hash = `#setup=${"b".repeat(40)}`; listeners.get("hashchange")(); host.render(); assert.equal(loginChild(host).props.setupToken, "b".repeat(40));
     host.replayEffects(); await host.settle(); assert.equal(loginChild(host).props.setupToken, "b".repeat(40));
   } finally { host.unmount(); global.window = previous; }

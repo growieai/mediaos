@@ -28,29 +28,57 @@ export function checkedSetup(value: unknown, creator: Influencer): InfluencerSet
 }
 export function countryName(code: string | null | undefined) { if (!code) return "Not selected"; try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code; } catch { return code; } }
 const angles = [{ id: "FRONT", label: "Front" }, { id: "THREE_QUARTER_LEFT", label: "¾ left" }, { id: "THREE_QUARTER_RIGHT", label: "¾ right" }, { id: "LEFT_PROFILE", label: "Left profile" }, { id: "RIGHT_PROFILE", label: "Right profile" }, { id: "BACK", label: "Back" }];
+export type InfluencerSetupStage = "Character" | "Voice" | "Topics";
+export function nextSetupStage(setup: InfluencerSetupState): InfluencerSetupStage {
+  return !setup.character.has_reference ? "Character" : setup.voice.status === "CONFIGURED" && setup.voice.current ? "Topics" : "Voice";
+}
 
-export default function InfluencerSetup({ session, creator, canEditVoice = false, onClose, onTopics, onChannels, onInsights }: { session: Session; creator: Influencer; canEditVoice?: boolean; onClose: () => void; onTopics: () => void; onChannels: () => void; onInsights: () => void }) {
-  const [setup, setSetup] = useState<InfluencerSetupState | null>(null); const [stage, setStage] = useState("Character"); const [error, setError] = useState(""); const [loading, setLoading] = useState(true);
-  const scope = `${session.tenant}:${session.token}:${creator.id}:${creator.character_config_version_id}:${creator.visual_config_version_id}`;
+export default function InfluencerSetup({ session, creator, canEditVoice = false, initialStage, onClose, onTopics, onChannels, onInsights }: { session: Session; creator: Influencer; canEditVoice?: boolean; initialStage?: InfluencerSetupStage; onClose: () => void; onTopics: () => void; onChannels: () => void; onInsights: () => void }) {
+  const [setup, setSetup] = useState<InfluencerSetupState | null>(null); const [stage, setStage] = useState<InfluencerSetupStage>("Character"); const [error, setError] = useState(""); const [loading, setLoading] = useState(true);
+  const scope = `${session.tenant}:${session.token}:${session.email}:${session.expiresAt}:${creator.id}:${creator.character_config_version_id}:${creator.visual_config_version_id}:${canEditVoice}:${initialStage ?? "auto"}`;
   const current = useRef(scope); current.current = scope; const controller = useRef<AbortController | null>(null);
   const accepted = useRef<{ scope: string; controller: AbortController; payload: InfluencerSetupState } | null>(null);
+  const voiceRead = useRef<{ controller: AbortController; cancel: () => void } | null>(null);
   const [savedScope, setSavedScope] = useState(""); const [reload, setReload] = useState(0);
   useEffect(() => {
     const abort = new AbortController(); controller.current = abort; accepted.current = null; setSetup(null); setSavedScope(""); setError(""); setLoading(true); setStage("Character");
+    const deadline = setTimeout(() => {
+      if (current.current !== scope || abort.signal.aborted) return;
+      accepted.current = null; setError("Your influencer could not load in time. Refresh setup to try again."); setLoading(false); abort.abort();
+    }, 30000);
     void request<unknown>(session, `studio/influencers/${creator.id}/setup`, "GET", undefined, abort.signal).then(value => {
       if (current.current !== scope || abort.signal.aborted) return;
-      const saved = checkedSetup(value, creator); accepted.current = { scope, controller: abort, payload: saved }; setSetup(saved); setSavedScope(scope);
-    }).catch(cause => { if (current.current === scope && !abort.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load the saved setup."); }).finally(() => { if (current.current === scope && !abort.signal.aborted) setLoading(false); });
-    return () => { abort.abort(); if (accepted.current?.controller === abort) accepted.current = null; };
+      const saved = checkedSetup(value, creator); accepted.current = { scope, controller: abort, payload: saved }; setSetup(saved); setSavedScope(scope); setStage(initialStage ?? nextSetupStage(saved));
+    }).catch(cause => { if (current.current === scope && !abort.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load the saved setup."); }).finally(() => { clearTimeout(deadline); if (current.current === scope && !abort.signal.aborted) setLoading(false); });
+    return () => { clearTimeout(deadline); abort.abort(); if (accepted.current?.controller === abort) accepted.current = null; };
   }, [scope, reload]);
   const ready = savedScope === scope && !!setup;
   function act(callback: () => void) { const saved = accepted.current; if (!ready || current.current !== scope || !saved || saved.scope !== scope || saved.payload !== setup || saved.controller !== controller.current || saved.controller.signal.aborted) return; callback(); }
   async function voiceSaved() {
     const abort = controller.current;
     if (current.current !== scope || !abort || abort.signal.aborted) return;
-    const saved = checkedSetup(await request<unknown>(session, `studio/influencers/${creator.id}/setup`, "GET", undefined, abort.signal), creator);
-    if (current.current !== scope || abort.signal.aborted || controller.current !== abort) return;
-    accepted.current = { scope, controller: abort, payload: saved }; setSetup(saved); setSavedScope(scope);
+    const read = new AbortController(); let deadline: ReturnType<typeof setTimeout> | undefined;
+    const attempt = { controller: read, cancel: () => {} };
+    const stopped = new Promise<never>((_resolve, reject) => {
+      attempt.cancel = () => { read.abort(); reject(new Error("The saved voice refresh was cancelled.")); };
+      deadline = setTimeout(() => { read.abort(); reject(new Error("The saved voice could not refresh in time. Refresh setup to try again.")); }, 30000);
+    });
+    const previous = voiceRead.current; voiceRead.current = attempt; previous?.cancel();
+    accepted.current = null; setError(""); abort.signal.addEventListener("abort", attempt.cancel, { once: true });
+    try {
+      const value = await Promise.race([request<unknown>(session, `studio/influencers/${creator.id}/setup`, "GET", undefined, read.signal), stopped]);
+      if (current.current !== scope || abort.signal.aborted || read.signal.aborted || controller.current !== abort || voiceRead.current !== attempt) return;
+      const saved = checkedSetup(value, creator);
+      accepted.current = { scope, controller: abort, payload: saved }; setSetup(saved); setSavedScope(scope);
+    } catch (cause) {
+      if (current.current === scope && !abort.signal.aborted && controller.current === abort && voiceRead.current === attempt) {
+        accepted.current = null; setError(cause instanceof Error ? cause.message : "Could not refresh the saved voice. Refresh setup to try again.");
+      }
+      throw cause;
+    } finally {
+      clearTimeout(deadline); abort.signal.removeEventListener("abort", attempt.cancel);
+      if (voiceRead.current === attempt) voiceRead.current = null;
+    }
   }
   const voiceController = controller.current;
   function voiceContinue() {
@@ -58,18 +86,18 @@ export default function InfluencerSetup({ session, creator, canEditVoice = false
     if (current.current !== scope || !saved || saved.scope !== scope || saved.controller !== voiceController || saved.controller !== controller.current || saved.controller.signal.aborted) return;
     setStage("Topics");
   }
-  return <Modal title="Influencer setup" onClose={onClose} wide>
-    <div className="detail-header"><div><span className="eyebrow">YOUR INFLUENCER · SAVED IDENTITY</span><h2>{creator.name}</h2><p>{countryName(ready ? setup.target_country : creator.target_country)} · {creator.language.toUpperCase()} · {creator.audience.join(" · ")}</p></div><button className="button secondary" disabled={loading} onClick={() => { if (current.current === scope) { accepted.current = null; controller.current?.abort(); setSavedScope(""); setLoading(true); setReload(value => value + 1); } }}>Refresh setup</button></div>
-    <ol className="influencer-journey" aria-label="Influencer journey">{["Country & language", "Character", "Voice", "Topics", "Content", "Approval", "Posting", "Insights"].map(name => <li key={name} aria-current={name === stage ? "step" : undefined}>{name}</li>)}</ol>
+  return <Modal title="Set up your influencer" onClose={onClose} wide>
+    <div className="detail-header"><div><span className="eyebrow">YOUR INFLUENCER</span><h2>{creator.name}</h2><p>{countryName(ready ? setup.target_country : creator.target_country)} · {creator.language.toUpperCase()} · {creator.audience.join(" · ")}</p></div><button className="text-button" disabled={loading} onClick={() => { if (current.current === scope) { accepted.current = null; controller.current?.abort(); setSavedScope(""); setLoading(true); setReload(value => value + 1); } }}>Refresh setup</button></div>
+    <ol className="influencer-journey" aria-label="Influencer setup progress">{([{ id: "Character", label: "Appearance" }, { id: "Voice", label: "Voice" }, { id: "Topics", label: "First story" }] as const).map((step, index) => <li key={step.id} aria-current={step.id === stage ? "step" : undefined}>{index + 1}. {step.label}</li>)}</ol>
     {loading && <p role="status">Loading this influencer’s saved configuration…</p>}
     {error && <p className="notice error" role="alert">{error}</p>}
-    {ready && <><nav className="detail-tabs" aria-label="Identity setup"><button aria-pressed={stage === "Character"} onClick={() => act(() => setStage("Character"))}>Character library</button><button aria-pressed={stage === "Voice"} onClick={() => act(() => setStage("Voice"))}>Speaking voice</button><button aria-pressed={stage === "Topics"} onClick={() => act(() => setStage("Topics"))}>Topics & next steps</button></nav>
+    {ready && <><details className="evidence-details"><summary>Change another setup step</summary><nav className="detail-tabs" aria-label="Identity setup"><button aria-pressed={stage === "Character"} onClick={() => act(() => setStage("Character"))}>Appearance</button><button aria-pressed={stage === "Voice"} onClick={() => act(() => setStage("Voice"))}>Speaking voice</button><button aria-pressed={stage === "Topics"} onClick={() => act(() => setStage("Topics"))}>First story</button></nav></details>
       {stage === "Character" && <section className="identity-setup-grid" aria-label="Saved character">
         <div className="identity-reference"><Avatar creator={{ ...creator, portrait_available: setup.character.has_reference }} session={session} large/><span className={`pill ${setup.character.has_reference ? "success" : "warning"}`}>{setup.character.has_reference ? "Saved reference" : "Character brief saved"}</span><p>{setup.character.has_reference ? "This reference belongs to this influencer’s current visual configuration." : "No face has been generated. This placeholder is your saved identity, not a finished character."}</p></div>
-        <div className="form-stack"><div><h3>One character, reused across your content.</h3><p>{setup.character.direction ?? "AI can propose an appearance when character generation is connected. Country does not determine ethnicity."}</p></div><details><summary>Saved character direction</summary><p>{setup.character.persona}</p><p>{setup.character.visual_policy}</p></details><div><strong>Reference angles</strong><ul className="reference-angles" aria-label="Reference angle coverage">{angles.map(angle => <li key={angle.id}><span aria-hidden="true">{setup.character.angle_coverage.includes(angle.id) ? "✓" : "○"}</span>{angle.label}<small>{setup.character.angle_coverage.includes(angle.id) ? "Recorded in reference" : "Required for angle pack"}</small></li>)}</ul></div><p className="notice">{setup.character.has_reference ? "A saved portrait does not establish a complete angle pack. Identity, clothing and visual consistency still need review on the final content." : "Character generation and a reusable angle library are not connected yet. Your saved brief will remain attached to this influencer."}</p><button className="button primary" onClick={() => act(() => setStage("Voice"))}>Continue to voice<Icon name="arrow" size={16}/></button></div>
+        <div className="form-stack"><div><h3>{setup.character.has_reference ? "Their saved appearance is ready to use." : "Your profile is saved. A portrait is still needed."}</h3><p>{setup.character.direction ?? "You can choose an appearance when character generation is connected. Country does not determine ethnicity."}</p></div><p className="notice">{setup.character.has_reference ? "Review this appearance on the final images or video before approving them." : "Portrait creation is not available here yet. You can still choose a topic and prepare a text story; images and talking videos need a saved portrait."}</p><div className="wizard-actions">{setup.character.has_reference ? <button className="button primary" onClick={() => act(() => setStage("Voice"))}>Continue to voice<Icon name="arrow" size={16}/></button> : <><button className="button primary" onClick={() => act(onTopics)}>Start a text story<Icon name="arrow" size={16}/></button><button className="text-button" onClick={() => act(() => setStage("Voice"))}>Continue to voice<Icon name="arrow" size={16}/></button></>}</div><details className="evidence-details"><summary>Appearance details and reference angles</summary><p>{setup.character.persona}</p><p>{setup.character.visual_policy}</p><ul className="reference-angles" aria-label="Reference angle coverage">{angles.map(angle => <li key={angle.id}><span aria-hidden="true">{setup.character.angle_coverage.includes(angle.id) ? "✓" : "○"}</span>{angle.label}<small>{setup.character.angle_coverage.includes(angle.id) ? "Recorded in reference" : "Not recorded"}</small></li>)}</ul><p className="small muted">A saved portrait does not establish a complete angle pack. Identity and visual consistency still need review on final content.</p></details></div>
       </section>}
       {stage === "Voice" && <section className="form-stack" aria-label="Speaking voice setup">{setup.voice.status === "CONFIGURED" && <p>A speaking voice is saved for this character. Compare the reviewed choices before changing it.</p>}<VoiceChoices session={session} influencerId={creator.id} influencerName={creator.name} characterConfigVersionId={creator.character_config_version_id} visualConfigVersionId={setup.character.visual_config_version_id} canSave={canEditVoice} onSaved={voiceSaved} onContinue={voiceContinue}/></section>}
-      {stage === "Topics" && <section className="form-stack" aria-label="Connected content journey"><h3>Choose the next story.</h3><p>Your team checks the saved audience, country and editorial mission, then offers up to five qualified topics. You choose the topic before a story is drafted.</p><p className={`notice ${setup.research.status === "READY" ? "" : "warning"}`}>{setup.research.notice}</p><button className="button primary" onClick={() => act(onTopics)}>Find topics for {creator.name}<Icon name="arrow" size={16}/></button><div className="identity-next-grid"><article className="surface"><h4>Review the final content</h4><p>Draft → factual QA → content approval → rendered carousel or video → final media review. Check the exact output before approving it.</p><p className="small muted">Layout QA checks dimensions, text overflow and disclosure. It cannot guarantee zero revisions or predict virality.</p></article><article className="surface"><h4>Post and measure</h4><p>Connect a supported account, authorize the exact publishing package, then retrieve the platform’s actual post observations.</p><button className="button secondary" onClick={() => act(onChannels)}>Connect social media</button><button className="text-button" onClick={() => act(onInsights)}>View insights<Icon name="arrow" size={15}/></button></article></div></section>}
+      {stage === "Topics" && <section className="form-stack" aria-label="Connected content journey"><h3>Let’s create their first story.</h3><p>We’ll suggest up to five qualified topics for {creator.name}’s saved audience and country. Pick one; your team checks the sources and prepares a draft for you to review.</p><p className={`notice ${setup.research.status === "READY" ? "" : "warning"}`}>{setup.research.notice}</p>{!setup.character.has_reference && <p className="small muted">You can prepare text now. A saved portrait is required for influencer images and talking videos.</p>}<button className="button primary" onClick={() => act(onTopics)}>Find topics for {creator.name}<Icon name="arrow" size={16}/></button><p className="small muted">Next: review your draft, create its final images or video, then approve it before posting.</p><details className="evidence-details"><summary>Later: posting and results</summary><p>Connect a supported social account when your content is ready. You approve the exact post before it is sent. Insights show actual platform observations after posting.</p><button className="button secondary" onClick={() => act(onChannels)}>Connect social media</button><button className="text-button" onClick={() => act(onInsights)}>View insights<Icon name="arrow" size={15}/></button><p className="small muted">Layout QA checks dimensions, text overflow and disclosure. It cannot guarantee zero revisions or predict virality.</p></details></section>}
     </>}
   </Modal>;
 }

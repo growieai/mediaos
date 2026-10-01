@@ -48,17 +48,17 @@ function helperExports() {
 
 test("a valid category entry skips its repeated step while preserving category changes and entered identity", async () => {
   const { host, calls } = wizard(); await host.settle();
-  assert.equal(host.tree.props.title, "Create new"); assert.match(text(host.tree), /REVIEW YOUR INFLUENCER/);
+  assert.equal(host.tree.props.title, "Create new"); assert.match(text(host.tree), /REVIEW AND CREATE/);
   change(host, "Creator name", "Keep this identity"); change(host, "Who is their content for?", "Readers");
-  click(host, "Change category"); assert.match(text(host.tree), /CHOOSE A WORLD/); category(host, "technology"); await host.settle();
+  click(host, "Change category"); assert.match(text(host.tree), /CHOOSE A CATEGORY/); category(host, "technology"); await host.settle();
   assert.equal(field(host, "Creator name").props.value, "Keep this identity");
   assert.equal(field(host, "Who is their content for?").props.value, "Readers"); assert.equal(calls.length, 2);
 });
 
 for (const initialCategory of ["", "unavailable-category"]) test(`an unselected or unavailable category still requires an explicit choice: ${initialCategory}`, async () => {
   const { host, calls } = wizard(undefined, { initialCategory }); await host.settle();
-  assert.match(text(host.tree), /CHOOSE A WORLD/); assert.equal(buttons(host, "Create influencer").length, 0); assert.equal(calls.length, 0);
-  category(host, "education"); await host.settle(); assert.match(text(host.tree), /REVIEW YOUR INFLUENCER/); assert.equal(calls.length, 1);
+  assert.match(text(host.tree), /CHOOSE A CATEGORY/); assert.equal(buttons(host, "Create influencer").length, 0); assert.equal(calls.length, 0);
+  category(host, "education"); await host.settle(); assert.match(text(host.tree), /REVIEW AND CREATE/); assert.equal(calls.length, 1);
 });
 
 test("onboarding prepares, optionally edits and saves the exact reviewed identity", async () => {
@@ -120,7 +120,7 @@ test("editing the mission during drafting prevents a late replacement", async ()
 
 test("changing category view revokes captured suggestion and Apply handlers", async () => {
   const { host, calls } = wizard(); await host.settle(); const suggest = button(host, "Suggest other directions").props.onClick; const apply = button(host, "Use this direction").props.onClick;
-  click(host, "Change category"); suggest(); apply(); await host.settle(); assert.equal(calls.length, 1); assert.match(text(host.tree), /CHOOSE A WORLD/);
+  click(host, "Change category"); suggest(); apply(); await host.settle(); assert.equal(calls.length, 1); assert.match(text(host.tree), /CHOOSE A CATEGORY/);
   category(host, "education"); await host.settle(); assert.equal(field(host, "Creator name").props.value, "Noa"); assert.equal(calls.length, 1);
 });
 

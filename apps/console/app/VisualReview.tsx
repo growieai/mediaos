@@ -50,6 +50,7 @@ type Props = {
   operator: boolean;
   approver: boolean;
   refresh: (id?: string) => Promise<void>;
+  onReadinessChange?: (result: { workflow_run_id: string; asset_version_id: string | null; research_version_id: string | null; qa_report_id: string | null; artifact_id: string | null; ready: boolean }) => void;
 };
 
 function templateLabel(version: string) {
@@ -66,7 +67,7 @@ async function responseError(response: Response): Promise<Error> {
   return new Error(`Request failed (${response.status}).`);
 }
 
-export default function VisualReview({ token, tenant, run, operator, approver, refresh }: Props) {
+export default function VisualReview({ token, tenant, run, operator, approver, refresh, onReadinessChange }: Props) {
   const [collection, setCollection] = useState<RenderCollection>({ configurations: [], renders: [] });
   const [configurationId, setConfigurationId] = useState("");
   const [renderId, setRenderId] = useState("");
@@ -153,6 +154,13 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
   const manifest = current?.manifest;
   const manifestHash = current?.manifest_hash;
   const status = current?.status;
+  const readyForPosting = !loading && !busy && contentApproved && status === "PASS" && manifest?.status === "PASS" && manifest.slides.length > 0 && !!manifestHash && visualDecision?.decision === "APPROVE" && !stale && !!renderedConfiguration;
+  useEffect(() => {
+    if (!mounted.current || currentScope.current !== scope || controller.current?.signal.aborted) return;
+    const identity = { workflow_run_id: run.id, asset_version_id: run.asset_version_id, research_version_id: run.research_version_id, qa_report_id: run.qa_report_id, artifact_id: current?.id ?? null };
+    onReadinessChange?.({ ...identity, ready: readyForPosting });
+    return () => onReadinessChange?.({ ...identity, ready: false });
+  }, [scope, onReadinessChange, current?.id, readyForPosting]);
 
   useEffect(() => {
     setReviewed(false);
@@ -279,10 +287,10 @@ export default function VisualReview({ token, tenant, run, operator, approver, r
     {operator && collection.configurations.length > 0 && <fieldset disabled={busy || loading}>
       <legend>Make the final artwork</legend>
       {selectedConfiguration && <><p><strong>{templateLabel(selectedConfiguration.payload.template_version)}</strong> · {selectedConfiguration.payload.display_name} · 1080 × 1350</p><p>{selectedConfiguration.payload.template_version === "social-studio-v3" ? "A character-led cover, layered color, graphic accents and distinct story layouts." : selectedConfiguration.payload.template_version === "social-editorial-v2" ? "Bold headlines, generous typography and distinct cover, detail and closing layouts." : "The classic editorial layout for this saved visual version."}</p>{!selectedConfiguration.reference_sha256 && <p className="notice">No owned character portrait is saved for this visual identity. This design uses graphic artwork; it does not invent a face or borrow another influencer’s image.</p>}</>}
-      <p><button className="primary" aria-label="Create / recover this render request" disabled={!canCreate || !requestKey} onClick={() => action(createRender)}>Generate carousel</button>{" "}
-        <button onClick={() => { setRequestKey(crypto.randomUUID()); setMessage("A fresh design request is ready. Select Generate carousel to create it."); }}>Prepare new render request</button></p>
+      <p><button className="primary" aria-label="Create / recover this render request" disabled={!canCreate || !requestKey} onClick={() => action(createRender)}>Generate carousel</button></p>
       {!canCreate && <p>Use the latest visual configuration and a draft that has passed content QA to generate a carousel.</p>}
       <details><summary>Design request details</summary>
+        <button onClick={() => { setRequestKey(crypto.randomUUID()); setMessage("A fresh design request is ready. Select Generate carousel to create it."); }}>Prepare new render request</button>
         <label>Visual configuration <select value={configurationId} onChange={event => { setConfigurationId(event.target.value); setRequestKey(crypto.randomUUID()); }}>
           {collection.configurations.map(c => <option key={c.id} value={c.id}>{c.payload.display_name} · {templateLabel(c.payload.template_version)} · version {c.version}</option>)}
         </select></label>

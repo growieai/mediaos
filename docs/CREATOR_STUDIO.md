@@ -2,9 +2,10 @@
 
 This extension implements the requested category-led platform interface on top of the existing
 tenant, evidence, workflow and approval foundation. It replaces the main engineering console.
-The workspace sections are Overview, Influencers, Content Studio, Channels, Insights, AI Team
-and Plan & Usage;
-creation and story review stay in dialogs rather than separate page flows.
+The main navigation is Home, Influencers, Content and Analytics. Social accounts, plan/usage
+and AI team details are under Workspace settings. Home follows one selected influencer with
+one primary next action; creation and review stay in dialogs. See
+[the progressive journey](PROGRESSIVE_CREATOR_JOURNEY.md) for the current behavior and limits.
 
 ## Try it locally
 

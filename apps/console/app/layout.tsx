@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./studio/influencer-setup.css";
+import "./studio/creator-journey.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mediaos.growie.ai"),

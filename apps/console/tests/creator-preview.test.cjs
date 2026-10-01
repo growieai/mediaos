@@ -78,16 +78,16 @@ test("unsupported live onboarding offers manual editing without any automatic mo
   submit(host, 0); await host.settle(); assert.equal(saves(calls).length, 1); assert.equal(previews(calls).length, 0);
 });
 
-for (const [status, expected] of [["UNENROLLED", /customer billing is not enrolled/], ["OWNER_EXEMPT", /subscription fees are waived/], ["ENROLLED", /server confirms an available influencer slot/]]) test(`current ${status} plan status never starts checkout or promises a paid seat`, async () => {
+for (const [status, expected] of [["UNENROLLED", /check your available influencer allowance/], ["OWNER_EXEMPT", /No workspace subscription fee/], ["ENROLLED", /available influencer allowance is required/]]) test(`current ${status} plan status never starts checkout or promises a paid seat`, async () => {
   const { host, calls } = setup((_session, endpoint) => endpoint === "billing/summary" ? { schema_version: 1, status, environment: "live", checkout_ready: true } : undefined); await host.settle();
-  assert.match(text(host.tree), expected); assert.match(text(host.tree), /does not start a payment/);
+  assert.match(text(host.tree), expected); assert.match(text(host.tree), /No payment starts/);
   assert.equal(calls.filter(call => call[1] === "billing/summary").length, 1); assert.equal(saves(calls).length, 0);
   assert.equal(calls.some(call => call[1] === "billing/checkout"), false);
 });
 
 test("malformed billing status is unavailable and cannot manufacture an entitlement", async () => {
   const { host, calls } = setup((_session, endpoint) => endpoint === "billing/summary" ? { schema_version: 1, status: "FREE_FOR_EVERYONE", environment: "live", checkout_ready: true } : undefined); await host.settle();
-  assert.match(text(host.tree), /Plan status is unavailable/); assert.doesNotMatch(text(host.tree), /FREE_FOR_EVERYONE/); assert.equal(saves(calls).length, 0);
+  assert.match(text(host.tree), /Your plan could not be loaded/); assert.doesNotMatch(text(host.tree), /FREE_FOR_EVERYONE/); assert.equal(saves(calls).length, 0);
 });
 
 test("the prior workspace billing response is discarded after a tenant switch", async () => {
@@ -95,7 +95,7 @@ test("the prior workspace billing response is discarded after a tenant switch", 
   const { host, props } = setup((_session, endpoint) => endpoint === "billing/summary" && ++billingCalls === 1 ? pending.promise : undefined);
   host.render({ ...props, session: { ...session, tenant: "new-tenant" } }); await host.settle();
   pending.resolve({ schema_version: 1, status: "OWNER_EXEMPT", environment: "live", checkout_ready: true }); await host.settle();
-  assert.match(text(host.tree), /customer billing is not enrolled/); assert.doesNotMatch(text(host.tree), /subscription fees are waived/);
+  assert.match(text(host.tree), /check your available influencer allowance/); assert.doesNotMatch(text(host.tree), /No workspace subscription fee/);
 });
 
 test("opening Customize during creation cannot mutate or deadlock the saved preview", async () => {
@@ -129,7 +129,7 @@ test("country and language are independent and country never supplies ethnicity"
   change(host, "Content language", "es"); change(host, "Target country", "IN"); await host.settle(); submit(host, 0); await host.settle();
   const saved = saves(calls)[0][3]; assert.equal(saved.target_country, "IN"); assert.equal(saved.language, "es");
   assert.equal("character_direction" in saved, false); assert.equal("ethnicity" in saved, false);
-  assert.match(text(host.tree), /neutral appearance/); assert.match(text(host.tree), /does not generate a portrait, audio or video/);
+  assert.match(text(host.tree), /neutral appearance/); assert.match(text(host.tree), /Portraits, audio and videos are created separately/);
 });
 
 test("an optional character direction is saved exactly and does not call image or voice providers", async () => {
@@ -169,10 +169,33 @@ function contextualCharacters(_session, endpoint, _method, payload) { return end
 test("three character briefs are prepared with the country and language and neutral adult default", async () => {
   const { host, calls } = setup(contextualCharacters); await host.settle();
   const choices = elements(host.tree).find(node => node.props["aria-label"] === "Suggested character directions");
-  assert.ok(choices); assert.match(text(choices), /Spain and English/); assert.match(text(choices), /not generated portraits/);
+  assert.ok(choices); assert.match(text(choices), /Optional template briefs/); assert.match(text(choices), /not generated portraits/);
   assert.equal(previews(calls)[0][3].target_country, "ES");
   assert.equal(field(host, "Character direction").props.value, characterDrafts().character_directions[0].character_direction);
   assert.equal(button(host, "Use Everyday guide").props["aria-pressed"], true); assert.equal(saves(calls).length, 0);
+});
+
+test("review keeps target choices in optional customization while preserving changes before creation", async () => {
+  const v = setup(); await v.host.settle();
+  const options = customize(v.host);
+  assert.equal(options.props.open, false);
+  assert.equal(elements(v.host.tree).filter(node => node.type === "label" && text(node).startsWith("Target country")).length, 1);
+  assert.ok(elements(options).some(node => node.type === "label" && text(node).startsWith("Target country")));
+  options.props.onToggle({ currentTarget: { open: true } }); v.host.render();
+  change(v.host, "Target country", "IN"); await v.host.settle();
+  assert.equal(previews(v.calls).at(-1)[3].target_country, "IN");
+  submit(v.host, 0); await v.host.settle(); assert.equal(saves(v.calls)[0][3].target_country, "IN"); v.host.unmount();
+});
+
+test("the default creation path keeps alternative appearance choices inside optional customization", async () => {
+  const { host, calls } = setup(contextualCharacters); await host.settle();
+  const optional = customize(host);
+  assert.equal(optional.props.open, false);
+  assert.ok(elements(optional).some(node => node.props["aria-label"] === "Suggested character directions"));
+  assert.equal(button(host, "Create influencer").props.disabled, false);
+  submit(host, 0); await host.settle();
+  assert.equal(saves(calls).length, 1);
+  assert.equal(saves(calls)[0][3].character_direction, characterDrafts().character_directions[0].character_direction);
 });
 
 test("explicit character selection saves the exact brief without generating any media", async () => {

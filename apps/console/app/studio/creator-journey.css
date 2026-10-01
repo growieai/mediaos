@@ -1,0 +1,71 @@
+.workspace-settings { margin: 22px 0 0; font-size: 12px; color: var(--muted); }
+.workspace-settings > summary { padding: 12px 16px; cursor: pointer; }
+.workspace-settings nav { margin-top: 8px; }
+.workspace-help { margin: 0 0 8px auto; width: fit-content; font-size: 12px; color: var(--muted); }
+.workspace-help > summary, .creator-explainer > summary { cursor: pointer; padding: 10px 0; }
+.workspace-help .button { margin-top: 10px; }
+.creator-home-heading { display: flex; align-items: end; justify-content: space-between; gap: 30px; margin-bottom: 16px; }
+.creator-home-heading h1 { font-size: clamp(28px, 3vw, 40px); letter-spacing: -1.5px; margin: 10px 0 8px; }
+.creator-home-heading p { color: var(--muted); font-size: 14px; }
+.creator-home-heading label { width: 240px; font-size: 12px; font-weight: 600; }
+.creator-route { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; padding: 0; margin: 18px 0; gap: 12px; }
+.creator-route li { position: relative; border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: #fff; display: grid; grid-template-columns: 28px 1fr; column-gap: 10px; align-items: center; }
+.creator-route li > span { height: 27px; width: 27px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; background: #f0f2ed; color: var(--forest); }
+.creator-route li > strong { font-size: 13px; font-weight: 600; }
+.creator-route li > small { grid-column: 2; font-size: 10px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+.creator-route li[aria-current="step"] { border-color: var(--forest); background: #f3f7ed; }
+.creator-route li[aria-current="step"] > span { background: var(--forest); color: #fff; }
+.creator-next { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 30px; padding: 26px; background: linear-gradient(120deg, #fff 45%, #f4f7ee); align-items: center; }
+.creator-next h2 { font-size: clamp(26px, 2.7vw, 36px); line-height: 1.15; letter-spacing: -1.1px; max-width: 630px; margin: 12px 0; overflow-wrap: anywhere; }
+.creator-next-copy > p { color: var(--muted); font-size: 14px; line-height: 1.65; max-width: 580px; margin-bottom: 18px; }
+.creator-next-copy > .creator-availability { font-size: 11px; line-height: 1.7; margin: 20px 0 0; max-width: 520px; }
+.creator-next-identity { display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 10px; padding: 18px; text-align: center; }
+.creator-next-identity .creator-avatar.large { width: 175px; height: 215px; border-radius: 100px 100px 24px 24px; overflow: hidden; }
+.creator-next-identity .creator-avatar img { height: 100%; width: 100%; object-fit: cover; }
+.creator-next-identity > strong { font-size: 19px; }
+.creator-next-identity > span { font-size: 11px; color: var(--muted); }
+.creator-next-identity .text-button { font-size: 11px; margin-top: 7px; }
+.creator-home-tools { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; margin: 25px 0 40px; }
+.creator-home-tools .text-button:last-child { margin-left: auto; }
+.creator-recent h2 { font-size: 21px; margin: 0; }
+.creator-story-list { display: grid; gap: 10px; margin-top: 18px; }
+.creator-story-list > button { display: flex; text-align: left; gap: 17px; align-items: center; padding: 20px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.creator-story-list > button > span:nth-child(2) { flex: 1; min-width: 0; }
+.creator-story-list strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.creator-story-list small { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; }
+.creator-story-icon { background: #f2f5ec; color: var(--forest); padding: 12px; border-radius: 11px; }
+.creator-explainer { margin-top: 28px; color: var(--muted); font-size: 12px; max-width: 740px; }
+.creator-explainer p { line-height: 1.8; padding-bottom: 12px; }
+.creator-start { padding: 40px; background: radial-gradient(ellipse at 90% 0%, #eaf3d8, transparent 60%), #fff; border: 1px solid var(--line); border-radius: 20px; }
+.creator-start h1 { font-size: clamp(40px, 5vw, 64px); line-height: 1.03; letter-spacing: -2.8px; margin: 20px 0; }
+.creator-start > p { max-width: 550px; font-size: 15px; color: var(--muted); line-height: 1.8; }
+.creator-start > .button { margin: 20px 0 14px; }
+.creator-start > .small { font-size: 11px; }
+.journey-format { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 24px; align-items: center; }
+.journey-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
+.journey-navigation > button { border: 1px solid var(--line); background: #fff; padding: 12px 16px; border-radius: 9px; font-size: 12px; }
+.journey-navigation > button[aria-current="step"], .journey-navigation > button[aria-pressed="true"] { background: var(--forest); color: #fff; border-color: var(--forest); }
+.journey-next { padding: 20px; background: #f2f6e9; border-radius: 12px; margin: 20px 0; }
+.studio-modal [hidden] { display: none !important; }
+.wizard-targets { margin: 18px 0; }
+.wizard-targets > label { display: grid; gap: 8px; align-content: start; }
+.wizard-targets small { font-size: 11px; line-height: 1.5; }
+.creator-save-actions { background: #fff; margin-top: 16px; padding: 12px 0; }
+@media (max-width: 1050px) { .creator-next { gap: 20px; grid-template-columns: minmax(0, 1fr) 210px; padding: 25px; } .creator-route li { padding: 13px; } }
+@media (max-width: 700px) {
+  .workspace-settings { margin: 0; font-size: 10px; }
+  .workspace-settings > summary { padding: 12px 8px; }
+  .creator-home-heading { flex-direction: column; align-items: stretch; gap: 12px; }
+  .creator-home-heading label { width: 100%; }
+  .creator-route { grid-template-columns: 1fr 1fr; gap: 8px; margin: 20px 0; }
+  .creator-next { grid-template-columns: 1fr; padding: 23px; }
+  .creator-next-identity { flex-direction: row; flex-wrap: wrap; justify-content: center; border-top: 1px solid var(--line); padding: 18px 0 0; }
+  .creator-next-identity .creator-avatar.large { width: 70px; height: 82px; border-radius: 18px; }
+  .creator-next-identity .text-button { width: 100%; justify-content: center; }
+  .creator-home-tools { gap: 17px; margin: 20px 0 30px; }
+  .creator-home-tools .text-button:last-child { margin-left: 0; }
+  .creator-story-list > button { padding: 15px; gap: 10px; flex-wrap: wrap; }
+  .creator-story-list > button > .pill { font-size: 9px; }
+  .creator-start { padding: 25px; }
+  .creator-start h1 { letter-spacing: -1.8px; }
+}

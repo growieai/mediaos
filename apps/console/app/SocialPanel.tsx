@@ -7,7 +7,7 @@ type Connection = { id: string; influencer_id: string; account_id: string; usern
 type Render = { id: string; sequence: number; status: string; asset_version_id: string; research_version_id: string; qa_report_id: string; visual_config_version_id: string; approvals: { decision: string }[] };
 type RenderCollection = { renders: Render[]; configurations: { id: string; version: number }[] };
 type Publish = { id: string; created_at: string; status: string; connection_id: string; account_id: string; render_run_id: string; plan_hash: string; plan: { caption: string; slides: { index: number; sha256: string }[] }; post_id: string | null; jobs: { id: string; stage: string; status: string; attempt: number; error_category: string | null; retry_at: string | null }[]; decisions: unknown[]; insights: { id: string; captured_at: string; payload: Record<string, unknown> }[] };
-type Props = { tenant: string; token: string; run: Workflow; operator: boolean; approver: boolean; admin: boolean };
+type Props = { tenant: string; token: string; run: Workflow; operator: boolean; approver: boolean; admin: boolean; onPublicationChange?: (result: { workflow_run_id: string; asset_version_id: string | null; research_version_id: string | null; qa_report_id: string | null; artifact_id: string | null; published: boolean }) => void };
 type Learning = { id: string; status: string; payload: { baseline_snapshot_id: string; current_snapshot_id: string; baseline_observed_at: string; current_observed_at: string; metrics: Record<string, { baseline: number | null; current: number | null; delta: number | null; direction: string }>; definitions: Record<string, string>; limitations: string[] } };
 type Checks = { reviewed_images: boolean; reviewed_caption: boolean; confirmed_account: boolean };
 type CommentRelink = { publish_run_id: string; processed: number; linked: number; has_more: boolean; network_performed: false };
@@ -21,7 +21,7 @@ async function errorFor(response: Response) {
   return new Error(`Instagram request failed (${response.status}). Refresh saved state before retrying.`);
 }
 
-export default function SocialPanel({ tenant, token, run, operator, approver, admin }: Props) {
+export default function SocialPanel({ tenant, token, run, operator, approver, admin, onPublicationChange }: Props) {
   const [dependencies, setDependencies] = useState<Record<string, boolean>>({});
   const [connections, setConnections] = useState<Connection[]>([]);
   const [revokedIds, setRevokedIds] = useState<string[]>([]);
@@ -89,6 +89,13 @@ export default function SocialPanel({ tenant, token, run, operator, approver, ad
   const latestRender = renders.renders[0];
   const approvedRender = latestRender && latestRender.status === "PASS" && latestRender.approvals.some(a => a.decision === "APPROVE") && latestRender.visual_config_version_id === renders.configurations[0]?.id && latestRender.asset_version_id === run.asset_version_id && latestRender.research_version_id === run.research_version_id && latestRender.qa_report_id === run.qa_report_id && run.state === "APPROVED" ? latestRender : null;
   const current = publishes.find(row => row.id === publishId);
+  const confirmedPublication = !!approvedRender && current?.render_run_id === approvedRender.id && current.status === "PUBLISHED" && typeof current.post_id === "string" && current.post_id.length > 0;
+  useEffect(() => {
+    if (active.current !== scope || controller.current?.signal.aborted) return;
+    const identity = { workflow_run_id: run.id, asset_version_id: run.asset_version_id, research_version_id: run.research_version_id, qa_report_id: run.qa_report_id, artifact_id: current?.id ?? null };
+    onPublicationChange?.({ ...identity, published: confirmedPublication });
+    return () => onPublicationChange?.({ ...identity, published: false });
+  }, [scope, onPublicationChange, current?.id, confirmedPublication]);
   const currentConnection = connections.find(c => c.id === current?.connection_id);
   const identity = current ? `${current.id}:${current.plan_hash}` : "";
   const dispatchIdentity = current ? `${identity}:${current.status}` : "";
@@ -164,7 +171,8 @@ export default function SocialPanel({ tenant, token, run, operator, approver, ad
     <p>Connect a professional account, review the exact JPEGs and caption, then explicitly dispatch the authorized post. Connecting or approving never sends a post automatically.</p>
     <button disabled={busy} onClick={() => action(() => load())}>Refresh Instagram state</button>
     <p role="status">{busy ? "Working… If a request times out, refresh saved state before taking another action." : message}</p>
-    <ul>{[["connect_enabled", "Account connection"], ["manual_publish_enabled", "Manual publishing"], ["app_configured", "Meta app and pinned API version"], ["vault_configured", "Credential vault"], ["public_media_configured", "Approved public media origin"], ["reply_dispatch_enabled", "Separate approved replies"]].map(([name, label]) => <li key={name}>{label}: {dependencies[name] === true ? "Configured / enabled" : "Disabled or missing"}</li>)}</ul>
+    {!publishReady && <p className="notice" role="status">Instagram posting needs platform setup before this post can be sent. Your approved content stays saved; an administrator must enable the required Instagram services.</p>}
+    <details><summary>Instagram service status</summary><ul>{[["connect_enabled", "Account connection"], ["manual_publish_enabled", "Manual publishing"], ["app_configured", "Meta app and pinned API version"], ["vault_configured", "Credential vault"], ["public_media_configured", "Approved public media origin"], ["reply_dispatch_enabled", "Separate approved replies"]].map(([name, label]) => <li key={name}>{label}: {dependencies[name] === true ? "Configured / enabled" : "Disabled or missing"}</li>)}</ul></details>
     {admin && <p><button disabled={busy || !connectionReady || !run.influencer_id} onClick={() => action(async () => {
       const result = await json<{ authorization_url: string }>("social/connect", "POST", { influencer_id: run.influencer_id });
       const url = new URL(result.authorization_url);
@@ -172,7 +180,7 @@ export default function SocialPanel({ tenant, token, run, operator, approver, ad
       if (active.current === scope) setAuthorizationUrl(url.href);
     })}>Prepare account connection</button>{" "}{authorizationUrl && <a href={authorizationUrl} target="_blank" rel="noopener noreferrer">Continue to Instagram authorization</a>}</p>}
     {!connections.length && <p>No Instagram account is connected. An administrator must configure the Meta app, private credentials, registered HTTPS callback and supported permissions. Mock mode remains usable without connecting.</p>}
-    {connections.map(c => <p key={c.id}>@{c.username} · account {c.account_id} · v{c.version} · {c.api_version} · {isCurrentConnection(c) ? "Current saved connection" : "Revoked or superseded"}</p>)}
+    {!!connections.length && <details><summary>Connection history</summary>{connections.map(c => <p key={c.id}>@{c.username} · account {c.account_id} · v{c.version} · {c.api_version} · {isCurrentConnection(c) ? "Current saved connection" : "Revoked or superseded"}</p>)}</details>}
     <p><label>Account for this influencer <select disabled={busy} value={connectionId} onChange={event => setConnectionId(event.target.value)}><option value="">Choose an active account</option>{eligibleConnections.map(c => <option key={c.id} value={c.id}>@{c.username} · {c.account_id}</option>)}</select></label>{" "}
       {admin && selectedConnection && <><button disabled={busy || !connectionReady || !isCurrentConnection(selectedConnection)} onClick={() => action(async () => { await json(`social/connections/${selectedConnection.id}/refresh`, "POST"); await load(); })}>Refresh selected account token</button>{" "}<button disabled={busy} onClick={() => action(async () => { await json(`social/connections/${selectedConnection.id}/revoke`, "POST"); setAuthorizationUrl(""); await load(); })}>Revoke selected connection</button></>}
     </p>
@@ -181,9 +189,9 @@ export default function SocialPanel({ tenant, token, run, operator, approver, ad
       const saved = await json<Publish>(`renders/${approvedRender.id}/social-publishes`, "POST", { connection_id: connectionId, idempotency_key: keyFor(`publish:${approvedRender.id}:${connectionId}`) });
       await load(saved.id);
     })}>Prepare / recover exact publication plan</button> {approvedRender ? `Uses approved render ${approvedRender.id}. No external post is sent.` : "Current content and latest visual render must both be human-approved."}</p>}
-    <p><label>Publication plan <select disabled={busy} value={publishId} onChange={event => setPublishId(event.target.value)}><option value="">No saved plan selected</option>{publishes.map(row => <option key={row.id} value={row.id}>{row.status} · {row.id}</option>)}</select></label></p>
+    <details><summary>Saved posting history · {publishes.length}</summary><p><label>Publication plan <select disabled={busy} value={publishId} onChange={event => setPublishId(event.target.value)}><option value="">No saved plan selected</option>{publishes.map(row => <option key={row.id} value={row.id}>{row.status} · {row.id}</option>)}</select></label></p></details>
     {current && <article>
-      <h3>{current.status}</h3><p>Account: @{currentConnection?.username ?? "Unknown"} · {current.account_id}. Plan hash: <code>{current.plan_hash}</code></p>
+      <h3>{current.status === "AWAITING_PUBLISH_APPROVAL" ? "Review your Instagram post" : current.status === "AUTHORIZED" ? "Ready for your posting confirmation" : current.status === "PUBLISHED" ? "Your post is published" : current.status.replaceAll("_", " ").toLowerCase()}</h3><p>Account: @{currentConnection?.username ?? "Unknown"}</p><details><summary>Exact saved posting details</summary><p>Account ID: {current.account_id} · Plan hash: <code>{current.plan_hash}</code></p></details>
       {!exact && current.status !== "PUBLISHED" && <p>This plan is historical or its parent approvals/account changed. Fresh approval is required before publishing.</p>}
       <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{current.plan.caption}</p>
       <button disabled={busy} onClick={() => action(loadPreview)}>Load exact JPEG previews</button>
