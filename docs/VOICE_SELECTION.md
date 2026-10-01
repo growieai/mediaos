@@ -1,62 +1,128 @@
-# Choosing Sofía's voice
+# In-platform voice selection
 
-## Recorded selection
+The console provides up to three speaking voices for the current influencer, with a
+recommended default, readable match reasons, existing audio samples and a saved selection.
+Users listen and choose inside the application. They do not need a provider account, an
+external voice-library visit, a provider voice ID or an API key.
 
-On 2026-09-21 the user selected **Sara Martin**, supplying ElevenLabs voice ID
-`ODO4sbmD3pTjhgRVVRP6`. The choice is recorded in
-[Sofía's voice selection](../characters/sofia/voice_selection.md).
-Account access, pricing and application-generated audio remain unverified. This choice does
-not enable paid generation or create a runtime media profile without its required rate card.
+This describes the implementation in the working tree. It does not claim that migration
+0035, the catalog or the console changes have been deployed.
 
-Recommended direction: an adult female voice, approximately early thirties in perceived age,
-with a natural Spanish-from-Spain accent. Medium pitch, warm confidence, clear diction, brisk
-conversational pacing and restrained dry humour match the canonical character. These are
-creative selection criteria, not claims about an untested provider voice.
+## Choosing and saving
 
-## First listening session
+Open the influencer's identity setup and inspect the speaking-voice choices. The shortlist
+prefers the provider's primary language and region labels, then uses verified locale metadata and saved speaking-style
+words. It keeps a stable recommended default and explains the metadata behind the ranking.
+Country can improve a language/region match; it does not supply ethnicity, gender, personality
+or permission. The current setup does not infer a gender preference from a name or persona.
 
-1. Open [ElevenLabs' Castilian samples](https://elevenlabs.io/text-to-speech/spanish-castilian-accent).
-   **Sara Martin — Gentle and Layered** is listed there as Spanish Castilian and is a useful first
-   audition candidate. Its listing has been verified; its sound has not yet been auditioned in this project.
-2. In ElevenLabs, open **Voices → Explore**. Filter **Spanish**, **Spanish Castilian/Spain**,
-   **Female**, and **Conversational**; also inspect **Social Media** voices. Prefer the Studio
-   Quality filter and an available removal-notice period. Listen to three existing previews.
-   [Official library guide](https://elevenlabs.io/docs/eleven-creative/voices/voice-library).
-3. Shortlist the clearest conversational voice, a slightly more energetic voice, and a calmer
-   one. Then compare the same short text below, with identical model settings. Generation uses
-   account credits; do this only after the test spending limit is agreed.
-4. Start the comparison with **Multilingual v2**, then try v3 with the winning voice if more
-   expressive delivery is needed. This is an audition plan: the best result depends on the
-   actual voice and text. [Official synthesis guide](https://elevenlabs.io/docs/eleven-creative/playground/text-to-speech).
+Listen to the existing samples in the application, accept the recommended default or choose
+another voice, then click **Save voice & continue**. The application saves and rechecks the
+exact selection before moving to topics. A current saved selection continues without another
+write. The standalone media setup keeps its **Save voice** action. A missing collection,
+portrait or edit permission offers a clearly labeled **Explore topics only** path.
+Saving requires operator permission and the current character configuration, portrait
+reference and catalog version. A changed character, portrait or catalog requires refreshing
+the choices. Repeating an identical current selection reuses its saved profile rather than
+creating another version. Fewer than three genuine matches remain a smaller shortlist; an
+empty or expired collection explains that platform maintenance is needed.
 
-## Original audition text
+The saved selection creates a versioned media profile using the exact maintenance-reviewed
+voice, speech model and USD rate card. It records an immutable, zero-cost selection event under
+`voice-metadata-shortlist-v1`. Choosing a voice does not synthesize speech, reserve a paid
+generation, approve an audition or approve a finished video. Old media retains its pinned
+voice/profile; changing the selection does not rewrite it.
 
-This creative sample is for voice selection only; it is not evidence of a grant or an approved
-publication. It introduces no invented funding amount, eligibility or deadline.
+## Existing samples and quality limits
 
-> Hola, soy Sofía, una creadora virtual generada con inteligencia artificial. Vamos a poner un
-> poco de orden entre tanto formulario. Si tienes un pequeño negocio, empezamos por lo útil:
-> qué información necesitas, dónde comprobarla y cuál es el siguiente paso. Claro, corto y sin humo.
+Preview playback uses provider audio that already exists. No text-to-speech or voice-design
+request creates a sample. The authenticated private preview route binds the exact influencer,
+character, portrait and catalog; provider URLs and credentials are not returned as playback
+authority. The server accepts only the official public-preview bucket, rejects redirects and
+private DNS addresses, bounds the download to 4 MB and the decoded audio to 120 seconds, and
+fully decodes the sample before caching it. The cache is bound to the tenant, catalog, chosen
+voice and exact preview URL hash; repeated playback reuses those validated bytes.
 
-Listen for natural Spain pronunciation, clean endings, comfortable pauses and subtle humour.
-The winner should sound useful and approachable through a phone speaker at ordinary volume.
-Record each candidate's voice ID, model, settings and sample before selecting one. Keep the
-chosen voice consistent across videos; changing it requires a new persisted media profile.
+Language/accent/style labels describe reported metadata. A verified language/model entry does
+not establish that new narration will sound natural, fit the character or pronounce a specific
+script correctly. A general fallback sample retains an explicit unknown-language note. Final
+generation access, provider balance, quota and actual billed cost are not established by
+catalog access or sample playback.
 
-If no library voice fits, a Voice Design audition can use this original description:
+The first application-generated narration still needs exact audio playback and human review
+before presenter generation. Finished video QA and human approval remain separate. All paid
+generation remains off pending the agreed real-media quality session; the user's $10 sample
+budget is a ceiling for that separately controlled session, not activation by funding or voice
+selection. See [speaking-video setup](SPEAKING_VIDEO.md) and
+[generated-visual controls](GENERATED_VISUALS.md).
 
-> Adult female voice, perceived age 30–35, native peninsular Spanish with a natural Madrid/Castilian
-> accent. Warm medium register, clear relaxed diction, practical confidence and light dry humour.
-> Lively conversational delivery for short useful explanations to small-business owners. Clean
-> studio recording, natural breaths and pauses, clear consonants and consistent volume.
+## Catalog and price maintenance
 
-This describes an original fictional character voice. No real person's voice needs to be cloned.
+Migration `0035_voice_choices` adds immutable, tenant-scoped catalog versions, catalog entries
+and selection events, plus exact catalog/character bindings on media profiles. Runtime users,
+including customer administrators, can read permitted choices and invoke guarded selection;
+they cannot publish catalog data, author provider prices or supply an arbitrary provider ID.
+The database rechecks ownership, current revisions, language, catalog freshness and the exact
+reviewed profile at selection and when preparing new media.
 
-## Account connection comes after selection
+A maintenance identity captures and reviews provider metadata, binds an explicit generation
+USD rate card to each enabled voice, and publishes it with `app.voices.admin`. Catalog
+observations and expiry are UTC; expiry is at most seven days after observation. Current
+generation rate cards must have been checked within 30 days. A newer catalog supersedes the
+old one for new selection and requests. Catalog refresh does not edit existing media artifacts
+or authorize generation. Ordinary option, selection and preview requests use persisted data;
+they do not refresh the provider catalog automatically.
 
-Voice Library voices require a paid tier for API use; check the account's available plan and any
-voice-specific rate before activation. The voice ID is not a secret. API keys are secrets and
-belong only in the ignored `.env` or a secret manager. We still need an approved test budget.
-See [media setup](SPEAKING_VIDEO.md) for the guarded voice profile and execution flow.
+The adapter performs only bounded metadata GETs:
 
-The user has selected the voice. No paid audition or live application generation has been performed.
+| Purpose | ElevenLabs endpoint | Bounds and policy |
+| --- | --- | --- |
+| Account catalog | `GET /v2/voices` | Up to ten cursor pages; page size 100; documented default-voice extras on page zero are bounded. |
+| Shared-voice search | `GET /v1/shared-voices` | Up to ten numeric pages; page size 100; explicit language and optional search filters. |
+| Exact metadata check | `GET /v1/voices/{voice_id}` | One bounded metadata response; never a generation or voice-add call. |
+
+List requests exclude custom-rate and live-moderated voices. Returned names, labels, verified
+language/model previews, notice periods and availability metadata are typed and bounded;
+unavailable voices are excluded. Missing rate, access or notice data remains unknown. A numeric
+provider reward `rate` is retained as reported metadata, not converted into a USD price or a
+plan-independent credit multiplier. Maintenance must review the actual generation rate card
+before enabling an entry. Incomplete catalog pages remain explicitly incomplete.
+
+These contracts follow the official [shared-voice API](https://elevenlabs.io/docs/api-reference/voices/voice-library/get-shared),
+[account voice API](https://elevenlabs.io/docs/api-reference/voices/search) and
+[exact voice API](https://elevenlabs.io/docs/api-reference/voices/get). The provider explains that
+[custom-rate multipliers depend on the account plan](https://elevenlabs.io/docs/help-center/product/voices/voice-library/what-are-custom-rates-and-credit-multipliers).
+
+## Application routes
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/influencers/{id}/voice-options` | Read the current persisted shortlist and exact saved selection. |
+| `GET /v1/influencers/{id}/voice-options/{voice_key}/preview` | Read an existing private sample, pinned by catalog, character and optional portrait-version query parameters. |
+| `POST /v1/influencers/{id}/voice-selection` | Save an allowed option for the current catalog, character and portrait; no synthesis. |
+
+Browser selection uses an opaque application option key. Authentication, tenant boundaries
+and stale-revision checks apply to all three routes. Provider IDs, preview storage URLs and
+prices are maintenance-owned internal data; credential headers are never forwarded to public
+sample storage.
+
+## Recorded checks and remaining acceptance
+
+On 2026-10-01 an authorized hosting-server metadata check captured 30 Spanish entries, 30
+English entries and three Sara Martin search results. All 63 entries normalized successfully,
+representing 62 unique voice IDs. This was a read-only provider check with no paid speech or
+other media generation. A small authentic test fixture keeps three public metadata records
+and removes owner IDs, social handles and popularity counters; synthetic HTTP fixtures remain
+labeled as synthetic. These checks establish parsing and observed listings, not synthesis
+quality, account funds or generation readiness.
+
+Sofía's earlier Sara Martin choice remains a historical character record in
+[her voice-selection notes](../characters/sofia/voice_selection.md). Its exact account lookup
+returned `voice_not_found`; a similarly named listing is not silently substituted. A fresh
+explicit in-application choice must bind the desired current option.
+
+Provider-cost observations remain separate from recommendations. They report persisted known
+charges and unknown or missing cost evidence; spending reservations are not actual bills, and
+missing provider charges are not reported as zero. Neither that projection nor a configured
+provider flag establishes a current wallet balance. Real, budgeted narration/presenter/cutaway
+samples and their human quality review are still required before paid activation.

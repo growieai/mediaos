@@ -39,6 +39,7 @@ def explicit_angles(metadata: dict) -> list[str]:
 def influencer_setup(repo: Repository, influencer_id: UUID) -> InfluencerSetup:
     # Local import avoids the organization service's creator-catalog dependency cycle.
     from app.organization.service import profile
+    from app.voices.service import options
 
     creator = influencer(repo, influencer_id)
     config = repo.one("character_config_versions", id=creator.character_config_version_id)
@@ -124,6 +125,7 @@ def influencer_setup(repo: Repository, influencer_id: UUID) -> InfluencerSetup:
             notice=research_notice,
         ),
         dependencies=SetupDependencies(
+            voice_selection_available=options(repo, influencer_id).available,
             live_media_enabled=settings.media_live_enabled,
             elevenlabs_configured=bool(
                 settings.elevenlabs_api_key and settings.elevenlabs_api_key.get_secret_value()

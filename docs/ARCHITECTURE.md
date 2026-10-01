@@ -278,3 +278,20 @@ motion review precedes composition. Final media QA and approval remain separate.
 approved narration, factual overlays, aligned captions and AI disclosure remain deterministic.
 This is illustrative scene generation, not evidence, a new face library or social publishing.
 See [generated visuals](GENERATED_VISUALS.md) for activation, boundaries and remaining live checks.
+
+## Voice recommendations and cost planning
+
+The creator's speaking-voice step uses a maintenance-reviewed ElevenLabs catalogue, a
+versioned deterministic `voice.recommend` skill and up to three in-app samples. Catalogue
+IDs, provider URLs and pricing inputs remain backend data. Selection creates an immutable
+media profile for the exact tenant, current character and portrait revision. It neither
+calls TTS nor grants spending, content approval or video approval. Existing preview audio
+is privately cached by tenant, catalogue and exact preview URL; no discovery auditions are
+generated. See [VOICE_SELECTION.md](VOICE_SELECTION.md).
+
+An internal, ADMIN-only contribution calculator includes dated rate evidence, retry
+assumptions, payment fees and explicit overhead. Monthly operational telemetry combines
+the media, generated-visual, text and script reservation ledgers in one database snapshot, and keeps actual totals
+unknown when paid attempts have no charge evidence. It does not replace execution budget
+guards, authorize spending, change the $49 plan or enforce a combined monthly profit cap.
+See [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md).

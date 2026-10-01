@@ -316,3 +316,18 @@ Both media ledgers share spend locks and limits. Unknown paid outcomes retain re
 uncertain allowance; an interrupted paid call is never blindly retried. No automatic publishing
 or public provider activation is added. Production deployment remains explicitly disabled until
 credentials, verified storage hosts, current rate cards, budgets and real human reviews are ready.
+
+## Voice catalogue boundary
+
+Provider metadata, voice identifiers and USD prices enter through the maintenance identity,
+not a customer form. Immutable catalogue tables force tenant RLS and are SELECT-only for
+runtime. Operator selection is a guarded exact-payload transition; customer ADMIN still
+cannot author provider rates or spend policies. Selecting a voice grants no generation or
+human approval. Catalogue/character/portrait pins are rechecked for saves and playback.
+
+Only existing MP3 samples from the exact official `storage.googleapis.com/eleven-public-prod/`
+bucket are fetched, with no provider credential, query, redirects or private DNS addresses.
+Downloads are bounded and fully probed/decoded before the private, content-hashed cache is
+served. IDs and provider URLs are absent from choice responses; preview transport remains
+authenticated and same-origin. Cache files are not publishing artifacts or factual evidence.
+Internal economics endpoints require ADMIN and cannot mutate billing/provider policies.

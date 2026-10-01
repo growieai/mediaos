@@ -29,14 +29,17 @@ category/country coverage. An administrator configures its versioned default wit
 The optional coordinated generation shortcut remains deterministic and starts no paid calls.
 Topic selection uses the existing configured writing mode and its exact quota/provider guards.
 See [identity setup](CREATOR_IDENTITY_SETUP.md) for the typed readiness contract and missing
-self-service angle-library/voice-catalogue capabilities. Insights reads saved observations;
+self-service angle-library capabilities. [Speaking voice choices](VOICE_SELECTION.md) now use
+maintenance-reviewed samples inside the application. Insights reads saved observations;
 refreshing this view does not contact Meta.
 
-`python scripts/dev.py check` includes the offline console behavior tests. An ADMIN can configure
-the selected voice, current provider prices and an explicit expiring budget in **Speaking video →
-Configure voice, verified prices and budget**. Saving settings does not generate a video. Keep
-provider keys in the ignored environment file. The existing selected Sara Martin voice is recorded
-in `characters/sofia/voice_selection.md`; account access still needs verification.
+`python scripts/dev.py check` includes the offline console behavior tests. In **Speaking voice**,
+listen to the small shortlist and choose **Save voice & continue**. Customers do not supply provider
+IDs or prices. Maintenance publishes current voice metadata and reviewed prices; an authorized
+administrator separately configures an explicit expiring generation budget. Saving a voice does
+not generate audio or video. Keep provider keys in the ignored environment file. Historical Sara
+Martin notes remain in `characters/sofia/voice_selection.md`; a similarly named library voice is
+not automatically substituted for an unavailable ID.
 
 The new [signed handoff](CONVERSION_DELIVERY.md) requires an explicitly provisioned destination,
 reviewed business/consent and separate outbound authorization. Keep `CONVERSION_DELIVERY_ENABLED=false`
@@ -279,3 +282,27 @@ verified recurring price, account/customer binding, API key, raw webhook signing
 checkout domain and matching public client token. Configure these only in ignored local/private
 server environment files. Sandbox acceptance remains separate from live payment approval.
 Never put credentials into screenshots, committed docs or console UI.
+# Curated speaking voices
+
+Run migrations through 0035 before using the new voice-choice APIs. A maintenance operator
+can publish a reviewed `CatalogImport` JSON document using the separate migration identity:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m app.voices.admin --tenant <tenant-uuid> --reviewed-catalog <private-reviewed-catalog.json>
+```
+
+The catalogue file must contain observed metadata, current reviewed USD rates and an expiry
+within seven days. It must stay private/ignored; it is not a browser request. The maintenance
+role must bypass RLS, as with existing administrative seeds. Runtime/customer roles cannot
+publish catalogues. Collect metadata through the bounded `ElevenLabsVoiceCatalog` adapter
+from an authorized provider origin; never weaken an account's IP restriction or silently
+generate auditions when discovery fails. The normal tests use explicitly synthetic or
+labelled recorded metadata and make no live or paid provider calls.
+
+In the influencer setup, users listen to private existing samples and save a reviewed voice.
+Portrait-free browsing is supported; saving requires the current real reference. Successful
+selection is not a generated-narration audition. FFmpeg/ffprobe validate downloaded MP3s,
+which are bounded to 4 MB and 120 seconds. Cached samples are private under the media storage
+root, tenant and catalogue version; stale catalogues cannot serve them. Automated cache-file
+retention/eviction is not implemented yet and needs maintenance before broad catalogue rollout.

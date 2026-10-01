@@ -14,6 +14,7 @@ from app.community.routes import router as community_router
 from app.config import get_settings
 from app.conversion.routes import router as conversion_router
 from app.delivery.routes import router as delivery_router
+from app.economics.routes import router as economics_router
 from app.generated_visuals.routes import router as generated_visuals_router
 from app.intelligence.http import SourcePolicyError, SourceUnavailable
 from app.intelligence.routes import router as intelligence_router
@@ -32,6 +33,7 @@ from app.social_provider import SocialProviderError
 from app.studio.readiness_routes import router as readiness_router
 from app.studio.routes import router as studio_router
 from app.video.routes import router as video_router
+from app.voices.routes import router as voice_router
 
 configure_logging()
 
@@ -97,6 +99,8 @@ class RequestBoundary:
 
 
 app.add_middleware(RequestBoundary)
+app.include_router(voice_router)
+app.include_router(economics_router)
 
 
 @app.exception_handler(DBAPIError)

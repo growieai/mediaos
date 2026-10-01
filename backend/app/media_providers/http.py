@@ -66,6 +66,45 @@ def _safe_request_id(value: str | None, headers: dict[str, str]) -> str | None:
     return value
 
 
+def _voice_catalog_params(path: str, params: dict[str, str]) -> None:
+    common = {"page_size", "include_custom_rates", "include_live_moderated"}
+    allowed = common | (
+        {"next_page_token", "include_total_count"}
+        if path == "/v2/voices"
+        else {"page", "language", "accent", "gender", "search", "sort"}
+    )
+    if set(params) - allowed or any(not isinstance(value, str) for value in params.values()):
+        raise ProviderError("INVALID_REQUEST")
+    for key, value in params.items():
+        if key == "page_size" and (
+            not re.fullmatch(r"[0-9]{1,3}", value) or not 1 <= int(value) <= 100
+        ):
+            raise ProviderError("INVALID_REQUEST")
+        if key == "page" and not re.fullmatch(r"[0-9]", value):
+            raise ProviderError("INVALID_REQUEST")
+        if (
+            key in {"include_custom_rates", "include_live_moderated", "include_total_count"}
+            and value != "false"
+        ):
+            raise ProviderError("INVALID_REQUEST")
+        if key == "next_page_token" and (
+            not 1 <= len(value) <= 512 or any(ord(c) < 33 or ord(c) > 126 for c in value)
+        ):
+            raise ProviderError("INVALID_REQUEST")
+        if key == "language" and not re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}", value):
+            raise ProviderError("INVALID_REQUEST")
+        if key == "gender" and value not in {"male", "female", "neutral"}:
+            raise ProviderError("INVALID_REQUEST")
+        if key == "sort" and value != "usage_character_count_1y":
+            raise ProviderError("INVALID_REQUEST")
+        if key in {"accent", "search"} and (
+            not 1 <= len(value) <= 200
+            or value != value.strip()
+            or any(ord(c) < 32 or ord(c) == 127 for c in value)
+        ):
+            raise ProviderError("INVALID_REQUEST")
+
+
 class Transport:
     def __init__(self, host: str, transport: httpx.BaseTransport | None = None):
         if host not in {
@@ -93,20 +132,34 @@ class Transport:
             raise ProviderError("INVALID_REQUEST")
         if params is not None:
             if (
+                self.host == "api.elevenlabs.io"
+                and method == "GET"
+                and path in {"/v2/voices", "/v1/shared-voices"}
+            ):
+                _voice_catalog_params(path, params)
+            elif (
                 self.host != "generativelanguage.googleapis.com"
                 or method != "GET"
                 or path != "/v1beta/models"
                 or set(params) - {"pageSize", "pageToken"}
             ):
                 raise ProviderError("INVALID_REQUEST")
-            if "pageSize" in params and (
-                not re.fullmatch(r"[0-9]{1,4}", params["pageSize"])
-                or not 1 <= int(params["pageSize"]) <= 1000
+            if (
+                self.host == "generativelanguage.googleapis.com"
+                and "pageSize" in params
+                and (
+                    not re.fullmatch(r"[0-9]{1,4}", params["pageSize"])
+                    or not 1 <= int(params["pageSize"]) <= 1000
+                )
             ):
                 raise ProviderError("INVALID_REQUEST")
-            if "pageToken" in params and (
-                not 1 <= len(params["pageToken"]) <= 512
-                or any(ord(c) < 33 or ord(c) > 126 for c in params["pageToken"])
+            if (
+                self.host == "generativelanguage.googleapis.com"
+                and "pageToken" in params
+                and (
+                    not 1 <= len(params["pageToken"]) <= 512
+                    or any(ord(c) < 33 or ord(c) > 126 for c in params["pageToken"])
+                )
             ):
                 raise ProviderError("INVALID_REQUEST")
         request_id = None

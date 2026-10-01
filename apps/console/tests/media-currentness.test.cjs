@@ -88,7 +88,7 @@ test("a new voice profile replaces stale selection, clears excerpts and invalida
   change(host, "caption · Approved script", true);
   const oldResume = button(host, "Resume video processing").props.onClick;
   await refresh({ profiles: [profile("profile", 1), profile("new-profile", 2)] });
-  assert.equal(field(host, "Voice / presenter profile").props.value, "new-profile");
+  assert.equal(field(host, "Speaking voice").props.value, "new-profile");
   assert.equal(field(host, "caption · Approved script").props.checked, false);
   assert.equal(elements(host.tree).find(node => node.type === "option" && node.props.value === "profile").props.disabled, true);
   assert.ok(text(host.tree).includes("voice profile or character reference has changed"));
@@ -99,11 +99,11 @@ test("a new voice profile replaces stale selection, clears excerpts and invalida
 test("a new character reference requires a matching new profile and fresh request", async () => environment(async ({ host, refresh }) => {
   change(host, "caption · Approved script", true);
   await refresh({}, [{ id: "visual", version: 1 }, { id: "new-visual", version: 2 }]);
-  assert.equal(field(host, "Voice / presenter profile").props.value, "");
+  assert.equal(field(host, "Speaking voice").props.value, "");
   assert.equal(button(host, "Save / recover video request (no paid calls)").props.disabled, true);
   assert.ok(!button(host, "Resume video processing"));
   await refresh({ profiles: [profile("profile", 1), profile("new-profile", 2, "new-visual")] });
-  assert.equal(field(host, "Voice / presenter profile").props.value, "new-profile");
+  assert.equal(field(host, "Speaking voice").props.value, "new-profile");
   assert.equal(field(host, "caption · Approved script").props.checked, false);
   assert.ok(!button(host, "Resume video processing"));
 }));

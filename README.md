@@ -27,7 +27,7 @@ for actual capabilities and remaining character/provider/social dependencies. Ch
 are template briefs in mock mode, not generated portraits or evidence. Country does not imply
 ethnicity. [Content readiness](docs/CONTENT_READINESS.md) is guidance, not predicted virality.
 
-Migrate through `0034` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
+Migrate through `0035` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
 creator setup, then rebuild/restart. The [agent organization](docs/AGENT_ORGANIZATION.md)
 prepares sourced story recommendations from supported connectors, with versioned editorial
 preferences, measured outcomes and independent validation. The manual source form remains optional.
@@ -56,6 +56,14 @@ Exact image review precedes animation, exact motion review precedes composition,
 final video approval remains required. This flow shares media budgets and VIDEO allowances;
 `GENERATED_VISUAL_LIVE_ENABLED` defaults off. Local verification is recorded separately from
 paid quality and hosted deployment in the [implementation report](docs/GENERATED_VISUALS_IMPLEMENTATION_REPORT.md).
+
+Migration `0035` adds [in-platform speaking voices](docs/VOICE_SELECTION.md): AI ranks a small
+maintenance-reviewed collection against saved language, region and speaking style. Users hear
+existing samples and save a recommended voice with **Save voice & continue**; provider IDs and
+rate cards stay behind the application. Selection and playback do not trigger paid generation.
+The [unit-economics calculator](docs/UNIT_ECONOMICS.md) separates dated reference prices,
+explicit assumptions, spending reservations and observed charges. Unknown costs remain unknown;
+it does not change subscription allowances or certify profitability.
 
 For the proposed speaking-presenter direction, see [Video preview](docs/VIDEO_PREVIEW.md).
 `python scripts/dev.py video-preview` creates a local silent MP4 concept with captions and cutaways;

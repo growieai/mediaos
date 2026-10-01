@@ -8,6 +8,7 @@ from app.api.routes import Context, authenticated, body_as
 from app.db.repository import transaction
 from app.media import service
 from app.media.schemas import MediaDecision, MediaInput, ProfileInput, SpendPolicy
+from app.voices.service import label_profiles
 
 router = APIRouter(prefix="/v1")
 
@@ -21,7 +22,7 @@ def dependencies(ctx: Annotated[Context, Depends(authenticated)]):
 def profiles(influencer_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
         repo.one("influencers", id=influencer_id)
-        return repo.all("media_profiles", influencer_id=influencer_id)
+        return label_profiles(repo, repo.all("media_profiles", influencer_id=influencer_id))
 
 
 @router.post("/influencers/{influencer_id}/media-profiles")

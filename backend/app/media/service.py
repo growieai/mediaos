@@ -261,9 +261,13 @@ def preflight(repo: Repository, row: dict, jobs: list[dict]) -> dict:
 
 
 def workflow_media(repo: Repository, workflow_id: UUID):
+    from app.voices.service import label_profiles
+
     workflow = repo.one("workflow_runs", id=workflow_id)
     return {
-        "profiles": repo.all("media_profiles", influencer_id=workflow["influencer_id"]),
+        "profiles": label_profiles(
+            repo, repo.all("media_profiles", influencer_id=workflow["influencer_id"])
+        ),
         "spend_policies": repo.all("media_spend_policies"),
         "dependencies": dependencies(),
         "allowance": video_allowance(repo, workflow["influencer_id"]),

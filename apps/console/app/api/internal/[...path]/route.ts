@@ -28,6 +28,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   }
   const videoRoute = request.method === "GET" && path.length === 3 && path[0] === "media-runs" && path[2] === "video";
   const audioRoute = request.method === "GET" && path.length === 4 && path[0] === "media-runs" && /^[0-9a-f-]{36}$/i.test(path[1]) && path[2] === "audio" && /^[0-9a-f]{64}$/.test(path[3]);
+  const voicePreview = request.method === "GET" && path.length === 5 && path[0] === "influencers" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path[1]) && path[2] === "voice-options" && /^[0-9a-f]{64}$/.test(path[3]) && path[4] === "preview";
+  if (path[0] === "influencers" && path[2] === "voice-options" && (path[4] === "preview" || path[path.length - 1] === "preview") && !voicePreview) return Response.json({ detail: "Invalid voice preview path" }, { status: 400, headers: safeHeaders });
   const jpegRoute = request.method === "GET" && path.length === 4 && path[0] === "social-publishes" && /^[0-9a-f-]{36}$/i.test(path[1]) && path[2] === "slides" && /^(?:[1-9]|10)$/.test(path[3]);
   const generatedRoute = request.method === "GET" && path.length === 6 && path[0] === "generated-visual-runs" && /^[0-9a-f-]{36}$/i.test(path[1]) && path[2] === "preview" && ["IMAGE", "VIDEO"].includes(path[3]) && /^[a-z][a-z0-9_]{0,49}$/.test(path[4]) && /^[0-9a-f]{64}$/.test(path[5]);
   const generatedImage = generatedRoute && path[3] === "IMAGE";
@@ -35,7 +37,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (path[0] === "generated-visual-runs" && path[2] === "preview" && !generatedRoute) return Response.json({ detail: "Invalid generated preview path" }, { status: 400, headers: safeHeaders });
   const query = request.nextUrl.searchParams;
   const exportVideo = videoRoute && query.size === 1 && query.get("export") === "true";
-  if (query.size && !exportVideo) return Response.json({ detail: "Unsupported internal API query" }, { status: 400, headers: safeHeaders });
+  const versionId = (name: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.get(name) ?? "");
+  const pinnedVoicePreview = voicePreview && (query.size === 2 || query.size === 3 && versionId("visual_config_version_id")) && versionId("catalog_version_id") && versionId("character_config_version_id") && [...query.keys()].every(name => ["catalog_version_id", "character_config_version_id", "visual_config_version_id"].includes(name));
+  if (voicePreview && !pinnedVoicePreview || query.size && !exportVideo && !pinnedVoicePreview) return Response.json({ detail: "Unsupported internal API query" }, { status: 400, headers: safeHeaders });
   let body: ArrayBuffer | undefined;
   if (request.method !== "GET") {
     const reader = request.body?.getReader();
@@ -54,13 +58,13 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     body = bytes.buffer;
   }
   try {
-    const response = await fetch((process.env.INTERNAL_API_URL || "http://127.0.0.1:8000") + "/v1/" + path.join("/") + (exportVideo ? "?export=true" : ""), {
+    const response = await fetch((process.env.INTERNAL_API_URL || "http://127.0.0.1:8000") + "/v1/" + path.join("/") + (exportVideo ? "?export=true" : pinnedVoicePreview ? `?${query.toString()}` : ""), {
       method: request.method, body,
       headers: { ...(bearerAccess && !authRoute ? { Authorization: bearer! } : {}), ...(!authRoute && request.headers.get("x-tenant-id") ? { "X-Tenant-ID": request.headers.get("x-tenant-id")! } : {}), ...(cookie && (!bearerAccess || authRoute) ? { Cookie: cookie } : {}), ...(request.headers.get("origin") ? { Origin: request.headers.get("origin")! } : {}), "Content-Type": "application/json" },
       cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(60000),
     });
     const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (!contentType || !["application/json", "image/png", "image/jpeg", "image/webp", "application/zip", "video/mp4", "audio/mpeg"].includes(contentType) || (contentType === "video/mp4" && !videoRoute && !generatedVideo) || (contentType === "audio/mpeg" && !audioRoute) || (contentType === "image/jpeg" && !jpegRoute && !generatedImage) || (contentType === "image/webp" && !generatedImage) || (generatedRoute && contentType !== "application/json" && !(generatedImage ? ["image/png", "image/jpeg", "image/webp"].includes(contentType) : contentType === "video/mp4"))) {
+    if (!contentType || !["application/json", "image/png", "image/jpeg", "image/webp", "application/zip", "video/mp4", "audio/mpeg"].includes(contentType) || (contentType === "video/mp4" && !videoRoute && !generatedVideo) || (contentType === "audio/mpeg" && !audioRoute && !voicePreview) || (voicePreview && !["application/json", "audio/mpeg"].includes(contentType)) || (contentType === "image/jpeg" && !jpegRoute && !generatedImage) || (contentType === "image/webp" && !generatedImage) || (generatedRoute && contentType !== "application/json" && !(generatedImage ? ["image/png", "image/jpeg", "image/webp"].includes(contentType) : contentType === "video/mp4"))) {
       return Response.json({ detail: "Unsupported internal API response" }, { status: 502, headers: safeHeaders });
     }
     const headers: Record<string, string> = { "Content-Type": contentType, ...safeHeaders };

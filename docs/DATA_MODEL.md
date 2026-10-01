@@ -351,3 +351,24 @@ The runtime role receives scoped reads and guarded function execution, not unres
 Existing media spend and customer VIDEO allowances include generated-visual execution. Actual
 provider costs remain unknown unless reported; reservations are not presented as actual charges.
 Normalized clips retain checksums and native dimensions of the original provider bytes.
+
+## Curated voices — migration 0035
+
+`voice_catalog_versions` records a tenant-owned immutable maintenance catalogue, observed
+time, source reference, hash, reason and expiry within seven days. Its
+`voice_catalog_entries` retain typed provider metadata and the exact reviewed generation
+profile. Runtime has SELECT only; customer ADMIN cannot publish or edit rate cards.
+
+`media_profiles` gains optional composite catalogue/key and character configuration
+references. The protected `select_curated_voice` function binds those to the current owned
+portrait/character, checks a fresh catalogue and reviewed prices, locks the influencer and
+reuses an identical latest selection under concurrency. Language eligibility requires the primary
+language or a verified language entry for the exact reviewed speech model. `voice_selection_events` preserve
+actor, exact configuration/profile/catalogue, algorithm version and deterministic zero
+cost. All three new tables force tenant RLS and immutable history.
+
+The commercial platform-policy trigger allows this exact catalogue-derived payload only;
+it continues to reject arbitrary customer prices and operating ceilings. New media needs a
+current catalogue selection. Existing media/job execution retains its historical rate card
+and existing 30-day price review/currentness/approval rules; a changed character is blocked
+before a new job. No voice choice grants human media approval.

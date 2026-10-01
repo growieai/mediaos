@@ -254,7 +254,7 @@ class ResearchSetup(StrictModel):
 class SetupDependencies(StrictModel):
     character_generation_available: Literal[False] = False
     angle_library_available: Literal[False] = False
-    voice_selection_available: Literal[False] = False
+    voice_selection_available: bool = False
     live_media_enabled: bool
     elevenlabs_configured: bool
     heygen_configured: bool

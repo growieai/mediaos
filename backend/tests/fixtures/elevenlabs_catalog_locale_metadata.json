@@ -1,0 +1,73 @@
+{
+  "provenance": {
+    "kind": "AUTHENTIC_PROVIDER_METADATA",
+    "source": "Authorized read-only ElevenLabs shared-voice GET capture on 2026-10-01",
+    "generation_performed": false,
+    "include_custom_rates": false,
+    "include_live_moderated": false,
+    "redacted": "Owner IDs, social handles and popularity counters omitted; public voice/preview identifiers retained. Only Spanish eleven_multilingual_v2 verified-language variants included."
+  },
+  "voices": [
+    {
+      "voice_id": "m7yTemJqdIqrcNleANfX",
+      "name": "Ana María - Calm, Natural and Clear",
+      "accent": "mexican",
+      "gender": "female",
+      "descriptive": "",
+      "use_case": "conversational",
+      "category": "professional",
+      "language": "es",
+      "locale": "es-MX",
+      "description": "A Mexican young woman's voice perfect for AI agents, real-life scenarios or to use for casual conversations. Also useful for business scenarios, and narration. Neutral Mexican accent.",
+      "preview_url": "https://api.us.elevenlabs.io/v1/voices/m7yTemJqdIqrcNleANfX/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoib0tGZ3REYjB5N1Y5YkRTb3pSVFFwZGoxdzFQMiIsImZpbGVuYW1lIjoiNjg1NTVkMDYtNWU0ZS00MzFmLWIwMDAtMDEzN2M3OGYxYTIxLm1wMyIsInRpbWVzdGFtcCI6MTc5MDg1NjAwMDAwMDAwMH0%3D",
+      "rate": 1.0,
+      "fiat_rate": null,
+      "free_users_allowed": true,
+      "live_moderation_enabled": false,
+      "verified_languages": [
+        {
+          "language": "es",
+          "model_id": "eleven_multilingual_v2",
+          "accent": "mexican",
+          "locale": "es-MX",
+          "preview_url": "https://api.us.elevenlabs.io/v1/voices/m7yTemJqdIqrcNleANfX/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoib0tGZ3REYjB5N1Y5YkRTb3pSVFFwZGoxdzFQMiIsImZpbGVuYW1lIjoiNjg1NTVkMDYtNWU0ZS00MzFmLWIwMDAtMDEzN2M3OGYxYTIxLm1wMyIsInRpbWVzdGFtcCI6MTc5MDg1NjAwMDAwMDAwMH0%3D"
+        },
+        {
+          "language": "es",
+          "model_id": "eleven_multilingual_v2",
+          "accent": "es-mexican",
+          "locale": "es-ES",
+          "preview_url": "https://api.us.elevenlabs.io/v1/voices/m7yTemJqdIqrcNleANfX/previews/audio?payload=eyJraW5kIjoidmVyaWZpZWRfbGFuZ3VhZ2UiLCJsYW5ndWFnZSI6ImVzIiwibW9kZWxfaWQiOiJlbGV2ZW5fbXVsdGlsaW5ndWFsX3YyIn0%3D"
+        }
+      ],
+      "notice_period": 730
+    },
+    {
+      "voice_id": "UOIqAnmS11Reiei1Ytkc",
+      "name": "Carolina - Natural, Neutral and Clear",
+      "accent": "peninsular",
+      "gender": "female",
+      "descriptive": "confident",
+      "use_case": "conversational",
+      "category": "professional",
+      "language": "es",
+      "locale": "es-ES",
+      "description": "A Spanish (from Spain) woman with a sweet and natural voice. Perfect for narrations or conversational content. ",
+      "preview_url": "https://storage.googleapis.com/eleven-public-prod/custom/voices/UOIqAnmS11Reiei1Ytkc/iD8yOai01ygsrjOUknQ3.mp3",
+      "rate": 1.0,
+      "fiat_rate": null,
+      "free_users_allowed": true,
+      "live_moderation_enabled": false,
+      "verified_languages": [
+        {
+          "language": "es",
+          "model_id": "eleven_multilingual_v2",
+          "accent": "peninsular",
+          "locale": "es-ES",
+          "preview_url": "https://storage.googleapis.com/eleven-public-prod/custom/voices/UOIqAnmS11Reiei1Ytkc/iD8yOai01ygsrjOUknQ3.mp3"
+        }
+      ],
+      "notice_period": null
+    }
+  ]
+}
