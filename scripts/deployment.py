@@ -38,7 +38,8 @@ MAINTENANCE_KEYS = {"MIGRATION_DATABASE_URL", "POSTGRES_RUNTIME_PASSWORD"}
 DIGEST = re.compile(r"[a-zA-Z0-9./:_-]+@sha256:[0-9a-f]{64}\Z")
 LOCAL_IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}\Z")
 HOSTNAME = re.compile(r"(?=.{1,253}\Z)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\Z")
-GOOGLE_API_KEY = re.compile(r"AIza[A-Za-z0-9_-]{35}\Z")
+# Bounded syntax only; authentication/capacity remains a separate provider check.
+GOOGLE_API_KEY = re.compile(r"(?:AIza[A-Za-z0-9_-]{35}|AQ\.[A-Za-z0-9_-]{32,509})\Z")
 APP_UID = 1000
 
 

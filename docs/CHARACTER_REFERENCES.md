@@ -59,6 +59,11 @@ credentials in that runtime file. The console never receives the key. Other paid
 media and social flags remain disabled. API startup, setup reads and appearance
 refresh do not submit or execute a generation.
 
+Key preflight accepts bounded legacy and authorization-key forms; it does not prove
+account access, balance or quota. Google documents the authorization-key transition
+in its [key guide](https://ai.google.dev/gemini-api/docs/api-key). The production
+adapter's GET-only model/capacity check remains separate from a paid image request.
+
 Appearance presents **Generate portrait** before optional direction and identity
 controls. It stays visible with a specific disabled reason when workspace activation,
 the image connection, price/budget policy or operator permission is missing. Import

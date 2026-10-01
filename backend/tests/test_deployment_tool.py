@@ -24,6 +24,35 @@ sys.modules[SPEC.name] = deployment
 SPEC.loader.exec_module(deployment)
 TOKEN = "test-credential-never-display-0123456789"
 GEMINI_KEY = "AIza" + "a" * 35
+GEMINI_AUTH_KEY = "AQ." + "a" * 50
+INVALID_GEMINI_KEYS = (
+    TOKEN,
+    "AIza" + "a" * 34,
+    "AIza" + "a" * 36,
+    "AIza" + "a" * 34 + "$",
+    "AIza" + "a" * 34 + "`",
+    "AIza" + "a" * 34 + " ",
+    "AIza" + "a" * 34 + "é",
+    "AQ." + "a" * 31,
+    "AQ." + "a" * 510,
+    "AQ",
+    "AQ.",
+    "AQ" + "a" * 50,
+    "aq." + "a" * 50,
+    "AQ.." + "a" * 50,
+    "AQ." + "a" * 49 + ".",
+    "AQ." + "a" * 49 + "$",
+    "AQ." + "a" * 49 + "`",
+    "AQ." + "a" * 49 + '"',
+    '"AQ.' + "a" * 50 + '"',
+    "AQ." + "a" * 49 + " ",
+    " AQ." + "a" * 50,
+    "AQ." + "a" * 49 + "\t",
+    "AQ." + "a" * 49 + "é",
+    "AQ." + "a" * 49 + "+",
+    "AQ." + "a" * 49 + "/",
+    "AQ." + "a" * 49 + "=",
+)
 TENANT = UUID("5ab3a4bc-b909-43ad-a1f5-303fb09a65a4")
 
 
@@ -159,15 +188,20 @@ def test_creator_setup_rejects_ambiguous_boolean_values(config, enabled):
 
 
 @pytest.mark.parametrize("enabled", ["true", "false"])
-def test_manual_character_generation_is_an_explicit_optional_setting(config, enabled):
+@pytest.mark.parametrize(
+    "credential",
+    [GEMINI_KEY, "AQ." + "Z_-" + "a" * 29, GEMINI_AUTH_KEY, "AQ." + "a" * 509],
+    ids=["legacy", "authorization-minimum", "authorization-current", "authorization-maximum"],
+)
+def test_manual_character_generation_is_an_explicit_optional_setting(config, enabled, credential):
     path, values = config
     values["CHARACTER_GENERATION_LIVE_ENABLED"] = enabled
     save_config(path, values)
     runtime = Path(values["RUNTIME_ENV_FILE"])
-    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={GEMINI_KEY}\n")
+    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={credential}\n")
     result = deployment.preflight(path)
     assert result["configuration_valid"] and result["credentials_separated"]
-    assert GEMINI_KEY not in json.dumps(result)
+    assert credential not in json.dumps(result)
 
 
 @pytest.mark.parametrize("enabled", ["TRUE", "False", "1", "0", "yes", "on", "enabled"])
@@ -187,26 +221,16 @@ def test_character_opt_in_requires_the_separate_private_gemini_credential(config
         deployment.preflight(path)
 
 
-def test_private_gemini_credential_does_not_require_or_enable_a_live_flag(config):
+@pytest.mark.parametrize("credential", [GEMINI_KEY, GEMINI_AUTH_KEY])
+def test_private_gemini_credential_does_not_require_or_enable_a_live_flag(config, credential):
     path, values = config
     runtime = Path(values["RUNTIME_ENV_FILE"])
-    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={GEMINI_KEY}\n")
+    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={credential}\n")
     assert "CHARACTER_GENERATION_LIVE_ENABLED" not in values
     assert deployment.preflight(path)["configuration_valid"]
 
 
-@pytest.mark.parametrize(
-    "credential",
-    [
-        TOKEN,
-        "AIza" + "a" * 34,
-        "AIza" + "a" * 36,
-        "AIza" + "a" * 34 + "$",
-        "AIza" + "a" * 34 + "`",
-        "AIza" + "a" * 34 + " ",
-        "AIza" + "a" * 34 + "é",
-    ],
-)
+@pytest.mark.parametrize("credential", INVALID_GEMINI_KEYS)
 def test_private_gemini_key_format_errors_do_not_echo_credentials(config, credential):
     path, values = config
     runtime = Path(values["RUNTIME_ENV_FILE"])
@@ -216,13 +240,14 @@ def test_private_gemini_key_format_errors_do_not_echo_credentials(config, creden
     assert credential not in str(caught.value)
 
 
-def test_gemini_preflight_cli_error_is_secret_safe(config, capsys):
+@pytest.mark.parametrize("credential", INVALID_GEMINI_KEYS)
+def test_gemini_preflight_cli_error_is_secret_safe(config, capsys, credential):
     path, values = config
     runtime = Path(values["RUNTIME_ENV_FILE"])
-    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={TOKEN}\n")
+    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={credential}\n")
     assert deployment.main(["preflight", "--config", str(path)]) == 1
     output = capsys.readouterr()
-    assert TOKEN not in output.out and TOKEN not in output.err
+    assert credential not in output.out and credential not in output.err
     assert json.loads(output.out) == {
         "ok": False,
         "checks": {"configuration": False},
@@ -255,6 +280,7 @@ def test_optional_creator_setting_does_not_replace_required_configuration(config
         ("ELEVENLABS_API_KEY", TOKEN),
         ("HEYGEN_API_KEY", TOKEN),
         ("GEMINI_API_KEY", GEMINI_KEY),
+        ("GEMINI_API_KEY", GEMINI_AUTH_KEY),
     ],
 )
 def test_creator_opt_in_does_not_allow_provider_settings(config, key, value):
