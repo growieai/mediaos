@@ -33,9 +33,13 @@ ENABLE_EXTERNAL_CREATORS=true
 
 `ENABLE_EXTERNAL_CREATORS` defaults to `false` if omitted, and preflight accepts only literal
 `true` or `false`. Opting in exposes creator setup only to authorized workspace members; it
-does not add public signup or enable paid AI, video or social dispatch. All those execution
-flags remain fixed off in this deployment profile. The source/onboarding draft helpers remain
-mock templates; live drafting needs a separately implemented adapter.
+does not add public signup or enable paid AI, video or social dispatch. Speech/video,
+story-image generation and social execution flags remain fixed off. First-portrait generation
+has a separate explicit `CHARACTER_GENERATION_LIVE_ENABLED=false` default. Opting in also
+requires the private Gemini connection, current platform price policy, unexpired tenant spend
+policy and the user's displayed maximum on each manual generation. Startup submits no job.
+The source/onboarding draft helpers remain mock templates; live drafting requires its own
+adapter and separately reviewed execution policy.
 
 Launch order: verify the host and existing port owners → provision dedicated storage/secrets
 and reviewed images → migrate/seed the fresh Media OS database → configure the `mediaos` DNS
@@ -112,7 +116,11 @@ and protect parent directories. These are raw `KEY=value` files: no shell expans
 Compose's raw env-file format preserves literal `$` in secrets. Percent-encode password characters
 in database URLs. Use different random admin/runtime passwords of at least 32 characters.
 
-`runtime.env` contains only the restricted `DATABASE_URL` and, after seed, `INTELLIGENCE_TOKENS`.
+`runtime.env` contains the restricted `DATABASE_URL`, after seed `INTELLIGENCE_TOKENS`, and
+optionally `GEMINI_API_KEY` for explicit manual first-portrait generation. Preflight requires
+a bounded valid Google key if that capability is enabled; other provider secrets remain
+forbidden in this deployment profile. A key alone authorizes no generation. The console and
+maintenance services never receive it.
 `maintenance.env` contains `MIGRATION_DATABASE_URL` and `POSTGRES_RUNTIME_PASSWORD`. The separate
 `postgres_admin_password` file contains only the same decoded admin password. The API never mounts
 either maintenance file, bootstrap secret or human credential file. Do not put secrets in command

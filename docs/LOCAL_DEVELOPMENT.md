@@ -300,6 +300,15 @@ from an authorized provider origin; never weaken an account's IP restriction or 
 generate auditions when discovery fails. The normal tests use explicitly synthetic or
 labelled recorded metadata and make no live or paid provider calls.
 
+For first-portrait generation in standalone hosting, configure the separate private
+runtime file with `GEMINI_API_KEY` and explicitly enable
+`CHARACTER_GENERATION_LIVE_ENABLED` in the deployment file. Run deployment preflight
+before restarting the API. This still requires a platform-reviewed generation price
+policy and an unexpired tenant media spend policy through the existing guarded
+administrator functions. Do not copy other provider keys into that runtime file.
+Defaults and mock text remain credential-free. Startup and appearance refresh create
+no jobs; the displayed maximum on **Generate portrait** is an explicit paid action.
+
 In the influencer setup, users listen to private existing samples and save a reviewed voice.
 Portrait-free browsing is supported; saving requires the current real reference. Successful
 selection is not a generated-narration audition. FFmpeg/ffprobe validate downloaded MP3s,

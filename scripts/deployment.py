@@ -32,12 +32,13 @@ CONFIG_KEYS = {
     "MAINTENANCE_ENV_FILE",
     "POSTGRES_PASSWORD_FILE",
 }
-OPTIONAL_CONFIG_KEYS = {"ENABLE_EXTERNAL_CREATORS"}
-RUNTIME_KEYS = {"DATABASE_URL", "INTELLIGENCE_TOKENS"}
+OPTIONAL_CONFIG_KEYS = {"ENABLE_EXTERNAL_CREATORS", "CHARACTER_GENERATION_LIVE_ENABLED"}
+RUNTIME_KEYS = {"DATABASE_URL", "INTELLIGENCE_TOKENS", "GEMINI_API_KEY"}
 MAINTENANCE_KEYS = {"MIGRATION_DATABASE_URL", "POSTGRES_RUNTIME_PASSWORD"}
 DIGEST = re.compile(r"[a-zA-Z0-9./:_-]+@sha256:[0-9a-f]{64}\Z")
 LOCAL_IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}\Z")
 HOSTNAME = re.compile(r"(?=.{1,253}\Z)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\Z")
+GOOGLE_API_KEY = re.compile(r"AIza[A-Za-z0-9_-]{35}\Z")
 APP_UID = 1000
 
 
@@ -107,8 +108,9 @@ def check_hostname(value: str) -> None:
 def check_values(values: dict[str, str]) -> None:
     if not CONFIG_KEYS <= set(values) <= CONFIG_KEYS | OPTIONAL_CONFIG_KEYS:
         raise CheckError("Deployment configuration keys are missing or unexpected")
-    if values.get("ENABLE_EXTERNAL_CREATORS", "false") not in {"true", "false"}:
-        raise CheckError("ENABLE_EXTERNAL_CREATORS must be true or false")
+    for key in ("ENABLE_EXTERNAL_CREATORS", "CHARACTER_GENERATION_LIVE_ENABLED"):
+        if values.get(key, "false") not in {"true", "false"}:
+            raise CheckError(key + " must be true or false")
     for name in ("API_IMAGE", "CONSOLE_IMAGE", "POSTGRES_IMAGE", "CADDY_IMAGE"):
         image = values[name]
         local_app_image = name in {"API_IMAGE", "CONSOLE_IMAGE"} and LOCAL_IMAGE_ID.fullmatch(image)
@@ -171,7 +173,16 @@ def preflight(path: Path) -> dict[str, bool]:
     maintenance = raw_env(maintenance_path)
     if not {"DATABASE_URL"} <= set(runtime) <= RUNTIME_KEYS:
         raise CheckError(
-            "Runtime file may contain only restricted database and ingestion credentials"
+            "Runtime file may contain only restricted database, ingestion, and Gemini credentials"
+        )
+    if "GEMINI_API_KEY" in runtime and not GOOGLE_API_KEY.fullmatch(runtime["GEMINI_API_KEY"]):
+        raise CheckError("Use a valid Google API key in the private runtime file")
+    if (
+        values.get("CHARACTER_GENERATION_LIVE_ENABLED", "false") == "true"
+        and "GEMINI_API_KEY" not in runtime
+    ):
+        raise CheckError(
+            "Character generation requires Gemini configuration in the private runtime file"
         )
     if set(maintenance) != MAINTENANCE_KEYS:
         raise CheckError("Maintenance credentials must be separate and complete")

@@ -51,6 +51,20 @@ platform-maintained character generation price policy, an enabled unexpired medi
 spending policy and the caller's explicit maximum. Enrolled customer administrators
 cannot define platform prices; sandbox billing cannot authorize paid provider work.
 
+The standalone deployment permits an explicit `CHARACTER_GENERATION_LIVE_ENABLED`
+boolean in its deployment file and only `GEMINI_API_KEY` as an optional image-provider
+credential in its separate private runtime file. Preflight rejects malformed keys,
+an enabled flag without that credential, and other provider or administrative
+credentials in that runtime file. The console never receives the key. Other paid
+media and social flags remain disabled. API startup, setup reads and appearance
+refresh do not submit or execute a generation.
+
+Appearance presents **Generate portrait** before optional direction and identity
+controls. It stays visible with a specific disabled reason when workspace activation,
+the image connection, price/budget policy or operator permission is missing. Import
+remains independent of paid readiness. Once ready, the button displays the maximum
+reservation; only the user's explicit generation action starts the paid attempt.
+
 The initial portrait uses the existing pinned `gemini-3.1-flash-image`, one image,
 9:16/1K request and typed raster/usage response. It has a separate no-reference input
 schema; existing reference-conditioned story cutaways retain their required identity

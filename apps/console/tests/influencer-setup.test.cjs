@@ -6,11 +6,12 @@ const id = n => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
 const creator = { id: id(1), name: "Creator", target_country: "IN", language: "en", audience: ["Readers"], character_config_version_id: id(2), visual_config_version_id: id(3), portrait_available: false };
 const session = { tenant: id(4), token: "offline-test" };
 const VoiceChoices = () => null;
+const CharacterStudio = () => null;
 function saved() { return { schema_version: 1, influencer_id: creator.id, configuration_version_id: creator.character_config_version_id, target_country: "IN", language: "en", character: { status: "REFERENCE_REQUIRED", has_reference: false, visual_config_version_id: creator.visual_config_version_id, reference_sha256: null, angle_coverage: [], persona: "An openly disclosed virtual creator.", visual_policy: "No generated face.", direction: "A fictional Indian presenter in everyday clothing." }, voice: { status: "NOT_CONFIGURED", current: false, profile_id: null, voice_id: null, model: null }, research: { status: "CONFIGURATION_REQUIRED", country: "IN", notice: "Reviewed sources for this category and country are needed." }, dependencies: { character_generation_available: false, angle_library_available: false, voice_selection_available: false, live_media_enabled: false, elevenlabs_configured: false, heygen_configured: false } }; }
 function setup(handler = () => saved(), extra = {}) {
   const calls = [], topics = [], channels = [], insights = [];
   const props = { session, creator, onClose() {}, onTopics: () => topics.push(creator.id), onChannels: () => channels.push(creator.id), onInsights: () => insights.push(creator.id), ...extra };
-  const component = load("studio/InfluencerSetup.tsx", { "./CharacterStudio": { default: () => null }, "./VoiceChoices": { default: VoiceChoices }, "./CreatorWizard": { targetCountries: ["IN", "ES"] }, "./types": { request: async (...args) => { calls.push(args); return handler(...args); } }, "./Avatar": { default: () => null }, "./Icons": { default: () => null }, "./Modal": { default: () => null } });
+  const component = load("studio/InfluencerSetup.tsx", { "./CharacterStudio": { default: CharacterStudio }, "./VoiceChoices": { default: VoiceChoices }, "./CreatorWizard": { targetCountries: ["IN", "ES"] }, "./types": { request: async (...args) => { calls.push(args); return handler(...args); } }, "./Avatar": { default: () => null }, "./Icons": { default: () => null }, "./Modal": { default: () => null } });
   return { host: mount(component, props), props, calls, topics, channels, insights };
 }
 function button(host, name) { const node = elements(host.tree).find(item => item.type === "button" && text(item).trim() === name); assert.ok(node, name); return node; }
@@ -36,6 +37,19 @@ test("setup shows three progressive steps and keeps optional technical and futur
   const references = details.find(node => text(node).includes("Appearance details and reference angles"));
   assert.ok(elements(references).some(node => node.props["aria-label"] === "Reference angle coverage"));
   assert.equal(v.calls.length, 1); v.host.unmount();
+});
+
+test("appearance creation comes before optional identity controls and raw direction stays collapsed", async () => {
+  const s = saved(); s.dependencies.character_import_available = true;
+  const v = setup(() => s, { canEditVoice: true, onAppearanceSaved: async () => {}, onIdentitySaved: async () => {} }); await v.host.settle();
+  const nodes = elements(v.host.tree), creation = nodes.find(node => node.type === CharacterStudio);
+  assert.ok(creation); assert.equal(creation.props.direction, s.character.direction);
+  assert.equal(creation.props.creator.character_config_version_id, creator.character_config_version_id); assert.equal(creation.props.creator.visual_config_version_id, creator.visual_config_version_id);
+  const references = nodes.find(node => node.type === "details" && text(node).includes("Appearance details and reference angles"));
+  assert.equal(references.props.open, undefined); assert.match(text(references), /A fictional Indian presenter/); assert.ok(nodes.indexOf(creation) < nodes.indexOf(references));
+  function primaryText(tree) { if (Array.isArray(tree)) return tree.map(primaryText).join(""); if (tree && typeof tree === "object") return tree.type === "details" ? "" : primaryText(tree.props.children); return tree == null || typeof tree === "boolean" ? "" : String(tree); }
+  assert.doesNotMatch(primaryText(v.host.tree), /A fictional Indian presenter/); assert.match(primaryText(v.host.tree), /Create or import a portrait below/);
+  assert.equal(v.calls.length, 1); assert.deepEqual(v.topics, []); v.host.unmount();
 });
 
 test("a missing portrait offers a text story without pretending images or videos are ready", async () => {

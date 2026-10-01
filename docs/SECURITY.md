@@ -349,5 +349,13 @@ does not expand direct API CIDRs or bypass session, tenant or operator authoriza
 Paid portrait generation defaults off and requires platform-reviewed prices, an enabled
 spending policy and an explicit maximum reservation. Customer administrators cannot author
 provider prices. Unknown outcomes retain reservations and cannot trigger a replacement paid
-call. No new provider or publishing capability is activated by deployment. See
+call. Default deployment activates no provider execution or publishing capability. See
 [character references](CHARACTER_REFERENCES.md) for the complete contract.
+
+Standalone hosting permits only an explicit default-off character-generation flag
+and a bounded Gemini API key in the private runtime environment. The key is never
+passed to the console or maintenance service. Preflight retains separate runtime
+and administrative database credentials, private file permissions, restricted
+operator ingress and disabled speech/video/social flags. Activation alone submits
+no provider work: current price policy, unexpired tenant spend policy, operator
+authorization and an explicit displayed maximum are required on each execution.

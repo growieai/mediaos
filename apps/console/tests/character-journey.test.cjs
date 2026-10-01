@@ -23,8 +23,39 @@ async function settlePortrait(host) { for (let i = 0; i < 4; i++) await host.set
 test("appearance readiness does not generate or charge automatically and import is a real separate path", async () => {
   const v = studio(); await v.host.settle(); assert.equal(v.calls.length, 1); assert.equal(v.calls[0][2], "GET");
   assert.match(text(v.host.tree), /masculine/); assert.match(text(v.host.tree), /full angle library is still pending/);
-  assert.equal(elements(v.host.tree).some(node => node.type === "button" && text(node).includes("Generate portrait")), false);
-  assert.ok(elements(v.host.tree).some(node => node.type === "input" && node.props.type === "file")); v.host.unmount();
+  const generate = button(v.host, "Generate portrait"); assert.equal(generate.props.disabled, true);
+  assert.match(text(v.host.tree), /not enabled for this workspace yet.*Ask your administrator/);
+  const help = elements(v.host.tree).find(node => node.props.id === generate.props["aria-describedby"]); assert.ok(help);
+  generate.props.onClick(); await v.host.settle(); assert.equal(v.calls.length, 1);
+  const upload = elements(v.host.tree).find(node => node.type === "input" && node.props.type === "file"); assert.ok(upload); assert.equal(upload.props.disabled, false);
+  const nodes = elements(v.host.tree), advanced = nodes.find(node => node.type === "details" && text(node).includes("Adjust appearance direction"));
+  assert.ok(nodes.indexOf(generate) < nodes.indexOf(upload) && nodes.indexOf(upload) < nodes.indexOf(advanced)); assert.equal(advanced.props.open, undefined); v.host.unmount();
+});
+
+for (const [name, readiness, reason] of [
+  ["image service connection", { live_enabled: true }, /image creation service is not connected.*Ask your administrator/],
+  ["spending limit", { live_enabled: true, gemini_configured: true }, /needs a generation spending limit.*Ask your administrator/],
+  ["workspace budget", { live_enabled: true, gemini_configured: true, generation_maximum_cost_usd: "4.20" }, /finish the workspace budget setup/],
+]) test(`unavailable ${name} keeps Generate visible and guarded while import still works`, async () => {
+  const v = studio((_s, _path, method) => method === "GET" ? collection([], readiness) : run()); await v.host.settle();
+  const generate = button(v.host, "Generate portrait"); assert.equal(generate.props.disabled, true); assert.match(text(v.host.tree), reason);
+  generate.props.onClick(); await v.host.settle(); assert.equal(v.calls.length, 1);
+  const upload = elements(v.host.tree).find(node => node.type === "input" && node.props.type === "file"); assert.equal(upload.props.disabled, false);
+  const prior = global.fetch; global.fetch = async () => imageResponse();
+  try { upload.props.onChange({ target: { files: [new File([bytes], "owned.png", { type: "image/png" })], value: "owned.png" } }); await settlePortrait(v.host); assert.equal(v.calls[1][3].mode, "UPLOAD"); assert.equal(v.calls[1][3].maximum_cost_usd, undefined); assert.equal(v.calls.some(call => call[1].endsWith("/execute")), false); } finally { v.host.unmount(); global.fetch = prior; }
+});
+
+test("unavailable generation does not suggest importing when import is unavailable", async () => {
+  const v = studio(() => collection([], { import_available: false })); await v.host.settle();
+  assert.equal(button(v.host, "Generate portrait").props.disabled, true); assert.doesNotMatch(text(v.host.tree), /import a portrait below/);
+  assert.equal(elements(v.host.tree).some(node => node.type === "input" && node.props.type === "file"), false); v.host.unmount();
+});
+
+test("creation permission keeps the prominent generation action guarded", async () => {
+  const v = studio(() => collection([], { live_enabled: true, gemini_configured: true, generation_available: true, generation_maximum_cost_usd: "4.20" }), { canCreate: false }); await v.host.settle();
+  const generate = button(v.host, "Generate portrait · up to $4.20"); assert.equal(generate.props.disabled, true); assert.match(text(v.host.tree), /Ask your workspace administrator for access/);
+  generate.props.onClick(); await v.host.settle(); assert.equal(v.calls.length, 1);
+  assert.equal(elements(v.host.tree).find(node => node.type === "input" && node.props.type === "file").props.disabled, true); v.host.unmount();
 });
 
 test("uploaded candidate requires checked bytes and all four human checks before exact approval", async () => {

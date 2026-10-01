@@ -1,5 +1,6 @@
 """Offline deployment contract checks. Never contacts Docker, PostgreSQL or a provider."""
 
+import asyncio
 import hashlib
 import importlib.util
 import json
@@ -22,6 +23,7 @@ deployment = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = deployment
 SPEC.loader.exec_module(deployment)
 TOKEN = "test-credential-never-display-0123456789"
+GEMINI_KEY = "AIza" + "a" * 35
 TENANT = UUID("5ab3a4bc-b909-43ad-a1f5-303fb09a65a4")
 
 
@@ -156,6 +158,78 @@ def test_creator_setup_rejects_ambiguous_boolean_values(config, enabled):
         deployment.preflight(path)
 
 
+@pytest.mark.parametrize("enabled", ["true", "false"])
+def test_manual_character_generation_is_an_explicit_optional_setting(config, enabled):
+    path, values = config
+    values["CHARACTER_GENERATION_LIVE_ENABLED"] = enabled
+    save_config(path, values)
+    runtime = Path(values["RUNTIME_ENV_FILE"])
+    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={GEMINI_KEY}\n")
+    result = deployment.preflight(path)
+    assert result["configuration_valid"] and result["credentials_separated"]
+    assert GEMINI_KEY not in json.dumps(result)
+
+
+@pytest.mark.parametrize("enabled", ["TRUE", "False", "1", "0", "yes", "on", "enabled"])
+def test_character_generation_rejects_ambiguous_boolean_values(config, enabled):
+    path, values = config
+    values["CHARACTER_GENERATION_LIVE_ENABLED"] = enabled
+    save_config(path, values)
+    with pytest.raises(deployment.CheckError, match="must be true or false"):
+        deployment.preflight(path)
+
+
+def test_character_opt_in_requires_the_separate_private_gemini_credential(config):
+    path, values = config
+    values["CHARACTER_GENERATION_LIVE_ENABLED"] = "true"
+    save_config(path, values)
+    with pytest.raises(deployment.CheckError, match="requires Gemini configuration"):
+        deployment.preflight(path)
+
+
+def test_private_gemini_credential_does_not_require_or_enable_a_live_flag(config):
+    path, values = config
+    runtime = Path(values["RUNTIME_ENV_FILE"])
+    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={GEMINI_KEY}\n")
+    assert "CHARACTER_GENERATION_LIVE_ENABLED" not in values
+    assert deployment.preflight(path)["configuration_valid"]
+
+
+@pytest.mark.parametrize(
+    "credential",
+    [
+        TOKEN,
+        "AIza" + "a" * 34,
+        "AIza" + "a" * 36,
+        "AIza" + "a" * 34 + "$",
+        "AIza" + "a" * 34 + "`",
+        "AIza" + "a" * 34 + " ",
+        "AIza" + "a" * 34 + "é",
+    ],
+)
+def test_private_gemini_key_format_errors_do_not_echo_credentials(config, credential):
+    path, values = config
+    runtime = Path(values["RUNTIME_ENV_FILE"])
+    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={credential}\n")
+    with pytest.raises(deployment.CheckError) as caught:
+        deployment.preflight(path)
+    assert credential not in str(caught.value)
+
+
+def test_gemini_preflight_cli_error_is_secret_safe(config, capsys):
+    path, values = config
+    runtime = Path(values["RUNTIME_ENV_FILE"])
+    write_private(runtime, runtime.read_text() + f"GEMINI_API_KEY={TOKEN}\n")
+    assert deployment.main(["preflight", "--config", str(path)]) == 1
+    output = capsys.readouterr()
+    assert TOKEN not in output.out and TOKEN not in output.err
+    assert json.loads(output.out) == {
+        "ok": False,
+        "checks": {"configuration": False},
+        "metrics": {},
+    }
+
+
 def test_optional_creator_setting_does_not_replace_required_configuration(config):
     path, values = config
     del values["OPS_ALLOWED_CIDRS"]
@@ -180,6 +254,7 @@ def test_optional_creator_setting_does_not_replace_required_configuration(config
         ("OPENAI_API_KEY", TOKEN),
         ("ELEVENLABS_API_KEY", TOKEN),
         ("HEYGEN_API_KEY", TOKEN),
+        ("GEMINI_API_KEY", GEMINI_KEY),
     ],
 )
 def test_creator_opt_in_does_not_allow_provider_settings(config, key, value):
@@ -223,8 +298,15 @@ def test_preflight_rejects_unsafe_or_placeholder_values(config, key, value):
     [
         "MIGRATION_DATABASE_URL",
         "OPENAI_API_KEY",
+        "ELEVENLABS_API_KEY",
+        "HEYGEN_API_KEY",
+        "HF_API_KEY",
+        "HF_API_KEY_ID",
+        "HF_API_KEY_SECRET",
+        "POSTGRES_RUNTIME_PASSWORD",
         "SOCIAL_PUBLISH_ENABLED",
         "ENABLE_EXTERNAL_CREATORS",
+        "CHARACTER_GENERATION_LIVE_ENABLED",
     ],
 )
 def test_runtime_file_rejects_admin_credentials_or_live_mode(config, extra):
@@ -462,6 +544,7 @@ def test_compose_contract_has_no_runtime_admin_or_public_dependency_ports():
     flags = services["api"]["environment"]
     for key in (
         "MEDIA_LIVE_ENABLED",
+        "GENERATED_VISUAL_LIVE_ENABLED",
         "SOCIAL_CONNECT_ENABLED",
         "SOCIAL_PUBLISH_ENABLED",
         "SOCIAL_REPLY_ENABLED",
@@ -473,11 +556,45 @@ def test_compose_contract_has_no_runtime_admin_or_public_dependency_ports():
         assert flags[key] == "false"
     assert flags["AI_MOCK_MODE"] == "true"
     assert flags["ENABLE_EXTERNAL_CREATORS"] == "${ENABLE_EXTERNAL_CREATORS:-false}"
+    assert (
+        flags["CHARACTER_GENERATION_LIVE_ENABLED"] == "${CHARACTER_GENERATION_LIVE_ENABLED:-false}"
+    )
 
 
 def test_deployment_example_keeps_creator_setup_an_opt_in():
     example = deployment.raw_env(ROOT / "deploy/deployment.env.example", secret=False)
     assert example["ENABLE_EXTERNAL_CREATORS"] == "false"
+    assert example["CHARACTER_GENERATION_LIVE_ENABLED"] == "false"
+
+
+def test_enabling_character_configuration_does_not_execute_on_api_startup(monkeypatch):
+    from app import main
+    from app.characters import service as character_service
+    from app.media_providers.gemini import Gemini
+
+    loaded = []
+
+    def configured_settings():
+        loaded.append(True)
+        return SimpleNamespace(character_generation_live_enabled=True, gemini_api_key=GEMINI_KEY)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError(
+            "Configuration startup must not submit or execute character generation"
+        )
+
+    monkeypatch.setattr(main, "get_settings", configured_settings)
+    monkeypatch.setattr(character_service, "create", forbidden)
+    monkeypatch.setattr(character_service, "execute", forbidden)
+    monkeypatch.setattr(Gemini, "verify_capacity", forbidden)
+    monkeypatch.setattr(Gemini, "generate_portrait", forbidden)
+
+    async def start_and_stop():
+        async with main.lifespan(main.app):
+            await asyncio.sleep(0)
+
+    asyncio.run(start_and_stop())
+    assert loaded == [True]
 
 
 def test_standalone_services_share_exact_https_browser_origin():
