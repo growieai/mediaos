@@ -52,11 +52,35 @@ exact pinned production Caddy image validates the candidate configuration. Ten i
 HTTP checks verify actual accepted portrait sizes and rejected unrelated/oversized
 bodies without public ports or production application/TLS state.
 Independent review findings were fixed and regression tested. Production deployment
-status is recorded separately after activation; test success alone does not certify it.
+was then independently checked; test success alone did not certify it.
 Normal tests use isolated tenants, synthetic raster bytes and recorded provider responses;
 they do not spend provider credit or publish a post. A separate browser walkthrough uses
 an explicitly isolated local fixture API, demonstrating suggestions and navigation rather
 than live media quality or a production character.
+
+## Verified deployment
+
+Release `6090865e14e953c2f29430dd63da094e14c047ce` was deployed to
+`https://mediaos.growie.ai` on 2026-10-01. The API and console images were built on
+the host from the checksum-verified committed archive. Before migration, the application
+was quiesced and the standalone database and private asset roots were backed up together;
+archive payload and streaming checksums were verified. The database migrated from 0035
+to 0037. Both new application containers passed health and authenticated contract checks.
+
+Only Media OS ingress was recreated to load the scoped upload limit. Its exact existing
+binary digest, ports, TLS directories, security settings and networks were preserved and
+verified. The standalone PostgreSQL container and existing Growie service container IDs,
+images and start times were unchanged. Runtime credentials and provider flags were unchanged.
+Review's rollback finding was fixed: old ingress can be restored only after both migrated
+applications are confirmed stopped; uncertain stops require ingress shutdown and intervention.
+
+Authenticated read-only production checks validated all six saved influencer setups,
+character-import availability, typed current revisions, India default suggestions and
+explicit presentation consistency. External HTTPS checks confirmed valid TLS, public
+home/login responses, unauthenticated app redirect and protected setup/character API
+responses. No existing identity was edited by these checks, no provider call was made
+and no post was published. Hosted CI and a real paid media-quality demonstration were
+not part of this rollout. The public Git remote was not updated by this task.
 
 ## Remaining dependencies
 
