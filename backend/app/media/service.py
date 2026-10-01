@@ -23,6 +23,7 @@ from app.media import files
 from app.media.schemas import MediaDecision, MediaInput, ProfileInput, SpendPolicy
 from app.media_providers.elevenlabs import ElevenLabs
 from app.media_providers.heygen import HeyGen
+from app.media_providers.higgsfield import Higgsfield
 from app.media_providers.http import ProviderError
 from app.rendering.service import visual_config
 from app.services.workflows import ConflictError
@@ -45,12 +46,21 @@ def dependencies():
     def present(value):
         return bool(value and value.get_secret_value())
 
+    try:
+        Higgsfield(
+            settings.hf_api_key_id,
+            settings.hf_api_key_secret,
+            api_key=settings.hf_api_key,
+        )
+        higgsfield_configured = True
+    except ProviderError:
+        higgsfield_configured = False
+
     return {
         "live_enabled": settings.media_live_enabled,
         "elevenlabs_configured": present(settings.elevenlabs_api_key),
         "heygen_configured": present(settings.heygen_api_key),
-        "higgsfield_configured": present(settings.hf_api_key_id)
-        and present(settings.hf_api_key_secret),
+        "higgsfield_configured": higgsfield_configured,
         "ffmpeg_available": bool(shutil.which("ffmpeg")),
         "ffprobe_available": bool(shutil.which("ffprobe")),
         "text_mode": "mock" if settings.ai_mock_mode else "model-opt-in",
@@ -110,6 +120,12 @@ def preflight(repo: Repository, row: dict, jobs: list[dict]) -> dict:
         block(
             "STALE_MEDIA",
             "Review the current source, script and character configuration before continuing.",
+        )
+    generated = repo.all("generated_visual_runs", media_run_id=row["id"])
+    if status == "AVATAR_READY" and generated and generated[0]["status"] != "APPROVED":
+        block(
+            "GENERATED_VISUAL_REVIEW_REQUIRED",
+            "Review and approve the exact generated scenes below before final composition.",
         )
     if action == "NONE":
         block(
@@ -206,10 +222,16 @@ def preflight(repo: Repository, row: dict, jobs: list[dict]) -> dict:
                     ).to_integral_value(rounding=ROUND_CEILING)
                     * Decimal(profile["avatar_usd_per_second"])
                 )
-                spent = sum((j["expected_max_cost"] for j in jobs), Decimal(0))
+                spent = sum((j["expected_max_cost"] for j in jobs), Decimal(0)) + sum(
+                    (
+                        j["expected_max_cost"]
+                        for j in repo.all("generated_visual_jobs", media_run_id=row["id"])
+                    ),
+                    Decimal(0),
+                )
                 daily = repo.connection.execute(
                     text(
-                        "SELECT coalesce(sum(expected_max_cost),0) FROM media_jobs WHERE tenant_id=:t AND started_at>=date_trunc('day',clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+                        "SELECT coalesce(sum(expected_max_cost),0) FROM (SELECT tenant_id,started_at,expected_max_cost FROM media_jobs UNION ALL SELECT tenant_id,started_at,expected_max_cost FROM generated_visual_jobs) jobs WHERE tenant_id=:t AND started_at>=date_trunc('day',clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
                     ),
                     {"t": repo.tenant_id},
                 ).scalar_one()
@@ -352,10 +374,26 @@ def _safe_failure_request_id(value: str | None) -> str | None:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,255}", value):
         return None
     settings = get_settings()
-    for name in ("elevenlabs_api_key", "heygen_api_key", "hf_api_key_id", "hf_api_key_secret"):
+    for name in (
+        "elevenlabs_api_key",
+        "heygen_api_key",
+        "hf_api_key",
+        "hf_api_key_id",
+        "hf_api_key_secret",
+        "gemini_api_key",
+    ):
         secret = getattr(settings, name, None)
         credential_value = secret.get_secret_value() if secret else None
-        if credential_value and (credential_value in value or value in credential_value):
+        if not credential_value:
+            continue
+        # Components of legacy combined credentials are secrets too. This is
+        # metadata redaction only; authentication sends the copied value as-is.
+        sensitive = (
+            [credential_value, *credential_value.split(":")]
+            if name == "hf_api_key"
+            else [credential_value]
+        )
+        if any(part and (part in value or value in part) for part in sensitive):
             return None
     return value
 
@@ -451,11 +489,11 @@ def _block_preflight(conn, tenant, token, run_id, category, findings=None):
         return details(repo, run_id)
 
 
-def _invoke(directory, row, job, profile, cfg, reference, successes):
+def _invoke(directory, row, job, profile, cfg, reference, successes, *, generated=None):
     settings = get_settings()
     stage = job["stage"]
     if stage == "COMPOSE":
-        return files.compose(
+        arguments = (
             directory,
             successes["AVATAR_POLL"]["output_url"],
             row["script"],
@@ -463,6 +501,11 @@ def _invoke(directory, row, job, profile, cfg, reference, successes):
             job["input"]["visual_reference_sha256"],
             Path(cfg.regular_font_path),
             Path(cfg.bold_font_path),
+        )
+        return (
+            files.compose(*arguments, generated=generated)
+            if generated
+            else files.compose(*arguments)
         )
     if stage == "SPEECH":
         assert settings.elevenlabs_api_key is not None
@@ -693,8 +736,18 @@ def execute(
                         },
                     ).scalar_one()
                     job = repo.one("media_jobs", id=jid)
+                    generated = None
+                    if job["stage"] == "COMPOSE":
+                        from app.generated_visuals.service import composition
+
+                        generated = composition(repo, run_id)
                 try:
-                    result = _invoke(directory, row, job, profile, cfg, reference, successes)
+                    arguments = (directory, row, job, profile, cfg, reference, successes)
+                    result = (
+                        _invoke(*arguments, generated=generated)
+                        if generated
+                        else _invoke(*arguments)
+                    )
                     _receipt(directory, job, result)
                     try:
                         _finish(conn, tenant, token, job, result)
@@ -766,10 +819,23 @@ def video(repo: Repository, run_id: UUID, export: bool = False):
     repo.connection.execute(
         text("SELECT check_media_access(:id,:approved)"), {"id": run_id, "approved": export}
     )
-    return files.validate_final(
-        files.media_directory(get_settings().media_storage_path, repo.tenant_id, run_id),
-        row["manifest"],
-    )
+    directory = files.media_directory(get_settings().media_storage_path, repo.tenant_id, run_id)
+    from app.generated_visuals.service import composition
+
+    generated = composition(repo, run_id)
+    data = files.validate_final(directory, row["manifest"])
+    if generated:
+        sidecar = json.loads(
+            files.load_blob(
+                directory, "captions.json", row["manifest"]["captions_sha256"], 1_000_000
+            )
+        )
+        if (
+            sidecar.get("generated_visuals", {}).get("manifest_hash") != generated["manifest_hash"]
+            or sidecar.get("generated_visuals", {}).get("run_id") != generated["run_id"]
+        ):
+            raise ConflictError("Final video does not contain its exact reviewed generated scenes")
+    return data
 
 
 def audio(repo: Repository, run_id: UUID, expected_hash: str):

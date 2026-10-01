@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { load, mount, elements, text, field, change, submit, deferred } = require("./component-harness.cjs");
 const VideoPlanning = load("VideoPlanning.tsx");
-const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null }, "./VideoPlanning": { default: VideoPlanning } });
+const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null }, "./VideoPlanning": { default: VideoPlanning }, "./GeneratedVisuals": { default: () => null } });
 const button = (host, label) => elements(host.tree).find(node => node.type === "button" && text(node) === label);
 const workflow = { id: "workflow", state: "APPROVED", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa" };
 const brief = { audience: "Small business owners", objective: "Understand one useful source-backed next step", angle: "", language: "es", disclosure: "Soy una creadora de IA.", target_duration_seconds: 30, uncertainty: [], opportunity_context: null };

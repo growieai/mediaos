@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MediaSetup from "./MediaSetup";
+import GeneratedVisuals, { type GeneratedScript } from "./GeneratedVisuals";
 import VideoPlanning, { type VideoAllowance, type VideoEstimate } from "./VideoPlanning";
 
 type Workflow = { id: string; influencer_id: string; state: string; asset_version_id: string | null; research_version_id: string | null; qa_report_id: string | null };
@@ -11,7 +12,7 @@ type VisualConfiguration = { id: string; version: number };
 type Policy = { id: string; version: number; enabled: boolean; per_run_usd: string | number; per_day_usd: string | number; expires_at: string };
 type Job = { id: string; stage: string; status: string; attempt: number; provider: string; expected_max_cost: string | number; actual_cost: string | number | null; retry_at: string | null; error_category: string | null; result?: { audio_sha256?: string } | null };
 type Preflight = { schema_version: 1; action: "AUDITION" | "CONTINUE_PAID" | "RESUME_FREE" | "RECORD_FAILURE" | "REVIEW" | "DOWNLOAD" | "NONE"; allowed: boolean; auto_resume: boolean; blockers: { code: string; message: string }[]; allowance: VideoAllowance };
-type MediaRun = { preflight: Preflight; id: string; sequence: number; status: string; video_plan_id: string | null; plan_current: boolean; profile_id: string; visual_config_version_id: string; asset_version_id: string; research_version_id: string; qa_report_id: string; script_hash: string; script: { text: string; disclosure: string }; manifest_hash: string | null; manifest: Record<string, unknown> | null; qa_result: { status: string; findings: unknown[] } | null; next_poll_at: string | null; error_category: string | null; jobs: Job[]; approvals: { id: string; decision: string; created_at: string; comment: string | null }[] };
+type MediaRun = { preflight: Preflight; id: string; sequence: number; status: string; video_plan_id: string | null; plan_current: boolean; profile_id: string; visual_config_version_id: string; asset_version_id: string; research_version_id: string; qa_report_id: string; script_hash: string; script: GeneratedScript; manifest_hash: string | null; manifest: Record<string, unknown> | null; qa_result: { status: string; findings: unknown[] } | null; next_poll_at: string | null; error_category: string | null; jobs: Job[]; approvals: { id: string; decision: string; created_at: string; comment: string | null }[] };
 type Collection = { allowance: VideoAllowance | null; profiles: Profile[]; configurations: VisualConfiguration[]; spend_policies: Policy[]; dependencies: Record<string, unknown>; runs: MediaRun[] };
 type Checks = { identity: boolean; voice: boolean; lip_sync: boolean; captions: boolean; disclosure: boolean };
 type Props = { tenant: string; token: string; run: Workflow; operator: boolean; approver: boolean; admin: boolean; choices: TextChoice[] };
@@ -235,6 +236,7 @@ export default function MediaPanel({ tenant, token, run, operator, approver, adm
       {(!currentProfile || !currentVisual) && <p>The voice profile or character reference has changed. Prepare a new video request using the latest configuration and review it again. Earlier approvals do not transfer.</p>}
       {!currentPlan && <p>The exact approved video plan is no longer current or could not be verified. Refresh the plan, review its current version, and prepare a new video request. Earlier voice previews and approvals do not transfer.</p>}
       <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{current.script.text}</p>
+      {current.video_plan_id && <GeneratedVisuals workflowId={run.id} influencerId={run.influencer_id} parent={current} current={currentRevisions && run.state === "APPROVED"} configurationId={latestConfiguration?.id ?? ""} operator={operator} approver={approver} admin={admin} json={json} request={request} allowance={current.preflight?.allowance ?? collection.allowance} parentBusy={busy} onUpdated={() => load(current.id)} />}
       <h4>2. Check cost, then audition the voice</h4>
       {estimateError ? <p className="notice">{estimateError}</p> : !currentEstimate ? <p>Loading the current cost estimate…</p> : <><p>{currentEstimate.characters} characters · {currentEstimate.measured_duration_seconds === null ? `estimated ${currentEstimate.estimated_duration_seconds.toFixed(1)}s` : `measured speech ${currentEstimate.measured_duration_seconds.toFixed(1)}s`}. Speech: US${currentEstimate.speech_usd}; presenter: US${currentEstimate.presenter_usd}; total: US${currentEstimate.total_usd}.</p><p>{currentEstimate.notice} Actual charges and retained prior attempts may differ; this estimate does not authorize spending.</p>{currentEstimate.blockers.map((blocker, index) => <p className="notice" key={index}>{blocker}</p>)}</>}
       {current.error_category && <p>Saved error: {current.error_category}</p>}{current.next_poll_at && <p>Next safe poll: {current.next_poll_at}</p>}

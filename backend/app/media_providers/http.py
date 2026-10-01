@@ -48,9 +48,32 @@ def credential(value: SecretStr) -> str:
     return result
 
 
+def _safe_request_id(value: str | None, headers: dict[str, str]) -> str | None:
+    if not value or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,255}", value):
+        return None
+    protected = set(headers.values())
+    for name, header in headers.items():
+        if name.lower() == "authorization":
+            scheme, separator, token = header.partition(" ")
+            if separator and scheme.lower() in {"key", "bearer"}:
+                protected.add(token)
+                if scheme.lower() == "key":
+                    # Only metadata screening inspects legacy components. The
+                    # credential sent to the provider remains unchanged.
+                    protected.update(token.split(":"))
+    if any(secret and (value in secret or secret in value) for secret in protected):
+        return None
+    return value
+
+
 class Transport:
     def __init__(self, host: str, transport: httpx.BaseTransport | None = None):
-        if host not in {"api.elevenlabs.io", "api.heygen.com", "api.higgsfield.ai"}:
+        if host not in {
+            "api.elevenlabs.io",
+            "api.heygen.com",
+            "api.higgsfield.ai",
+            "generativelanguage.googleapis.com",
+        }:
             raise ProviderError("INVALID_REQUEST")
         self.host, self.transport = host, transport
 
@@ -64,9 +87,28 @@ class Transport:
         files: Any = None,
         ambiguous: bool = False,
         limit: int = 1_000_000,
+        params: dict[str, str] | None = None,
     ) -> tuple[dict[str, Any], str | None]:
         if not path.startswith("/") or any(c in path for c in ("?", "#", "\\", "..")):
             raise ProviderError("INVALID_REQUEST")
+        if params is not None:
+            if (
+                self.host != "generativelanguage.googleapis.com"
+                or method != "GET"
+                or path != "/v1beta/models"
+                or set(params) - {"pageSize", "pageToken"}
+            ):
+                raise ProviderError("INVALID_REQUEST")
+            if "pageSize" in params and (
+                not re.fullmatch(r"[0-9]{1,4}", params["pageSize"])
+                or not 1 <= int(params["pageSize"]) <= 1000
+            ):
+                raise ProviderError("INVALID_REQUEST")
+            if "pageToken" in params and (
+                not 1 <= len(params["pageToken"]) <= 512
+                or any(ord(c) < 33 or ord(c) > 126 for c in params["pageToken"])
+            ):
+                raise ProviderError("INVALID_REQUEST")
         request_id = None
         started = time.monotonic()
         request_headers = httpx.Headers(headers)
@@ -84,17 +126,12 @@ class Transport:
                     headers=request_headers,
                     json=payload,
                     files=files,
+                    params=params,
                 ) as response:
                     raw_id = response.headers.get("request-id") or response.headers.get(
                         "x-correlation-id"
                     )
-                    request_id = (
-                        raw_id
-                        if raw_id
-                        and re.fullmatch(r"[A-Za-z0-9_.:-]{1,255}", raw_id)
-                        and all(raw_id not in value for value in headers.values())
-                        else None
-                    )
+                    request_id = _safe_request_id(raw_id, headers)
                     status = response.status_code
                     if not 200 <= status < 300:
                         category = {
@@ -110,7 +147,7 @@ class Transport:
                         }.get(
                             status,
                             "UNKNOWN_OUTCOME"
-                            if ambiguous and (status == 409 or status >= 500)
+                            if ambiguous and (status in {408, 409} or status >= 500)
                             else "PROVIDER_UNAVAILABLE",
                         )
                         retry_after = response.headers.get("retry-after", "")

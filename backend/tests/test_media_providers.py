@@ -267,6 +267,91 @@ def test_higgsfield_estimate_submit_and_poll():
     assert requests[0].url == "https://api.higgsfield.ai/requests/job-1/status"
 
 
+@pytest.mark.parametrize("full_key", [SECRET, f"id:{SECRET}"])
+def test_higgsfield_complete_copied_key_is_sent_unchanged(full_key):
+    transport, requests = response_transport({"request_id": "job", "status": "queued"})
+    adapter = Higgsfield(api_key=SecretStr(full_key), transport=transport)
+    assert adapter.poll("job").status == "QUEUED"
+    assert len(requests) == 1
+    assert requests[0].headers["Authorization"] == f"Key {full_key}"
+    assert full_key not in repr(adapter) + repr(adapter.api_key)
+
+
+def test_higgsfield_legacy_credentials_keep_the_original_authorization_header():
+    transport, requests = response_transport({"request_id": "job", "status": "queued"})
+    adapter = Higgsfield(SecretStr("id"), SecretStr(SECRET), transport=transport)
+    adapter.poll("job")
+    assert requests[0].headers["Authorization"] == f"Key id:{SECRET}"
+    assert SECRET not in repr(adapter.api_key) + repr(adapter.key_secret)
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [
+        {},
+        {"key_id": SecretStr("id")},
+        {"key_secret": SecretStr(SECRET)},
+        {"api_key": SecretStr(SECRET), "key_id": SecretStr("id")},
+        {"api_key": SecretStr(SECRET), "key_secret": SecretStr(SECRET)},
+        {
+            "api_key": SecretStr(SECRET),
+            "key_id": SecretStr("id"),
+            "key_secret": SecretStr(SECRET),
+        },
+        {"api_key": SECRET},
+        {"key_id": "id", "key_secret": SecretStr(SECRET)},
+        {"key_id": SecretStr("id"), "key_secret": SECRET},
+    ],
+)
+def test_higgsfield_rejects_ambiguous_or_incomplete_authentication_before_io(credentials):
+    transport, requests = response_transport({})
+    with pytest.raises(ProviderError) as error:
+        Higgsfield(**credentials, transport=transport)
+    assert error.value.category == "AUTHENTICATION"
+    assert error.value.retryable is False
+    assert str(error.value) == "AUTHENTICATION"
+    assert SECRET not in str(error.value) + repr(error.value)
+    assert not requests
+
+
+@pytest.mark.parametrize(
+    "invalid_key",
+    [
+        "",
+        " leading-space",
+        "trailing-space ",
+        "embedded space",
+        "secret\r\nInjected:header",
+        "secret\tvalue",
+        "secret\x00value",
+        "secret\x1bvalue",
+        "secret\x7fvalue",
+        "non-ascii-\u00e9",
+        "Key copied-key",
+        "Bearer copied-key",
+        "Authorization:copied-key",
+        "authorization:copied-key",
+        "x" * 1025,
+    ],
+)
+@pytest.mark.parametrize("mode", ["complete", "legacy_id", "legacy_secret"])
+def test_higgsfield_rejects_unsafe_header_values_before_io(invalid_key, mode):
+    transport, requests = response_transport({})
+    credentials = (
+        {"api_key": SecretStr(invalid_key)}
+        if mode == "complete"
+        else {
+            "key_id": SecretStr(invalid_key if mode == "legacy_id" else "id"),
+            "key_secret": SecretStr(invalid_key if mode == "legacy_secret" else SECRET),
+        }
+    )
+    with pytest.raises(ProviderError) as error:
+        Higgsfield(**credentials, transport=transport)
+    assert error.value.category == "AUTHENTICATION"
+    assert str(error.value) == "AUTHENTICATION"
+    assert not requests
+
+
 @pytest.mark.parametrize(
     "state,expected",
     [
@@ -311,7 +396,7 @@ def test_bad_estimate_rejected(value):
     transport, _ = response_transport({"credits": "1", "usd": value})
     with pytest.raises(ProviderError, match="INVALID_OUTPUT"):
         Higgsfield(SecretStr("id"), SecretStr(SECRET), transport=transport).estimate(
-            KLING, {"image_url": "https://cdn.example.com/a"}
+            KLING, {"image_url": "https://cdn.example.com/a", "prompt": "Slow camera movement"}
         )
 
 
@@ -322,6 +407,7 @@ def test_bad_estimate_rejected(value):
         (400, "INVALID_REQUEST", False),
         (401, "AUTHENTICATION", False),
         (402, "PAYMENT_REQUIRED", False),
+        (408, "UNKNOWN_OUTCOME", False),
         (409, "UNKNOWN_OUTCOME", False),
         (429, "RATE_LIMITED", True),
         (500, "UNKNOWN_OUTCOME", False),
@@ -439,6 +525,72 @@ def test_retry_after_metadata_and_secret_echo_are_sanitized():
     assert error.value.retry_after_seconds == 20
     assert error.value.request_id is None
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize("header", ["request-id", "x-correlation-id"])
+@pytest.mark.parametrize("status", [200, 429])
+@pytest.mark.parametrize(
+    "full_key,echo",
+    [
+        (SECRET, SECRET),
+        (SECRET, f"prefix-{SECRET}-suffix"),
+        (SECRET, "print-this"),
+        (f"key-component:{SECRET}", f"prefix-key-component:{SECRET}-suffix"),
+        (f"key-component:{SECRET}", "prefix-key-component-suffix"),
+        (f"key-component:{SECRET}", f"prefix-{SECRET}-suffix"),
+        (f"key-component:{SECRET}", "component"),
+    ],
+)
+def test_higgsfield_header_metadata_cannot_echo_full_keys_or_components(
+    full_key, echo, status, header
+):
+    transport, requests = response_transport(
+        {"request_id": "job", "status": "queued"},
+        status,
+        {header: echo, "Retry-After": "20"},
+    )
+    adapter = Higgsfield(api_key=SecretStr(full_key), transport=transport)
+    if status == 200:
+        _, request_id = adapter.http.request("GET", "/requests/job/status", adapter.headers())
+        assert request_id is None
+    else:
+        with pytest.raises(ProviderError) as error:
+            adapter.poll("job")
+        assert error.value.category == "RATE_LIMITED"
+        assert error.value.retry_after_seconds == 20
+        assert error.value.request_id is None
+        assert echo not in str(error.value) + repr(error.value)
+        assert SECRET not in str(error.value) + repr(error.value)
+    assert len(requests) == 1
+    assert requests[0].headers["Authorization"] == f"Key {full_key}"
+
+
+@pytest.mark.parametrize("header", ["request-id", "x-correlation-id"])
+@pytest.mark.parametrize("status", [200, 429])
+@pytest.mark.parametrize("full_key", [SECRET, f"key-component:{SECRET}"])
+def test_higgsfield_safe_header_request_ids_remain_available(full_key, status, header):
+    transport, requests = response_transport(
+        {"request_id": "job", "status": "queued"},
+        status,
+        {header: "req-abc-123"},
+    )
+    adapter = Higgsfield(api_key=SecretStr(full_key), transport=transport)
+    if status == 200:
+        _, request_id = adapter.http.request("GET", "/requests/job/status", adapter.headers())
+        assert request_id == "req-abc-123"
+    else:
+        with pytest.raises(ProviderError) as error:
+            adapter.poll("job")
+        assert error.value.request_id == "req-abc-123"
+    assert len(requests) == 1
+
+
+def test_other_provider_wrapped_secret_echo_is_removed_from_header_metadata():
+    transport, _ = response_transport({}, 429, {"request-id": f"prefix-{SECRET}-suffix"})
+    with pytest.raises(ProviderError) as error:
+        HeyGen(SecretStr(SECRET), transport=transport).poll("job")
+    assert error.value.request_id is None
+    assert SECRET not in str(error.value) + repr(error.value)
 
 
 @pytest.mark.parametrize(

@@ -23,6 +23,7 @@ def test_bounded_failure_request_ids_are_retained(value, monkeypatch):
         update={
             "elevenlabs_api_key": None,
             "heygen_api_key": None,
+            "hf_api_key": None,
             "hf_api_key_id": None,
             "hf_api_key_secret": None,
         }
@@ -31,11 +32,35 @@ def test_bounded_failure_request_ids_are_retained(value, monkeypatch):
     assert service._safe_failure_request_id(value) == value
 
 
-@pytest.mark.parametrize("field", ["elevenlabs_api_key", "heygen_api_key", "hf_api_key_secret"])
+@pytest.mark.parametrize(
+    "field", ["elevenlabs_api_key", "heygen_api_key", "hf_api_key", "hf_api_key_secret"]
+)
 @pytest.mark.parametrize(
     "echo", ["fixture-secret-value", "prefix-fixture-secret-value-suffix", "secret-value"]
 )
 def test_failure_request_ids_cannot_echo_configured_credentials(field, echo, monkeypatch):
     settings = get_settings().model_copy(update={field: SecretStr("fixture-secret-value")})
+    monkeypatch.setattr(service, "get_settings", lambda: settings)
+    assert service._safe_failure_request_id(echo) is None
+
+
+@pytest.mark.parametrize(
+    "echo",
+    [
+        "fixture-key-id",
+        "fixture-secret-value",
+        "prefix-fixture-key-id-suffix",
+        "prefix-fixture-secret-value-suffix",
+        "secret-value",
+    ],
+)
+def test_failure_request_ids_cannot_echo_combined_credential_components(echo, monkeypatch):
+    settings = get_settings().model_copy(
+        update={
+            "hf_api_key": SecretStr("fixture-key-id:fixture-secret-value"),
+            "hf_api_key_id": None,
+            "hf_api_key_secret": None,
+        }
+    )
     monkeypatch.setattr(service, "get_settings", lambda: settings)
     assert service._safe_failure_request_id(echo) is None

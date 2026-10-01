@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { load, mount, elements, text, field, change, deferred } = require("./component-harness.cjs");
-const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null }, "./VideoPlanning": { default: () => null } });
+const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null }, "./VideoPlanning": { default: () => null }, "./GeneratedVisuals": { default: () => null } });
 const digest = "a".repeat(64);
 const workflow = { id: "workflow", influencer_id: "influencer", state: "APPROVED", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa" };
 const saved = status => ({ preflight: { schema_version: 1, action: status === "CREATED" ? "AUDITION" : "CONTINUE_PAID", allowed: true, auto_resume: false, blockers: [] }, id: "11111111-1111-4111-8111-111111111111", sequence: 1, status, video_plan_id: null, plan_current: true, profile_id: "profile", visual_config_version_id: "visual", asset_version_id: "asset", research_version_id: "research", qa_report_id: "qa", script_hash: "script", script: { text: "Approved evidence. AI disclosure.", disclosure: "AI disclosure." }, manifest_hash: null, manifest: null, qa_result: null, next_poll_at: null, error_category: null, approvals: [], jobs: status === "CREATED" ? [] : [{ stage: "SPEECH", status: "SUCCEEDED", result: { audio_sha256: digest } }] });

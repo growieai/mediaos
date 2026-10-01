@@ -11,7 +11,7 @@ console and restart the API/console. No package, external service or credential 
 preview uses local templates. Its saved source is always test material and cannot be approved;
 paste real source evidence into a new story for the normal publication workflow.
 
-The current schema head is 0033. Run migrate and seed after updating this branch, then rebuild
+The current schema head is 0034. Run migrate and seed after updating this branch, then rebuild
 and restart the API/console. Seed creates `.local/media` and `.local/social` for private bind mounts; no paid
 profile or budget is seeded. On this prepared Windows host the standalone PostgreSQL service
 uses port 55432 and `mediaos_dev`; the Docker example uses port 55433 and database `mediaos`.
@@ -54,6 +54,13 @@ setup see [social integration](SOCIAL_INTEGRATION.md). Keep all external flags o
 fixture tests. The seed writes a separate server-only `.local/social-credentials.json`; never
 paste that connector credential into the console. [Operations](OPERATIONS.md) covers an isolated
 backup/restore rehearsal with PostgreSQL client tools and all application writers stopped.
+
+The optional [generated visual flow](GENERATED_VISUALS.md) uses `GEMINI_API_KEY` and either a full
+opaque `HF_API_KEY` or the legacy Higgsfield ID/secret pair. Keep
+`GENERATED_VISUAL_LIVE_ENABLED=false` during ordinary development. Exact upload/public/output
+host settings default empty and fail closed. No provider profile, price or budget is seeded.
+Recorded adapter tests and local synthetic FFmpeg clips require no paid account. These tests
+do not establish live image quality, identity consistency or provider video quality.
 
 For M3 rendering, run migration and seed after pulling the visual-production branch. Setup/seed create
 `.local/renders` as the current user; Compose refuses to auto-create that bind mount as root.

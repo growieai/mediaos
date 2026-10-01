@@ -86,7 +86,9 @@ class SubmittedJob(StrictModel):
 class JobStatus(SubmittedJob):
     output_url: str | None = Field(default=None, repr=False)
     duration_seconds: float | None = Field(default=None, gt=0, le=300)
-    error_category: Literal["GENERATION_FAILED", "MODERATION_BLOCKED"] | None = None
+    error_category: (
+        Literal["GENERATION_FAILED", "MODERATION_BLOCKED", "GENERATION_CANCELED"] | None
+    ) = None
 
     @field_validator("output_url")
     @classmethod
@@ -107,7 +109,7 @@ class CostEstimate(StrictModel):
 
 class KlingInput(StrictModel):
     image_url: str
-    prompt: str = Field(default="", max_length=4000)
+    prompt: str = Field(min_length=1, max_length=2500)
     duration: int = Field(default=5, ge=3, le=15)
     sound: Literal["on", "off"] = "off"
     cfg_scale: float = Field(default=0.5, ge=0, le=1)
@@ -115,6 +117,20 @@ class KlingInput(StrictModel):
     last_image_url: str | None = None
 
     _urls = field_validator("image_url")(https_url)
+
+    @field_validator("prompt")
+    @classmethod
+    def nonempty_prompt(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("A nonempty prompt is required")
+        return value
+
+    @field_validator("cfg_scale")
+    @classmethod
+    def cfg_increment(cls, value: float) -> float:
+        if Decimal(str(value)) % Decimal("0.01"):
+            raise ValueError("CFG scale must be a multiple of 0.01")
+        return value
 
     @field_validator("last_image_url")
     @classmethod

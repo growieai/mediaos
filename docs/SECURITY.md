@@ -300,3 +300,19 @@ only that original's normalization revision. A trigger rejects later revision re
 including accidental privileged maintenance updates. Legacy incompatible evidence is rejected
 before workflow creation; a same-revision mismatch is a deterministic, nonretryable failure.
 Fresh evidence requires fresh topic selection and QA before a new human approval.
+
+## Generated-visual boundary (0034)
+
+`GENERATED_VISUAL_LIVE_ENABLED=false` is independent of funded accounts and ordinary mock mode.
+Provider keys are server-only secrets. Google and Higgsfield API destinations are fixed; signed
+upload/public/output hosts require separate exact allowlists with public-DNS checks, no redirects,
+and no forwarded API credentials. Private authenticated previews expose bounded verified image
+or MP4 bytes, not storage paths or signed URLs. Fully decoded portrait and complete typed prompt
+limits are checked before any paid reservation. Generated scenes are fictional illustrations and
+cannot supply factual evidence or overwrite verified narration. Distinct image, motion and final
+media approval records enforce exact current lineage at the database boundary.
+
+Both media ledgers share spend locks and limits. Unknown paid outcomes retain reservations and
+uncertain allowance; an interrupted paid call is never blindly retried. No automatic publishing
+or public provider activation is added. Production deployment remains explicitly disabled until
+credentials, verified storage hosts, current rate cards, budgets and real human reviews are ready.

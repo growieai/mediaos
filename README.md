@@ -27,7 +27,7 @@ for actual capabilities and remaining character/provider/social dependencies. Ch
 are template briefs in mock mode, not generated portraits or evidence. Country does not imply
 ethnicity. [Content readiness](docs/CONTENT_READINESS.md) is guidance, not predicted virality.
 
-Migrate through `0033` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
+Migrate through `0034` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
 creator setup, then rebuild/restart. The [agent organization](docs/AGENT_ORGANIZATION.md)
 prepares sourced story recommendations from supported connectors, with versioned editorial
 preferences, measured outcomes and independent validation. The manual source form remains optional.
@@ -50,6 +50,12 @@ and [separately authorized Instagram posts, insights and replies](docs/SOCIAL_IN
 The console reports missing credentials and budgets explicitly. See
 [completion status](docs/MILESTONE_COMPLETION_REPORT.md) for what is locally verified and what
 still needs live accounts. Paid calls and social integrations remain disabled by default.
+
+Migration `0034` adds optional [Gemini images and Higgsfield illustrative video cutaways](docs/GENERATED_VISUALS.md).
+Exact image review precedes animation, exact motion review precedes composition, and the existing
+final video approval remains required. This flow shares media budgets and VIDEO allowances;
+`GENERATED_VISUAL_LIVE_ENABLED` defaults off. Local verification is recorded separately from
+paid quality and hosted deployment in the [implementation report](docs/GENERATED_VISUALS_IMPLEMENTATION_REPORT.md).
 
 For the proposed speaking-presenter direction, see [Video preview](docs/VIDEO_PREVIEW.md).
 `python scripts/dev.py video-preview` creates a local silent MP4 concept with captions and cutaways;

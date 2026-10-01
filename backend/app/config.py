@@ -3,12 +3,12 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_REVISION = "0033"
+SCHEMA_REVISION = "0034"
 
 
 class Settings(BaseSettings):
@@ -37,8 +37,14 @@ class Settings(BaseSettings):
     media_live_enabled: bool = False
     elevenlabs_api_key: SecretStr | None = None
     heygen_api_key: SecretStr | None = None
+    hf_api_key: SecretStr | None = None
     hf_api_key_id: SecretStr | None = None
     hf_api_key_secret: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    generated_visual_live_enabled: bool = False
+    higgsfield_upload_hosts: str = ""
+    higgsfield_public_hosts: str = ""
+    higgsfield_output_hosts: str = ""
     conversion_delivery_enabled: bool = False
     conversion_delivery_credentials: SecretStr | None = None
     openai_api_key: SecretStr | None = None
@@ -54,6 +60,17 @@ class Settings(BaseSettings):
     social_webhook_verify_token: SecretStr | None = None
     social_service_tokens: SecretStr | None = None
     social_storage_path: Path = REPO_ROOT / ".local" / "social"
+
+    @field_validator(
+        "hf_api_key", "hf_api_key_id", "hf_api_key_secret", "gemini_api_key", mode="before"
+    )
+    @classmethod
+    def empty_higgsfield_credentials(cls, value: object) -> object:
+        # Empty environment placeholders are absent configuration, not a second
+        # credential mode. Nonempty values remain unchanged for strict validation.
+        if value == "" or (isinstance(value, SecretStr) and not value.get_secret_value()):
+            return None
+        return value
 
     @model_validator(mode="after")
     def milestone_scope(self):

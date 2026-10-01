@@ -8,6 +8,11 @@ It does not publish a video. Text skills default to mock mode; the separately co
 [optional real creator selection](REAL_MODEL_EXECUTION.md) does not enable media generation.
 The earlier silent motion concept is separate and cannot become an approved media run.
 
+Optional [Gemini keyframes and Higgsfield animated cutaways](GENERATED_VISUALS.md) add separately
+reviewed illustrative footage. They preserve the exact speaking script, voice track, disclosure
+and existing final media approval. Funding an account alone enables neither provider execution
+nor publication.
+
 ## Dependencies
 
 Start with [the guided Sofía voice audition](VOICE_SELECTION.md); a voice ID should be chosen
@@ -186,6 +191,19 @@ User-provided arbitrary media URLs are never fetched.
 Higgsfield adapters support typed estimates/submission/polling for optional future cutaways,
 using [official API documentation](https://docs.higgsfield.ai/docs) and
 [billing/retention rules](https://docs.higgsfield.ai/docs/concepts/billing-and-retention).
-`HF_API_KEY_ID` and `HF_API_KEY_SECRET` are optional. **The runtime speaking workflow does not
+For the optional adapter, use server-only `HF_API_KEY` containing the complete key copied
+from the console, unchanged, as documented in the [official quickstart](https://open.higgsfield.ai/quick-start).
+The legacy `HF_API_KEY_ID` plus `HF_API_KEY_SECRET` pair remains supported as an alternative;
+do not configure both formats. Missing, partial, conflicting or malformed credentials fail
+closed. Credential presence does not establish account access or available balance.
+**The runtime speaking workflow does not
 dispatch Higgsfield cutaways yet.** Its adapter tests are not a live quality demonstration.
 No provider subscription or credit purchase was made by this implementation.
+
+On 2026-10-01, the configured full Higgsfield credential passed a non-generating,
+authenticated `GET /marketing-studio/image/presets?size=1` check (HTTP 200 and the
+documented catalogue response shape). This verifies API access for that read-only
+operation, not balance, model access, media quality or the deferred cutaway workflow.
+Local text mock mode and paid-media execution gates remain unchanged and off for
+paid calls. OpenAI and Gemini keys were stored privately; their account access and
+generation outcomes were not tested by this credential check.

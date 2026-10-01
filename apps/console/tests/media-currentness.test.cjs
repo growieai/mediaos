@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { load, mount, elements, text, field, change } = require("./component-harness.cjs");
-const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null }, "./VideoPlanning": { default: () => null } });
+const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: () => null }, "./VideoPlanning": { default: () => null }, "./GeneratedVisuals": { default: () => null } });
 const button = (host, label) => elements(host.tree).find(node => node.type === "button" && text(node) === label);
 const profile = (id, version, visual = "visual") => ({ id, version, visual_config_version_id: visual, payload: { voice_id: "voice", presenter_provider: "heygen" } });
 const policy = { id: "policy", version: 1, enabled: true, per_run_usd: "2", per_day_usd: "5", expires_at: new Date(Date.now() + 3600000).toISOString() };

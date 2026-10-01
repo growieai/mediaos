@@ -267,3 +267,14 @@ the existing workflow, QA and separate content/media/publishing approval guards.
 and expiry require fresh topic research. Return-visit Insights reads confirmed Instagram posts
 and latest linked platform observations, with unavailable counters null and no provider call.
 See [identity contracts](CREATOR_IDENTITY_SETUP.md) for current missing capabilities.
+
+## Illustrative video cutaways (0034)
+
+The optional generated-visual service adds explicit typed Gemini image generation and Higgsfield
+silent image-to-video skills to the existing speaking-video workflow. An immutable visual bundle
+pins the current character, portrait, approved script/shot plan and dated provider profile. Each
+attempt is persisted before provider I/O. Human image review precedes animation; separate human
+motion review precedes composition. Final media QA and approval remain separate. The exact
+approved narration, factual overlays, aligned captions and AI disclosure remain deterministic.
+This is illustrative scene generation, not evidence, a new face library or social publishing.
+See [generated visuals](GENERATED_VISUALS.md) for activation, boundaries and remaining live checks.

@@ -14,6 +14,7 @@ from app.community.routes import router as community_router
 from app.config import get_settings
 from app.conversion.routes import router as conversion_router
 from app.delivery.routes import router as delivery_router
+from app.generated_visuals.routes import router as generated_visuals_router
 from app.intelligence.http import SourcePolicyError, SourceUnavailable
 from app.intelligence.routes import router as intelligence_router
 from app.media.files import MediaFileError
@@ -149,6 +150,7 @@ async def failed(request: Request, exc: SkillFailed):
 
 
 app.include_router(router)
+app.include_router(generated_visuals_router)
 app.include_router(auth_router)
 app.include_router(billing_router)
 app.include_router(organization_router)

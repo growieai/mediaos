@@ -335,3 +335,19 @@ uses v1/v2, changing only its template identifier. Owner locks serialize allocat
 palette, reference metadata and ownership stay unchanged. Existing render/manifests/approval rows
 are never modified. New creators use v3. A prior design approval does not authorize the new
 configuration; preview, visual QA and a fresh exact visual approval are required before export.
+
+## Generated visual lineage (0034)
+
+Five additional tables use tenant ownership, composite foreign keys and forced RLS:
+`generated_visual_profiles`, `generated_visual_runs`, `generated_visual_jobs`,
+`generated_visual_approvals` and `generated_visual_compositions`. Profiles are immutable dated
+rate/configuration versions. A run pins one media request, current visual revision, exact approved
+video plan and script hashes; one bundle is allowed per media request. Job attempts persist exact
+inputs, provider submission intent, reservations, results, usage and errors. Image and video
+reviews are distinct immutable records referencing exact manifest hashes. Composition bindings
+pin the approved visual bundle to the parent composition attempt.
+
+The runtime role receives scoped reads and guarded function execution, not unrestricted writes.
+Existing media spend and customer VIDEO allowances include generated-visual execution. Actual
+provider costs remain unknown unless reported; reservations are not presented as actual charges.
+Normalized clips retain checksums and native dimensions of the original provider bytes.

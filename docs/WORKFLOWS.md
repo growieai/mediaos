@@ -380,3 +380,14 @@ The v3 template uses the pinned owned character portrait and its checksum; missi
 explicit. Overflow or failed disclosure/contrast/glyph checks yields no publishable PNGs. Old
 configurations/renders stay historical. Content approval, exact visual approval and platform
 publishing authorization remain separate, and revision/freshness guards recheck each boundary.
+
+## Optional generated scenes for speaking video
+
+After approving the exact script/shot plan, select one or two illustrative scenes in the saved
+speaking-video request. Saving does not generate anything. Explicit paid image execution stops at
+`IMAGE_REVIEW`; an authorized approver reviews the exact image bundle. `IMAGE_APPROVED` permits
+reference upload and an explicitly authorized animation submission. Free polling/validation
+stops at `AWAITING_APPROVAL`. Exact motion review produces `APPROVED` for the visual bundle only.
+The existing parent compositor then reuses exact speech, captions, factual overlays and disclosure,
+and requires the existing final media QA and human approval. Stale, rejected, blocked or unknown
+visual dependencies cannot be composed or approved downstream. See [details](GENERATED_VISUALS.md).

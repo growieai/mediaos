@@ -30,7 +30,17 @@ LIMIT = 200_000_000
 # Full decoding stays bounded even if a malformed file understates its duration.
 SPEECH_PCM_LIMIT = 301 * 48000 * 2 * 4
 SPEECH_DECODE_TIMEOUT = 30
-NAMES = {"speech.mp3", "alignment.json", "source.mp4", "video.mp4", "captions.json", "compose.json"}
+NAMES = {
+    "speech.mp3",
+    "alignment.json",
+    "source.mp4",
+    "video.mp4",
+    "captions.json",
+    "compose.json",
+    "keyframe.bin",
+    "cutaway_0.mp4",
+    "cutaway_1.mp4",
+}
 FINAL_CONTRACT = dict(
     schema_version=1,
     width=1080,
@@ -306,10 +316,19 @@ def _decode_speech(path: Path) -> None:
                 process.stdout.close()
 
 
-def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
+def _download(
+    url: str,
+    transport: httpx.BaseTransport | None,
+    *,
+    allowed_hosts: tuple[str, ...] = ("files.heygen.ai",),
+    max_bytes: int | None = None,
+) -> bytes:
     try:
+        cap = LIMIT if max_bytes is None else max_bytes
+        if type(cap) is not int or not 0 < cap <= LIMIT:
+            raise ValueError()
         parsed = urlsplit(https_url(url))
-        if parsed.hostname != "files.heygen.ai":
+        if parsed.hostname not in allowed_hosts:
             raise ValueError()
         request_url, headers, extensions = httpx.URL(url), {"Accept-Encoding": "identity"}, {}
         if not isinstance(transport, httpx.MockTransport):
@@ -347,7 +366,7 @@ def _download(url: str, transport: httpx.BaseTransport | None) -> bytes:
                 # 64 KiB buffer while an expiring CDN response trickles data.
                 for chunk in response.iter_bytes():
                     body.extend(chunk)
-                    if len(body) > LIMIT:
+                    if len(body) > cap:
                         raise ValueError()
                     if time.monotonic() - started > 180:
                         raise MediaRetrievalError()
@@ -584,6 +603,7 @@ def _validate_layout(captions: dict, alignment: Alignment) -> None:
         if type(captions.get("schema_version")) is not int or captions["schema_version"] not in (
             2,
             3,
+            4,
         ):
             raise MediaFileError("TEXT_LAYOUT_MISMATCH")
         expected_keys = {
@@ -595,11 +615,13 @@ def _validate_layout(captions: dict, alignment: Alignment) -> None:
             "layout",
             "text_layouts",
         }
-        if captions["schema_version"] == 3:
+        if captions["schema_version"] >= 3:
             expected_keys.add("timeline")
+        if captions["schema_version"] == 4:
+            expected_keys.add("generated_visuals")
         if set(captions) != expected_keys:
             raise MediaFileError("TEXT_LAYOUT_MISMATCH")
-        if captions["schema_version"] == 3:
+        if captions["schema_version"] >= 3:
             try:
                 timeline = speech_timeline.validate_timeline(
                     captions["timeline"], captions["script"], alignment
@@ -608,6 +630,8 @@ def _validate_layout(captions: dict, alignment: Alignment) -> None:
                 raise MediaTimelineError(exc) from None
             if captions["cutaways"] != speech_timeline.cutaways(timeline):
                 raise MediaFileError("CUTAWAY_PROVENANCE_MISMATCH")
+            if captions["schema_version"] == 4:
+                _validate_generated_sidecar(captions["generated_visuals"], timeline.model_dump())
         layout = captions["layout"]
         expected = dict(
             version=LAYOUT_VERSION,
@@ -750,10 +774,12 @@ def _encode(
     cutaways: list[dict],
     plans: dict,
     fonts: dict,
+    generated: list[dict] | None = None,
 ) -> bytes:
     overlays = [_text_overlay(plan, fonts["caption"]) for plan in plans["captions"]]
     disclosure_overlay = _text_overlay(plans["disclosure"], fonts["disclosure"])
     cards = []
+    fact_overlays = []
     for plan in plans["facts"]:
         card = Image.new("RGBA", (1080, 1920), (248, 245, 235, 255))
         draw = ImageDraw.Draw(card)
@@ -763,6 +789,11 @@ def _encode(
         )
         card.alpha_composite(_text_overlay(plan, fonts["fact"], fact=True), tuple(plan["box"][:2]))
         cards.append(card)
+        panel = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+        panel_draw = ImageDraw.Draw(panel)
+        panel_draw.rounded_rectangle((48, 344, 924, 1150), radius=28, fill=(248, 245, 235, 242))
+        panel.alpha_composite(_text_overlay(plan, fonts["fact"], fact=True), tuple(plan["box"][:2]))
+        fact_overlays.append(panel)
     ffmpeg = _tool("ffmpeg")
     temporary = _check(directory) / f"{uuid4()}.partial.mp4"
     common = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "2"]
@@ -778,6 +809,7 @@ def _encode(
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
+    clip_decoders: dict[str, subprocess.Popen] = {}
     try:
         encoder = subprocess.Popen(
             [
@@ -798,7 +830,7 @@ def _encode(
         raise MediaFileError("VIDEO_ENCODING_FAILED") from None
 
     def stop_processes():
-        for process in (decoder, encoder):
+        for process in (decoder, encoder, *clip_decoders.values()):
             if process.poll() is None:
                 try:
                     process.kill()
@@ -815,9 +847,35 @@ def _encode(
             if len(raw) != 1080 * 1920 * 3:
                 raise MediaFileError("VIDEO_FRAME_MISSING")
             frame = Image.frombytes("RGB", (1080, 1920), raw).convert("RGBA")
-            for cutaway, card in zip(cutaways, cards, strict=True):
+            has_generated = False
+            for scene in generated or []:
+                if scene["start"] <= index / 24 < scene["end"]:
+                    name = scene["filename"]
+                    if name not in clip_decoders:
+                        clip_decoders[name] = subprocess.Popen(
+                            [
+                                *common,
+                                *"-protocol_whitelist file,pipe -noautorotate -f mov -i".split(),
+                                str(_file(directory, name)),
+                                *"-an -vf fps=24 -pix_fmt rgb24 -f rawvideo pipe:1".split(),
+                            ],
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL,
+                        )
+                    clip = clip_decoders[name]
+                    assert clip.stdout
+                    pixels = clip.stdout.read(1080 * 1920 * 3)
+                    if len(pixels) != 1080 * 1920 * 3:
+                        raise MediaFileError("GENERATED_FRAME_MISSING")
+                    frame = Image.frombytes("RGB", (1080, 1920), pixels).convert("RGBA")
+                    has_generated = True
+                    break
+            for cutaway, card, panel in zip(cutaways, cards, fact_overlays, strict=True):
                 if cutaway["start"] <= index / 24 < cutaway["end"]:
-                    frame = card.copy()
+                    if has_generated:
+                        frame.alpha_composite(panel)
+                    else:
+                        frame = card.copy()
                     break
             for cue, overlay in zip(cues, overlays, strict=True):
                 if cue["start"] <= index / 24 <= cue["end"]:
@@ -835,11 +893,108 @@ def _encode(
         raise MediaFileError("VIDEO_ENCODING_FAILED") from None
     finally:
         timer.cancel()
-        for process in (decoder, encoder):
+        for process in (decoder, encoder, *clip_decoders.values()):
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=10)
         temporary.unlink(missing_ok=True)
+
+
+def _validate_generated_sidecar(value: dict, timeline: dict) -> None:
+    try:
+        if (
+            set(value) != {"schema_version", "run_id", "manifest_hash", "shots"}
+            or type(value["schema_version"]) is not int
+            or value["schema_version"] != 1
+        ):
+            raise ValueError()
+        if str(UUID(value["run_id"])) != value["run_id"] or not re.fullmatch(
+            r"[0-9a-f]{64}", value["manifest_hash"]
+        ):
+            raise ValueError()
+        shots = value["shots"]
+        if (
+            not isinstance(shots, list)
+            or not 1 <= len(shots) <= 2
+            or len({s["block_id"] for s in shots}) != len(shots)
+        ):
+            raise ValueError()
+        for index, scene in enumerate(shots):
+            if set(scene) != {
+                "block_id",
+                "image_sha256",
+                "video_sha256",
+                "video_size_bytes",
+                "duration_seconds",
+                "start",
+                "end",
+                "filename",
+            }:
+                raise ValueError()
+            if scene["filename"] != f"cutaway_{index}.mp4" or any(
+                not re.fullmatch(r"[0-9a-f]{64}", scene[k])
+                for k in ("image_sha256", "video_sha256")
+            ):
+                raise ValueError()
+            shot = next(s for s in timeline["shots"] if s["block_id"] == scene["block_id"])
+            if (
+                type(scene["video_size_bytes"]) is not int
+                or not 0 < scene["video_size_bytes"] <= LIMIT
+                or type(scene["duration_seconds"]) not in (int, float)
+                or not 4.95 <= scene["duration_seconds"] <= 5.05
+                or any(
+                    type(scene[k]) not in (int, float) or not math.isfinite(scene[k])
+                    for k in ("start", "end")
+                )
+                or not 0 <= scene["start"] < scene["end"]
+                or scene["start"] != shot["start"]
+                or scene["end"] != min(shot["end"], shot["start"] + scene["duration_seconds"])
+            ):
+                raise ValueError()
+    except (ValueError, TypeError, KeyError, StopIteration):
+        raise MediaFileError("GENERATED_PROVENANCE_MISMATCH") from None
+
+
+def _generated_timeline(directory: Path, generated: dict, timeline: dict) -> dict:
+    scenes = []
+    for index, scene in enumerate(generated["shots"]):
+        shot = next((s for s in timeline["shots"] if s["block_id"] == scene["block_id"]), None)
+        if shot is None:
+            raise MediaFileError("GENERATED_PROVENANCE_MISMATCH")
+        path = _check(scene["path"])
+        if not path.is_file() or path.stat().st_size > LIMIT:
+            raise MediaFileError("GENERATED_PROVENANCE_MISMATCH")
+        with path.open("rb") as handle:
+            raw = handle.read(LIMIT + 1)
+        if len(raw) != scene["video_size_bytes"] or _hash(raw) != scene["video_sha256"]:
+            raise MediaFileError("GENERATED_PROVENANCE_MISMATCH")
+        filename = f"cutaway_{index}.mp4"
+        _write(directory, filename, raw)
+        scenes.append(
+            {
+                k: scene[k]
+                for k in (
+                    "block_id",
+                    "image_sha256",
+                    "video_sha256",
+                    "video_size_bytes",
+                    "duration_seconds",
+                )
+            }
+            | {
+                "start": shot["start"],
+                "end": min(shot["end"], shot["start"] + scene["duration_seconds"]),
+                "filename": filename,
+            }
+        )
+    result = {
+        "schema_version": 1,
+        "run_id": generated["run_id"],
+        "manifest_hash": generated["manifest_hash"],
+        "shots": scenes,
+    }
+    _validate_generated_sidecar(result, timeline)
+    return result
 
 
 def compose(
@@ -852,6 +1007,7 @@ def compose(
     bold_font: Path,
     *,
     transport: httpx.BaseTransport | None = None,
+    generated: dict | None = None,
 ) -> dict:
     identity = dict(
         script_hash=_hash(_json(script)),
@@ -873,7 +1029,11 @@ def compose(
         sidecar = json.loads(
             load_blob(directory, "captions.json", cached["captions_sha256"], 1_000_000)
         )
-        if sidecar["schema_version"] in (2, 3):
+        if sidecar.get("generated_visuals", {}).get("manifest_hash") != (
+            generated["manifest_hash"] if generated else None
+        ):
+            raise MediaFileError("GENERATED_PROVENANCE_MISMATCH")
+        if sidecar["schema_version"] in (2, 3, 4):
             _, hashes = _layout_fonts(regular_font, bold_font)
             if hashes != sidecar["layout"]["font_sha256"]:
                 raise MediaFileError("MEDIA_INTEGRITY_FAILED")
@@ -894,7 +1054,7 @@ def compose(
         facts=[_text_plan(card["text"], "fact", fonts["fact"]) for card in cutaways],
     )
     sidecar = dict(
-        schema_version=3,
+        schema_version=4 if generated else 3,
         script=script,
         text=script["text"],
         cues=cues,
@@ -903,6 +1063,8 @@ def compose(
         text_layouts=plans,
         timeline=timeline,
     )
+    if generated:
+        sidecar["generated_visuals"] = _generated_timeline(directory, generated, timeline)
     _validate_layout(sidecar, alignment)
     source = _download(output_url, transport)
     _write(directory, "source.mp4", source)
@@ -911,13 +1073,11 @@ def compose(
         raise MediaFileError("VIDEO_AUDIO_DURATION_MISMATCH")
     captions = _json(sidecar)
     _write(directory, "captions.json", captions)
-    video = _encode(
-        directory,
-        speech_duration,
-        cues,
-        cutaways,
-        plans,
-        fonts,
+    encode_args = (directory, speech_duration, cues, cutaways, plans, fonts)
+    video = (
+        _encode(*encode_args, generated=sidecar["generated_visuals"]["shots"])
+        if generated
+        else _encode(*encode_args)
     )
     _write(directory, "video.mp4", video)
     final_duration, _ = _probe(_file(directory, "video.mp4"), "final")
@@ -969,10 +1129,15 @@ def validate_final(directory: Path, manifest: dict) -> bytes:
         if not isinstance(cutaways, list) or cutaways != [c for c in candidates if c in cutaways]:
             raise MediaFileError("CUTAWAY_PROVENANCE_MISMATCH")
     _validate_layout(captions, alignment)
-    if captions["schema_version"] == 3:
+    if captions["schema_version"] >= 3:
         speech_duration, _ = _probe(_file(directory, "speech.mp3"), "speech")
         if abs(captions["timeline"]["duration_seconds"] - speech_duration) > 0.01:
             raise MediaFileError("MEDIA_INTEGRITY_FAILED")
+    if captions["schema_version"] == 4:
+        for scene in captions["generated_visuals"]["shots"]:
+            raw = load_blob(directory, scene["filename"], scene["video_sha256"], LIMIT)
+            if len(raw) != scene["video_size_bytes"]:
+                raise MediaFileError("GENERATED_PROVENANCE_MISMATCH")
     video = load_blob(directory, "video.mp4", manifest["video_sha256"], LIMIT)
     duration, _ = _probe(_file(directory, "video.mp4"), "final")
     if (

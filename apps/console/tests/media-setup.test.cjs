@@ -4,7 +4,7 @@ const test = require("node:test");
 const { load, mount, elements, text, field, change, form, submit, deferred } = require("./component-harness.cjs");
 
 const MediaSetup = load("MediaSetup.tsx");
-const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: MediaSetup }, "./VideoPlanning": { default: () => null } });
+const MediaPanel = load("MediaPanel.tsx", { "./MediaSetup": { default: MediaSetup }, "./VideoPlanning": { default: () => null }, "./GeneratedVisuals": { default: () => null } });
 const internalAllowance = { schema_version: 1, status: "UNENROLLED", plan: null, max_duration_seconds: 60, max_narration_characters: null, remaining: null, reservation_status: null, can_plan: true, can_use_paid_model: true, can_generate: true, platform_managed: false, blockers: [] };
 
 const configurations = [

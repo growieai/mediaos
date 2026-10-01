@@ -2,6 +2,7 @@
 
 # ruff: noqa: F811 -- imported pytest fixtures are selected by parameter name.
 
+from datetime import datetime
 from uuid import UUID
 
 from conftest import headers
@@ -115,7 +116,9 @@ def test_latest_exact_observation_is_displayed_without_private_data_or_writes(
     post = next(item for item in response.json()["posts"] if item["publish_run_id"] == row["id"])
     assert (
         post["snapshot_id"] == latest["id"]
-        and post["captured_at"] == latest["payload"]["captured_at"]
+        # PostgreSQL may return the same instant in the server's configured timezone.
+        and datetime.fromisoformat(post["captured_at"])
+        == datetime.fromisoformat(latest["payload"]["captured_at"])
     )
     assert post["observation_status"] == "OBSERVED" and post["provenance"] == "PLATFORM"
     assert post["metrics"]["reach"] == 25 and post["metrics"]["comments"] == 0
