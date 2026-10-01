@@ -1,6 +1,6 @@
 # AI-first creator journey
 
-Status: application code verified and privately deployed. Influencer creation and hosted guards were demonstrated. Fully hands-free live factual drafting, real provider output, checkout and publishing acceptance remain incomplete.
+Status: application code verified and privately deployed. Influencer creation and a live official-source Business/Spain carousel were demonstrated without topic or source entry, reaching QA PASS and human review. Broader category coverage, real provider output, checkout and publishing acceptance remain incomplete.
 
 ## User journey
 
@@ -56,7 +56,7 @@ All existing evidence, approval, tenant RLS and content revision guards remain i
 - Browser acceptance: selecting **Business & money** produced a complete Alex preview without mandatory fields; **Create influencer** persisted Alex and opened **Generate stories** directly. The first generation inherited the reviewed default without the user configuring audiences, geography or policy. Varie's unsupported education mission remained unchanged.
 - Initial live official-source check on `c6f0831`: the one-click search completed with five saved proposals but no qualifying draft. A bounded `pyme` query derived from the saved audience found relevant official programmes, but selected an unknown retail audience for all five. Later inspection established that three records had verified programme-level SME classification and future deadlines; choosing an unresolved sector-specific audience concealed their broad SMB match. Missing opening dates are advisory and prohibit claiming applications are open; they are not independently a mandatory-evidence block. Two other records lacked mandatory deadlines. The saved result correctly remained `NEEDS_INPUT` and created no approval, but its blanket diagnosis of missing evidence was incomplete. The qualification-first selection correction is described below.
 
-No real paid video or merchant transaction has been run in this task. Positive coordinated drafting and final-media completion are verified with isolated controlled transports and database tests; live content/video quality acceptance remains pending.
+No real paid video or merchant transaction has been run in this task. Live official-source coordinated drafting is demonstrated below; writing remains deterministic/template execution. Real writing/visual/video quality acceptance remains pending. Final-media completion is verified with isolated controlled transports and database tests.
 
 ## Qualification-first retry correction (2026-10-01)
 
@@ -121,12 +121,34 @@ step replay are unchanged.
   no skips, one existing Starlette/AnyIO warning; 595.85 seconds, no OOM.
 - Clean migration through `0030`, Ruff lint/format (241 files), mypy (142 files) and independent
   application/rollout review passed. The frontend is unchanged and reuses its tested image.
-- Deployment and empty-topic browser acceptance are recorded after actual execution.
+- Privately deployed API source: `4fb9e05fd250b488dc79342c8c29386b52e37fa4`. The committed
+  archive matched **392** frozen tested application/build/fixture files. Build and activation
+  checked its expected checksum. Console remains `c6f0831`, schema remains `0030`, no migration
+  ran, and runtime configuration plus protected console/PostgreSQL/ingress/existing Growie
+  container identities remained unchanged. No public Git push occurred.
+- Final authenticated HTTPS/platform/role/tenant checks: **54/54 passed**.
+- Browser acceptance: selected saved Alex, kept **Customize** closed and pressed **Generate
+  stories** without any topic or source input. The server derived and persisted the reviewed
+  audience's discovery keyword, fetched official BDNS/BOE information and opened workflow
+  `e46ccaa6-ee3d-4e67-8458-ff80a477c0fb` for review. It contains the exact ResearchPack,
+  ContentBrief and ten-slide carousel revision, QA PASS and `AWAITING_APPROVAL`.
+- Final live acceptance: **14/14 passed**. Empty original topic, derived queries, one-page /
+  five-document bounds, zero model calls/cost, exact same-cycle replay, no duplicate workflow,
+  exact QA/artifact lineage, non-fixture verified evidence, factual references, no automatic
+  approval, persisted zero cost, retrievable audit and cross-tenant denial were verified.
+- The earlier targeted draft remains a distinct historical workflow. No content was approved,
+  rendered, posted or charged during these retries. Both drafts remain available for review.
+
+The supported category/geography requires reviewed research configuration. Other categories
+do not gain fictitious coverage. Unknown opening dates still prohibit claiming an application
+is open; missing mandatory deadlines or unresolved eligibility/conflicts still block drafting.
+The structured draft's reading-density and visual readiness remain incomplete; a factual QA
+PASS is not evidence of polished graphics, real model writing or finished video quality.
 
 ## Remaining dependencies
 
 - Official factual discovery needs configured, qualified source coverage and a reviewed editorial policy for each category/geography. A generic source-less factual story cannot safely bypass these requirements. Unsupported categories retain guided manual source review.
-- The live Spain sample needs programme-document enrichment to establish exact dates, eligibility and sector restrictions. Structured extraction must preserve exact evidence and uncertainty; a better writing model or larger search alone cannot make missing facts verified. Other content categories still need their own suitable source connectors/policies. The platform is not yet a fully autonomous content engine across every category.
+- Some official Spain records support a verified programme overview and deadline, as demonstrated. Records missing mandatory evidence still need programme-document enrichment, and individual eligibility/opening dates/sector restrictions must remain unknown until supported. A writing model or larger search cannot make missing facts verified. Other content categories still need their own suitable source connectors/policies; the platform is not yet a fully autonomous content engine across every category.
 - Real portrait/voice/video generation needs server provider credentials, funded accounts/product access, approved character reference/profile, dated prices and an explicit bounded spending policy. Real pronunciation, expression and lip-sync quality require an actual paid audition and human review.
 - Customer payments need verified Paddle merchant/environment/catalog/customer/webhook configuration and live merchant acceptance testing. No charge or subscription was initiated in this task.
 - Social connection, platform approval and publishing permissions remain prerequisites for posting. No content was published in this task.
