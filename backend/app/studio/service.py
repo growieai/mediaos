@@ -68,6 +68,7 @@ def influencer(repo: Repository, influencer_id: UUID) -> StudioInfluencer:
         ),
         portrait_available=bool(visual and visual["reference_path"]),
         created_at=item["created_at"],
+        target_country=registration["payload"].get("target_country") if registration else None,
     )
 
 
@@ -168,7 +169,9 @@ def create_influencer(
             text("SELECT studio_create_influencer(:key,CAST(:payload AS jsonb),:correlation)"),
             {
                 "key": request.idempotency_key,
-                "payload": json.dumps(request.model_dump(mode="json", exclude={"idempotency_key"})),
+                "payload": json.dumps(
+                    request.model_dump(mode="json", exclude={"idempotency_key"}, exclude_none=True)
+                ),
                 "correlation": correlation_id,
             },
         ).scalar_one()

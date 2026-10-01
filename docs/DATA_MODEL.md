@@ -294,3 +294,14 @@ country versions, exact policy and audience bindings, administrator and creation
 Forced RLS and guarded configuration/application follow the existing tenant model. Policy
 adoption records retain default_binding_id for lineage. No source-less verified research
 mode or automatic approval is introduced.
+
+## Creator targeting and return observations (0031)
+
+`studio_creations.payload` gains optional ISO `target_country` and bounded plain-text
+`character_direction`. Both enter the schema-version-1 receipt hash and immutable lineage; absent
+fields preserve legacy retries. SQL validates them in guarded creation and receipt constraints.
+Appearance direction also remains in the initial immutable character visual policy. The initial
+organization profile uses the selected country, as does default selection. Topic-cycle
+`profile_id` pins exact editorial preferences. Setup and post-insights are typed projections of
+current configuration, `social_publish_runs` and latest exact linked `social_insight_snapshots`;
+no generated image, provider job, new metrics table or fabricated engagement is implied.

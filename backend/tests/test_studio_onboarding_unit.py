@@ -136,3 +136,70 @@ def test_output_requires_three_distinct_typed_directions_and_mock_provenance():
     ):
         with pytest.raises(ValidationError):
             OnboardingDrafts.model_validate(data | changes, strict=True)
+
+
+@pytest.mark.parametrize("country,language", list(product(("IN", "ES", "US"), ("en", "es"))))
+def test_character_style_previews_are_typed_contextual_intentions_not_generated_faces(
+    country, language
+):
+    request = OnboardingDraftRequest.model_validate(
+        request_payload(target_country=country, language=language)
+    )
+    result = onboarding.build_onboarding_drafts(request)
+    assert result.provider == "mock" and result.cost == 0
+    assert result.character_directions is not None
+    assert [item.id for item in result.character_directions] == ["everyday", "studio", "editorial"]
+    assert len({item.character_direction for item in result.character_directions}) == 3
+    for item in result.character_directions:
+        assert item.target_country == country and item.language == language
+        assert f"Audience country: {country}" in item.character_direction
+        assert (
+            f"Content language: {'Spanish' if language == 'es' else 'English'}"
+            in item.character_direction
+        )
+        assert "Original fictional adult" in item.character_direction
+        assert "No ethnicity is inferred from country or language" in item.character_direction
+        CreateInfluencer.model_validate(
+            {
+                "idempotency_key": "character-choice",
+                "category_id": request.category_id,
+                "name": "Chosen creator",
+                "language": language,
+                "tone": request.tone,
+                "audience": ["Readers"],
+                "objective": "Explain useful ideas with sources.",
+                "target_country": country,
+                "character_direction": item.character_direction,
+            }
+        )
+    assert result == onboarding.build_onboarding_drafts(request)
+
+
+@pytest.mark.parametrize("country", ["ZZ", "UK", "EU", "es", "ESP", 42])
+def test_character_preview_target_context_rejects_unknown_countries(country):
+    with pytest.raises(ValidationError):
+        OnboardingDraftRequest.model_validate(request_payload(target_country=country))
+
+
+@pytest.mark.parametrize(
+    "invalid", ["duplicate", "missing", "mixed_country", "mixed_language", "control", "oversized"]
+)
+def test_invalid_character_preview_cannot_enter_onboarding_logic(invalid):
+    data = onboarding.build_onboarding_drafts(
+        OnboardingDraftRequest.model_validate(request_payload(target_country="IN"))
+    ).model_dump()
+    choices = data["character_directions"]
+    if invalid == "duplicate":
+        choices[1]["id"] = choices[0]["id"]
+    elif invalid == "missing":
+        data["character_directions"] = choices[:2]
+    elif invalid == "mixed_country":
+        choices[1]["target_country"] = "ES"
+    elif invalid == "mixed_language":
+        choices[1]["language"] = "es"
+    elif invalid == "control":
+        choices[1]["character_direction"] += "\nInjected"
+    else:
+        choices[1]["character_direction"] = "x" * 501
+    with pytest.raises(ValidationError):
+        OnboardingDrafts.model_validate(data, strict=True)

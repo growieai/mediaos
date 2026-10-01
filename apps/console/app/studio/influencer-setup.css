@@ -1,0 +1,16 @@
+.influencer-journey { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 22px 0; list-style: none; }
+.influencer-journey li { padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; font-size: 11px; color: var(--muted); }
+.influencer-journey li[aria-current="step"] { background: var(--forest); color: white; }
+.identity-setup-grid { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(0, 1.5fr); gap: 30px; }
+.identity-reference { display: flex; flex-direction: column; align-items: center; gap: 14px; background: #f1f3ec; border-radius: 14px; padding: 25px; text-align: center; }
+.identity-reference .creator-avatar.large { width: 100%; height: 260px; }
+.identity-reference p { font-size: 13px; line-height: 1.6; }
+.identity-setup-grid details p { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.reference-angles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 12px 0; padding: 0; }
+.reference-angles li { padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+.reference-angles li > span { margin-right: 6px; }.reference-angles small { display: block; color: var(--muted); margin-top: 5px; font-size: 10px; }
+.identity-voice { padding: 20px; overflow-wrap: anywhere; }.identity-next-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }.identity-next-grid article { padding: 20px; }.identity-next-grid p { font-size: 13px; line-height: 1.65; }.identity-next-grid .text-button { margin-top: 16px; }
+.influencer-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 15px; }
+.post-insights-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }.post-insight { padding: 22px; }.post-insight h3 { font-size: 20px; overflow-wrap: anywhere; }.post-insight p { font-size: 12px; }.post-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin: 22px 0; }.post-metrics dt { font-size: 11px; color: var(--muted); }.post-metrics dd { font-size: 23px; margin: 5px 0; }
+@media (max-width: 560px) { .identity-setup-grid, .identity-next-grid { grid-template-columns: 1fr; }.reference-angles { grid-template-columns: repeat(2, minmax(0, 1fr)); }.influencer-journey li { font-size: 10px; padding: 6px; }.identity-reference .creator-avatar.large { height: 220px; } }
+@media (max-width: 560px) { .post-insights-grid { grid-template-columns: 1fr; }.post-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

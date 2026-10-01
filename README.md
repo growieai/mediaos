@@ -15,16 +15,19 @@ See the [public site implementation report](docs/PUBLIC_SITE_IMPLEMENTATION_REPO
 the deployed revision, tests, auth acceptance and remaining commercial launch dependencies.
 
 The primary interface is [Creator Studio](docs/CREATOR_STUDIO.md): select a category,
-review a complete influencer preview, press **Create influencer**, then **Generate stories**.
-Editing is optional. With reviewed source coverage, the saved team selects a verified story,
-drafts its carousel and runs QA in one request. See the
-[AI-first journey report](docs/AI_FIRST_JOURNEY_IMPLEMENTATION_REPORT.md) for exact capability,
-payment gates, video recovery and remaining dependencies. Review the carousel design and connect
-Instagram through the existing protected publishing flow. The [new design system](docs/SOCIAL_DESIGN.md)
-uses distinct cover, evidence and closing layouts. [Content readiness](docs/CONTENT_READINESS.md)
-provides transparent suggestions, not a prediction of virality.
+country and content language, review the suggested editorial and character direction, then
+**Create influencer**. Its saved identity opens **Character library → Speaking voice → Topics**;
+source passages are not part of influencer creation. **Suggest topics** offers up to five
+qualified source-backed choices before **Create story** creates a carousel draft. The optional
+one-action generation path remains available under Customize. Review factual content, exact
+rendered media and the connected publishing package separately. **Insights** shows confirmed
+posts and their saved platform observations; it invents neither posts nor engagement.
+See [creator identity setup](docs/CREATOR_IDENTITY_SETUP.md) and the [progressive journey report](docs/PROGRESSIVE_CREATOR_JOURNEY_IMPLEMENTATION_REPORT.md)
+for actual capabilities and remaining character/provider/social dependencies. Character directions
+are template briefs in mock mode, not generated portraits or evidence. Country does not imply
+ethnicity. [Content readiness](docs/CONTENT_READINESS.md) is guidance, not predicted virality.
 
-Migrate through `0030` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
+Migrate through `0031` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
 creator setup, then rebuild/restart. The [agent organization](docs/AGENT_ORGANIZATION.md)
 prepares sourced story recommendations from supported connectors, with versioned editorial
 preferences, measured outcomes and independent validation. The manual source form remains optional.

@@ -12,7 +12,7 @@ const creator = { id: id(1), name: "Saved Creator A", mission_id: id(2), opportu
 const workflow = { id: id(3), influencer_id: creator.id, mission_id: creator.mission_id, state: "AWAITING_APPROVAL", title: "Saved story A", source_snapshot_id: id(4), asset_version_id: id(5), research_version_id: id(6), qa_report_id: id(7), created_at: "2026-09-28T00:00:00Z", updated_at: "2026-09-28T00:00:00Z" };
 const category = { id: "business", name: "Business", description: "Verified business ideas", accent: "forest" };
 const icons = { default: () => null, categoryIcon: { business: "book" } };
-const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => {
+const stubs = Object.fromEntries(["Modal", "Avatar", "InfluencerSetup", "PostInsights", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => {
   const component = () => null; Object.defineProperty(component, "name", { value: name }); return [`./${name}`, { default: component }];
 }));
 function exported(name, dependencies = {}) {
@@ -204,6 +204,27 @@ test("old content and creator callbacks cannot open another tenant's modals", as
   assert.equal(child(host, "ContentDetail"), undefined); assert.ok(!text(host.tree).includes("Private old"));
 });
 
+test("creating an influencer opens its identity setup, never the source form or automatic story generation", async () => {
+  const { host, calls } = workspace(); connect(host); click(host, "New influencer");
+  await child(host, "CreatorWizard").props.onCreated(creator); await host.settle();
+  assert.equal(child(host, "InfluencerSetup").props.creator, creator);
+  assert.equal(child(host, "SourceComposer"), undefined); assert.equal(child(host, "AgentWorkspace"), undefined);
+  assert.match(text(host.tree), /Continue with their character, speaking voice and topic choices/);
+  assert.ok(calls.every(call => call[2] === "GET"));
+  child(host, "InfluencerSetup").props.onTopics(); host.render();
+  assert.equal(child(host, "InfluencerSetup"), undefined); assert.equal(child(host, "AgentWorkspace").props.initialCreatorId, creator.id);
+});
+
+test("identity setup navigation is revoked after switching workspace", async () => {
+  const { host } = workspace(); connect(host); click(host, "New influencer");
+  await child(host, "CreatorWizard").props.onCreated(creator); await host.settle();
+  const prior = child(host, "InfluencerSetup").props;
+  click(host, "Sign out / switch access"); connect(host, secondSession);
+  prior.onTopics(); prior.onChannels(); prior.onInsights(); host.render();
+  assert.equal(child(host, "InfluencerSetup"), undefined); assert.equal(child(host, "AgentWorkspace"), undefined);
+  assert.ok(!text(host.tree).includes("No aggregate dashboard connected."));
+});
+
 function openSavedStory(host) {
   navigate(host, "Content studio");
   const card = elements(host.tree).find(node => node.type === "button" && node.props.className === "content-card");
@@ -241,9 +262,35 @@ test("replacement is unavailable when the saved influencer is no longer in the w
 
 test("insights distinguish illustrative guidance from actual observed performance", () => {
   const { host } = workspace(); connect(host); navigate(host, "Insights");
-  assert.match(text(host.tree), /Illustration of score components, not workspace results/);
-  assert.match(text(host.tree), /No aggregate dashboard connected/);
+  assert.ok(child(host, "PostInsights"));
+  assert.equal(child(host, "PostInsights").props.session, session);
+  assert.match(text(host.tree), /Unknown counters stay unknown/);
   assert.match(text(host.tree), /not a promise of virality/);
+});
+
+test("a saved post opens its exact workflow directly on Publish and the guide returns to Content", async () => {
+  const { host, calls } = workspace(async (current, endpoint) => endpoint === `workflow-runs/${workflow.id}` ? { ...workflow, tenant_id: current.tenant } : endpointData(dataset(current), endpoint));
+  connect(host); navigate(host, "Insights"); child(host, "PostInsights").props.onOpenStory(workflow.id); await host.settle();
+  assert.equal(child(host, "ContentDetail").props.initialView, "Publish"); assert.equal(child(host, "ContentDetail").props.initialRun.id, workflow.id);
+  child(host, "ContentDetail").props.onClose(); host.render(); click(host, "Test your first creation"); child(host, "TestingGuide").props.onAction({ type: "story", workflowId: workflow.id }); host.render();
+  assert.equal(child(host, "ContentDetail").props.initialView, "Content"); assert.ok(calls.every(call => call[2] === "GET"));
+});
+
+test("a pending post open is revoked by navigation away and back and cannot block the next visit", async () => {
+  const pending = deferred(); let first = true;
+  const { host, calls } = workspace(async (current, endpoint) => { if (endpoint === `workflow-runs/${workflow.id}`) { if (first) { first = false; return pending.promise; } return { ...workflow, tenant_id: current.tenant }; } return endpointData(dataset(current), endpoint); });
+  connect(host); navigate(host, "Insights"); const stale = child(host, "PostInsights").props.onOpenStory; stale(workflow.id); navigate(host, "Influencers"); navigate(host, "Insights");
+  child(host, "PostInsights").props.onOpenStory(workflow.id); await host.settle(); assert.equal(child(host, "ContentDetail").props.initialView, "Publish");
+  child(host, "ContentDetail").props.onClose(); host.render(); pending.resolve({ ...workflow, tenant_id: session.tenant }); await host.settle();
+  assert.equal(child(host, "ContentDetail"), undefined); assert.equal(calls.filter(call => call[1] === `workflow-runs/${workflow.id}`).length, 2);
+});
+
+test("a failed post open cannot display a stale error after navigation", async () => {
+  const pending = deferred();
+  const { host } = workspace(async (current, endpoint) => endpoint === `workflow-runs/${workflow.id}` ? pending.promise : endpointData(dataset(current), endpoint));
+  connect(host); navigate(host, "Insights"); child(host, "PostInsights").props.onOpenStory(workflow.id); navigate(host, "Influencers"); navigate(host, "Insights");
+  pending.reject(new Error("Stale private post error")); await host.settle();
+  assert.ok(!text(host.tree).includes("Stale private post error")); assert.equal(child(host, "ContentDetail"), undefined);
 });
 
 test("workspace request forwards authentication and handles a null error payload safely", async () => {
@@ -256,7 +303,7 @@ test("workspace request forwards authentication and handles a null error payload
   } finally { global.fetch = previous; }
 });
 
-const validCreator = { name: "Teacher", category_id: "education", language: "en", tone: "CLEAR", audience: "Owners, Teams", objective: "Explain useful facts clearly." };
+const validCreator = { name: "Teacher", category_id: "education", target_country: "ES", character_direction: "", language: "en", tone: "CLEAR", audience: "Owners, Teams", objective: "Explain useful facts clearly." };
 for (const [update, step, expected] of [[{ audience: Array.from({ length: 9 }, (_, n) => `Group ${n}`).join(",") }, 1, /1–8/], [{ audience: "Owners, Owners" }, 1, /only once/], [{ audience: "x".repeat(101) }, 1, /100/], [{ audience: "Office\u0007owners" }, 1, /one line/], [{ objective: "x".repeat(501) }, 2, /500/], [{ objective: "First line\nSecond line" }, 2, /line breaks/]]) {
   test(`creator validates backend limits locally: ${JSON.stringify(update).slice(0, 65)}`, () => {
     assert.match(creatorHelpers.creatorFieldError({ ...validCreator, ...update }, step), expected);

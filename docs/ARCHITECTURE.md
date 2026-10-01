@@ -235,8 +235,21 @@ See [agent organization](AGENT_ORGANIZATION.md), [billing](BILLING.md), and
 
 ## Video planning and execution boundaries
 
-Migrations 0025–0027 add exact provider submission recovery, immutable tenant-owned video
+Migrations 0025-0027 add exact provider submission recovery, immutable tenant-owned video
 plans/steps/claims/approvals and one-shot structured model attempts. Script approval is separate
 from parent content and final media approval. Mock mode and guarded tenant/evidence/spending
 controls remain intact. See [video planning](VIDEO_PLANNING.md) for contracts, states, API routes and
 remaining real-quality acceptance.
+
+## Progressive influencer journey (0031)
+
+Creation pins explicit country, language and optional character appearance direction in the
+immutable receipt. Country is an audience target, not an ethnicity inference. Typed localized
+template suggestions feed the saved direction; mock previews generate no images. The setup
+projection checks actual private reference bytes and exact voice binding but grants no paid
+execution or approval permission. Topic lookup can adopt a compatible reviewed default without
+creating a workflow or reserving a content unit. Selecting an exact verified proposal then uses
+the existing workflow, QA and separate content/media/publishing approval guards. Profile changes
+and expiry require fresh topic research. Return-visit Insights reads confirmed Instagram posts
+and latest linked platform observations, with unavailable counters null and no provider call.
+See [identity contracts](CREATOR_IDENTITY_SETUP.md) for current missing capabilities.

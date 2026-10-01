@@ -34,7 +34,6 @@ from app.organization.schemas import (
     ProposalPayload,
     ResearchRequest,
     SaveProfile,
-    StoryResearchRequest,
     SupervisorOutcome,
     ValidatorOutcome,
 )
@@ -216,7 +215,13 @@ def profile(repo: Repository, influencer_id: UUID) -> dict[str, Any]:
         else EditorialProfile(
             category_ids=[default_category],
             audience_segment_ids=[row["id"] for row in audiences] if policies else [],
-            geography=sorted({row["payload"]["country"] for row in audiences}) if policies else [],
+            geography=(
+                [creator.target_country]
+                if creator.target_country
+                else sorted({row["payload"]["country"] for row in audiences})
+                if policies
+                else []
+            ),
         )
     )
     definitions = repo.all("source_definitions")
@@ -327,8 +332,7 @@ def create_cycle(tenant, token, request: ResearchRequest, correlation_id):
         )
         current = profile(repo, request.influencer_id)
         if (
-            isinstance(request, StoryResearchRequest)
-            and not rows(repo, "organization_cycles", idempotency_key=request.idempotency_key)
+            not rows(repo, "organization_cycles", idempotency_key=request.idempotency_key)
             and current["research_default"]["ready"]
         ):
             repo.connection.execute(

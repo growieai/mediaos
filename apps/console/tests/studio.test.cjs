@@ -58,7 +58,7 @@ function wizard(handler) {
   return { ...setup("CreatorWizard", props, handler), props, created };
 }
 function fillCreator(host) {
-  change(host, "Creator name", "  New Educator  "); change(host, "Who is their content for?", "Owners, Local teams");
+  change(host, "Target country", "ES"); change(host, "Creator name", "  New Educator  "); change(host, "Who is their content for?", "Owners, Local teams");
   change(host, "Editorial mission", "Explain practical opportunities from official evidence.");
 }
 function channels(handler, extra = {}) {
@@ -89,8 +89,8 @@ test("source evidence rejects invented paraphrases, repeated evidence and oversi
 });
 
 test("creator payload contains only entered identity and category data", () => {
-  assert.deepEqual(creatorPayload({ name: "  Someone  ", category_id: "business", language: "es", tone: "WARM", audience: " Owners, , Teams ", objective: " Useful verified notes " }),
-    { name: "Someone", category_id: "business", language: "es", tone: "WARM", audience: ["Owners", "Teams"], objective: "Useful verified notes" });
+  assert.deepEqual(creatorPayload({ name: "  Someone  ", category_id: "business", target_country: "ES", character_direction: "", language: "es", tone: "WARM", audience: " Owners, , Teams ", objective: " Useful verified notes " }),
+    { name: "Someone", category_id: "business", target_country: "ES", language: "es", tone: "WARM", audience: ["Owners", "Teams"], objective: "Useful verified notes" });
 });
 
 test("saving a source preserves exact text, explicit fixture flag and generates no content", async () => {
@@ -532,4 +532,13 @@ test("late render completion after tenant change cannot refresh the new scope", 
     await host.settle(); click(host, "Generate carousel"); host.render({ ...props, tenant: "tenant-b" }); await host.settle();
     saved.resolve(jsonResponse({ id: "old-render" })); await host.settle(); assert.equal(refreshed.length, 0);
   });
+});
+
+
+test("opening a confirmed post lands on Publish after initialization instead of resetting to Content", async () => {
+  const { host, calls } = detail({ initialView: "Publish" }); await host.settle();
+  const publish = elements(host.tree).find(node => node.type === "button" && text(node) === "Publish");
+  assert.equal(publish.props["aria-current"], "page");
+  assert.ok(calls.every(call => call[2] === "GET"), "opening insights performs no publishing or approval");
+  host.unmount();
 });

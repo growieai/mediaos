@@ -18,7 +18,7 @@ const identity = { email: "operator@example.test", tenant_id: "aaaaaaaa-aaaa-4aa
 const session = types.accountSession(identity);
 const data = { identity: { tenant_id: session.tenant, memberships: [{ roles: ["OPERATOR"] }] }, overview: { tenant_id: session.tenant, tenant_name: "Test workspace", counts: { influencers: 0, workflow_runs: 0, awaiting_approval: 0 }, workflows: [] }, influencers: [], creationEnabled: true, categories: [], accounts: { connections: [], revocations: [] }, dependencies: {} };
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", ...headers } });
-const stubs = Object.fromEntries(["Modal", "Avatar", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => [`./${name}`, { default: () => null }]));
+const stubs = Object.fromEntries(["Modal", "Avatar", "InfluencerSetup", "PostInsights", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => [`./${name}`, { default: () => null }]));
 function studio(accountRequest, request) {
   return mount(load("studio/CreatorStudio.tsx", { "./Icons": { default: () => null, categoryIcon: {} }, ...stubs, "./types": { ...types, accountRequest, request: request || (async (_scope, route) => ({ context: data.identity, "studio/overview": data.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": data.accounts, "social/dependencies": {} })[route]) } }), {});
 }

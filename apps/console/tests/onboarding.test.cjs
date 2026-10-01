@@ -30,7 +30,9 @@ function wizard(handler, extra = {}) {
   const props = { session, categories, initialCategory: "education", mockMode: true, onClose() {}, onCreated: async value => { created.push(value); }, ...extra };
   const request = async (...args) => { if (args[1] === "billing/summary") return { schema_version: 1, status: "UNENROLLED", environment: "sandbox", checkout_ready: false }; calls.push(args); return handler ? handler(...args) : args[1] === "studio/onboarding-drafts" ? drafts() : saved; };
   const component = load("studio/CreatorWizard.tsx", { "./types": { initials: name => name.slice(0, 2), request }, "./Icons": icons, "./Modal": modal });
-  return { host: mount(component, props), props, calls, created };
+  const host = mount(component, props);
+  if (extra.chooseCountry !== false) change(host, "Target country", "ES");
+  return { host, props, calls, created };
 }
 function buttons(host, name) { return elements(host.tree).filter(node => node.type === "button" && text(node).trim() === name); }
 function button(host, name, n = 0) { const node = buttons(host, name)[n]; assert.ok(node, `button exists: ${name}`); return node; }
@@ -61,13 +63,13 @@ for (const initialCategory of ["", "unavailable-category"]) test(`an unselected 
 
 test("onboarding prepares, optionally edits and saves the exact reviewed identity", async () => {
   const { host, calls, created } = wizard(); await host.settle();
-  assert.deepEqual(calls[0].slice(1, 4), ["studio/onboarding-drafts", "POST", { category_id: "education", language: "en", tone: "CLEAR", audience: [] }]);
+  assert.deepEqual(calls[0].slice(1, 4), ["studio/onboarding-drafts", "POST", { category_id: "education", target_country: "ES", language: "en", tone: "CLEAR", audience: [] }]);
   assert.equal(field(host, "Creator name").props.value, "Noa"); assert.equal(field(host, "Editorial mission").props.value, drafts().suggestions[0].objective);
   assert.match(text(host.tree), /Template preview/); assert.match(text(host.tree), /No AI calls or charges/);
   click(host, "Use this direction", 1); change(host, "Creator name", "Edited creator"); change(host, "Who is their content for?", "Independent writers, Local teams");
-  change(host, "Content language", "es"); change(host, "Voice & tone", "WARM"); change(host, "Editorial mission", "Teach practical writing with cited examples and human editorial review.");
-  submit(host, 0); await host.settle(); assert.equal(calls.length, 2); assert.deepEqual(created, [saved]);
-  assert.deepEqual({ ...calls[1][3], idempotency_key: undefined }, { name: "Edited creator", category_id: "education", language: "es", tone: "WARM", audience: ["Independent writers", "Local teams"], objective: "Teach practical writing with cited examples and human editorial review.", idempotency_key: undefined });
+  change(host, "Content language", "es"); change(host, "Editorial tone", "WARM"); change(host, "Editorial mission", "Teach practical writing with cited examples and human editorial review.");
+  submit(host, 0); await host.settle(); assert.equal(calls.length, 3); assert.deepEqual(created, [saved]);
+  assert.deepEqual({ ...calls[2][3], idempotency_key: undefined }, { name: "Edited creator", category_id: "education", target_country: "ES", language: "es", tone: "WARM", audience: ["Independent writers", "Local teams"], objective: "Teach practical writing with cited examples and human editorial review.", idempotency_key: undefined });
 });
 
 test("direction choice preserves a name already entered by the user", async () => {
@@ -96,12 +98,12 @@ test("suggestion errors preserve existing writing and permit a clean retry", asy
   click(host, "Suggest other directions"); await host.settle(); assert.equal(calls.length, 3); assert.equal(buttons(host, "Use this direction").length, 3);
 });
 
-for (const [label, value] of [["Creator name", "New name"], ["Who is their content for?", "Different audience"], ["Content language", "es"], ["Voice & tone", "WARM"]]) test(`editing ${label} cancels an in-flight suggestion without blocking another request`, async () => {
+for (const [label, value] of [["Creator name", "New name"], ["Who is their content for?", "Different audience"], ["Content language", "es"], ["Editorial tone", "WARM"]]) test(`editing ${label} cancels an in-flight suggestion without blocking another request`, async () => {
   const old = deferred(); let first = true;
   const { host, calls } = wizard(() => { if (first) { first = false; return old.promise; } return drafts(); });
-  change(host, label, value); assert.equal(calls[0][4].aborted, true); click(host, "Suggest other directions"); await host.settle();
+  change(host, label, value); assert.equal(calls[0][4].aborted, true); if (label === "Content language") await host.settle(); click(host, "Suggest other directions"); await host.settle();
   const stale = drafts(); stale.suggestions.forEach(row => { row.name = "Old response"; }); old.resolve(stale); await host.settle();
-  assert.equal(calls.length, 2); assert.ok(!text(host.tree).includes("Old response")); assert.equal(buttons(host, "Use this direction").length, 3);
+  assert.equal(calls.length, label === "Content language" ? 3 : 2); assert.ok(!text(host.tree).includes("Old response")); assert.equal(buttons(host, "Use this direction").length, 3);
 });
 
 test("editing after preview revokes a captured Apply handler", async () => {
@@ -126,7 +128,7 @@ for (const mode of ["tenant", "token", "category", "mock-mode"]) test(`${mode} c
   const response = deferred(); const { host, props, calls } = wizard(() => response.promise);
   const suggest = button(host, "Preparing suggestions…").props.onClick;
   const changed = mode === "tenant" ? { session: { ...session, tenant: "tenant-b" } } : mode === "token" ? { session: { ...session, token: "other-token" } } : mode === "category" ? { initialCategory: "technology" } : { mockMode: false };
-  host.render({ ...props, ...changed }); response.resolve(drafts()); await host.settle(); const count = calls.length; suggest(); await host.settle();
+  host.render({ ...props, ...changed }); assert.equal(field(host, "Target country").props.value, ""); change(host, "Target country", "ES"); response.resolve(drafts()); await host.settle(); const count = calls.length; suggest(); await host.settle();
   assert.equal(calls.length, count); assert.equal(count, mode === "mock-mode" ? 1 : 2); assert.equal(calls[0][4].aborted, true);
 });
 
@@ -138,7 +140,7 @@ test("unmount aborts helper requests and suppresses their continuations", async 
 
 test("StrictMode effect replay cancels old previews and permits a fresh automatic preview", async () => {
   const old = deferred(); let first = true; const { host, calls } = wizard(() => { if (first) { first = false; return old.promise; } return drafts(); });
-  host.replayEffects(); await host.settle(); const stale = drafts(); stale.suggestions.forEach(row => { row.name = "Canceled draft"; }); old.resolve(stale); await host.settle();
+  host.replayEffects(); assert.equal(field(host, "Target country").props.value, ""); change(host, "Target country", "ES"); await host.settle(); const stale = drafts(); stale.suggestions.forEach(row => { row.name = "Canceled draft"; }); old.resolve(stale); await host.settle();
   assert.equal(calls.length, 2); assert.equal(calls[0][4].aborted, true); assert.ok(!text(host.tree).includes("Canceled draft")); assert.equal(buttons(host, "Use this direction").length, 3);
 });
 

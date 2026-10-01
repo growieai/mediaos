@@ -345,3 +345,18 @@ Typed blockers separate missing input, retry backoff, execution failure and read
 Video planning pins current allowances; only already submitted work may automatically poll
 or compose through the free-only endpoint. Uncertain provider outcomes retain their unit.
 See [the journey report](AI_FIRST_JOURNEY_IMPLEMENTATION_REPORT.md).
+
+## Progressive creator-to-post journey
+
+Country/language/category → review character/editorial suggestions → guarded influencer creation
+→ saved reference and voice status → up to five sourced topic choices → exact proposal selection
+→ persisted carousel workflow and QA → human content approval → exact carousel/video review
+→ separate publishing authorization → explicit dispatch → saved observation → return Insights.
+
+Missing prerequisites preserve the saved influencer. Unsupported research does not redirect
+identity creation into source submission; an operator may explicitly bring a source under
+Customize. Character directions are text briefs, not a face/angle pack or voice audition. A
+portrait alone does not establish complete angle coverage. Topic selection checks current profile
+and expiry. Research retry after default adoption reuses the same cycle. Changing upstream
+content/configuration requires fresh downstream checks. Insights loads saved observations only;
+the existing explicit platform-observation action remains separate.

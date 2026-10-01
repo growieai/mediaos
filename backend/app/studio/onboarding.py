@@ -1,11 +1,17 @@
 """Bounded, deterministic onboarding previews. No model, network, or artifact writes."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 from app.config import get_settings
 from app.db.repository import Repository
 from app.services.workflows import ConflictError
-from app.studio.schemas import OnboardingDraftRequest, OnboardingDrafts, OnboardingSuggestion
+from app.studio.schemas import (
+    OnboardingCharacterDirection,
+    OnboardingDraftRequest,
+    OnboardingDrafts,
+    OnboardingSuggestion,
+)
 from app.studio.service import categories
 
 
@@ -169,6 +175,61 @@ _DIRECTIONS: dict[str, dict[str, CategoryDirection]] = {
 }
 
 
+def build_character_directions(
+    request: OnboardingDraftRequest,
+) -> list[OnboardingCharacterDirection]:
+    """Style intentions, not generated faces; country never determines ethnicity."""
+    spanish = request.language == "es"
+    labels = (
+        ("Guía cercana", "Presentador de estudio", "Narrador editorial")
+        if spanish
+        else ("Everyday guide", "Studio presenter", "Editorial storyteller")
+    )
+    descriptions = (
+        (
+            "Ropa cotidiana contemporánea, luz natural y un fondo limpio. Una presencia cercana.",
+            "Chaqueta sencilla, iluminación de estudio suave y fondo neutro. Una presencia clara.",
+            "Estilo informal elegante, luz ambiental y espacio para titulares. Una presencia expresiva.",
+        )
+        if spanish
+        else (
+            "Contemporary everyday clothing, natural daylight and a clean background. An approachable presence.",
+            "A simple jacket, soft studio lighting and a neutral background. A clear presenter presence.",
+            "Smart casual styling, ambient light and space for headlines. An expressive editorial presence.",
+        )
+    )
+    styles = (
+        "Contemporary everyday clothing, natural daylight, clean background, approachable expression.",
+        "Simple jacket, soft studio lighting, neutral background, clear presenter presence.",
+        "Smart casual styling, ambient light, space for headlines, expressive editorial presence.",
+    )
+    context = (
+        f"Audience country: {request.target_country or 'not selected'}. "
+        f"Content language: {'Spanish' if spanish else 'English'}. Category: {request.category_id}. "
+    )
+    identifiers: tuple[Literal["everyday", "studio", "editorial"], ...] = (
+        "everyday",
+        "studio",
+        "editorial",
+    )
+    return [
+        OnboardingCharacterDirection(
+            id=identifier,
+            label=labels[index],
+            description=descriptions[index],
+            character_direction=(
+                "Original fictional adult AI creator; never imitate a real person. "
+                + context
+                + styles[index]
+                + " Keep identity consistent across all angles. No ethnicity is inferred from country or language."
+            ),
+            language=request.language,
+            target_country=request.target_country,
+        )
+        for index, identifier in enumerate(identifiers)
+    ]
+
+
 def build_onboarding_drafts(request: OnboardingDraftRequest) -> OnboardingDrafts:
     """Pure preview: repeat input gives repeat output and never creates an influencer."""
     direction = _DIRECTIONS[request.language][request.category_id]
@@ -219,6 +280,7 @@ def build_onboarding_drafts(request: OnboardingDraftRequest) -> OnboardingDrafts
             else "Mock mode: template-based starter drafts. No AI model was called and nothing was saved. Review and edit before creating."
         ),
         suggestions=suggestions,
+        character_directions=build_character_directions(request),
     )
 
 

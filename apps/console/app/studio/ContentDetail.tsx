@@ -14,14 +14,14 @@ function textChoices(artifacts: Artifacts, run: Workflow) {
   return [...draft.slides.flatMap((slide, index) => [{ path: `slides.${index}.headline`, ...slide.headline }, { path: `slides.${index}.body`, ...slide.body }]), { path: "caption", ...draft.caption }, { path: "cta", ...draft.cta }];
 }
 type GuidedAction = { title: string; reason: string; label: string; kind: "review" | "draft" | "replace" | "design" | "refresh"; disabled?: boolean };
-export default function ContentDetail({ session, initialRun, creator, roles, onClose, onChange, onReplace }: { session: Session; initialRun: Workflow; creator?: Influencer; roles: string[]; onClose: () => void; onChange: () => Promise<void>; onReplace?: () => void }) {
+export default function ContentDetail({ session, initialRun, creator, roles, initialView = "Content", onClose, onChange, onReplace }: { session: Session; initialRun: Workflow; creator?: Influencer; roles: string[]; initialView?: "Content" | "Publish"; onClose: () => void; onChange: () => Promise<void>; onReplace?: () => void }) {
   const [run, setRun] = useState(initialRun); const [artifacts, setArtifacts] = useState<Artifacts>({}); const [audit, setAudit] = useState<Record<string, unknown>[]>([]);
-  const [readiness, setReadiness] = useState<Readiness | null>(null); const [tab, setTab] = useState("Content"); const [slide, setSlide] = useState(0); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [comment, setComment] = useState(""); const [reviewed, setReviewed] = useState(false);
+  const [readiness, setReadiness] = useState<Readiness | null>(null); const [tab, setTab] = useState<string>(initialView); const [slide, setSlide] = useState(0); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [comment, setComment] = useState(""); const [reviewed, setReviewed] = useState(false);
   const abort = useRef<AbortController | null>(null); const lock = useRef(false);
   const reviewPanel = useRef<HTMLElement | null>(null); const [reviewFocus, setReviewFocus] = useState(0);
   useEffect(() => { if (reviewFocus && tab === "Content") { reviewPanel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); reviewPanel.current?.focus(); } }, [reviewFocus, tab]);
   const operator = roles.includes("OPERATOR") || roles.includes("ADMIN"); const approver = roles.includes("APPROVER") || roles.includes("ADMIN");
-  const scope = `${session.tenant}:${session.token}:${initialRun.id}:${operator}:${approver}`;
+  const scope = `${session.tenant}:${session.token}:${initialRun.id}:${operator}:${approver}:${initialView}`;
   const currentScope = useRef(scope); currentScope.current = scope;
   function active(controller: AbortController | null) { return currentScope.current === scope && abort.current === controller && !!controller && !controller.signal.aborted; }
   async function load(controller = abort.current) {
@@ -34,7 +34,7 @@ export default function ContentDetail({ session, initialRun, creator, roles, onC
   }
   useEffect(() => {
     const controller = new AbortController(); abort.current = controller; lock.current = false;
-    setRun(initialRun); setArtifacts({}); setAudit([]); setReadiness(null); setReviewed(false); setComment(""); setSlide(0); setTab("Content"); setReviewFocus(0); setMessage(""); setBusy(false); setLoading(true);
+    setRun(initialRun); setArtifacts({}); setAudit([]); setReadiness(null); setReviewed(false); setComment(""); setSlide(0); setTab(initialView); setReviewFocus(0); setMessage(""); setBusy(false); setLoading(true);
     void load(controller).catch(error => { if (active(controller)) setMessage(error.message); }).finally(() => { if (active(controller)) setLoading(false); });
     return () => controller.abort();
   }, [scope]);

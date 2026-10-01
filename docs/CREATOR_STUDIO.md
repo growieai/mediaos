@@ -27,37 +27,31 @@ signing out revokes it. Advanced access still accepts the tenant ID and a human 
 from `.local/credentials.json` for internal testing. ADMIN can exercise creation and review
 locally; OPERATOR and APPROVER retain their separate permissions.
 
-An empty workspace starts with **Create new** to pick a category, name, audience, language,
-tone and mission. Once an influencer exists, the homepage and header lead with **Create content**;
-**New influencer** remains a separate action. Selecting a category card skips the repeated category
-step; Back still lets you change it without discarding the identity fields.
-The new card is backed by PostgreSQL, including immutable initial configuration. Generic
-creators begin with abstract identity artwork; the app does not fabricate a generated portrait.
-Existing configured character references, including Sofía's, remain private authenticated images.
+An empty workspace starts with **Create new**. Choose a category, target country and content
+language, then review the suggested name, audience, editorial mission and character style brief.
+English and Spanish are supported creation languages. Country is a targeting choice, not a promise
+of source coverage, and never determines ethnicity. Optional appearance or cultural-background
+guidance is explicit user input under Customize.
 
-**Suggest with AI** offers three starting points for a name and audience after you choose a
-category. **Draft mission with AI** offers three editable editorial missions based on the current
-category, audience, language and tone. Choose **Use this starting point** or **Use this mission**
-to insert a suggestion, then edit it before the final **Create new** action. Changing inputs or
-steps clears suggestions so an old response cannot overwrite new work. Suggestions never save
-a creator or publish content themselves.
+The three character directions are template briefs in mock mode, not generated portraits. The
+chosen direction is persisted with the immutable creation receipt and versioned visual policy.
+**Create influencer** opens **Character library → Speaking voice → Topics** for that saved
+influencer. Existing authenticated references are checked; missing references and provider/angle
+library dependencies are reported honestly. Speaking voice remains distinct from editorial tone.
+See [identity setup](CREATOR_IDENTITY_SETUP.md) for the exact read-only status contract.
 
-The helper currently supports **mock previews only**, clearly labelled template-based drafts
-with no AI model call or charge. It works without provider credentials. Live onboarding drafting
-is not yet implemented; selecting real text mode does not silently enable it. The existing paid
-content-model adapter is separate. The helper endpoint requires the same tenant membership,
-OPERATOR/ADMIN permission and creator feature flag as creation. No migration is needed.
+**Choose topics** opens the story team. **Suggest topics** finds up to five qualified source-backed
+choices for the saved editorial profile; **Create story** creates and executes the selected
+persisted carousel workflow. It never approves or publishes it. A stale editorial profile requires
+fresh research. Compatible reviewed workspace defaults can be adopted under existing server guards;
+a new country cannot silently inherit an unrelated country's research configuration.
 
-Choose **Create content** to open the story team directly. Choose an influencer, optionally add
-a topic, and select **Find stories for me**. A qualified result's **Create sourced draft** creates
-and executes the persisted workflow; it never approves or publishes it. This ready-source path
-uses three actions from Overview instead of opening Content Studio first (four actions).
-
-If the saved mission or selected category/geography lacks supported discovery, **Paste a source
-to start** is the primary action. Research-policy adoption stays an explicit administrator choice.
-If all stories are blocked, the screen offers **Add a trusted source** above collapsed explanations;
-it never offers a draft action for those records. Qualified stories appear first, with technical
-selection details and research activity available on demand.
+Unsupported source coverage shows a setup dependency. Manual source entry is optional under
+Customize and is separate from influencer creation. No minimum number of topics or viral outcome
+is fabricated. **Generate stories** remains an optional one-action path under Customize.
+Final-media review, exact publishing authorization and platform connection remain separate guards.
+**Insights** shows confirmed published posts with saved observed counters; missing observations
+stay unknown. This view makes no platform request and displays no illustrative customer metrics.
 
 The manual source form starts with the original text. Paste it once and select complete paragraphs
 as evidence; exact Unicode code-point offsets include every internal word and line break. Paragraphs

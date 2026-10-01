@@ -277,3 +277,15 @@ The free-only media route admits already submitted polling/composition, rechecks
 revisions and reservations and never submits new paid speech/avatar jobs. Observation
 failures hold uncertain quota. Customer ADMIN accounts do not receive platform-maintenance
 provider setup controls; human approval and explicit spending gates remain separate.
+
+## Progressive creator setup (0031)
+
+Country/appearance fields use typed bounded requests and guarded immutable creation. Unrelated
+country defaults cannot be adopted silently. Country establishes neither ethnicity nor factual
+verification. The setup response excludes paths, raw reference metadata, signed URLs, secrets
+and price cards. Actual reference-byte checks and current voice binding do not authorize spending.
+The insights projection uses existing forced RLS/ownership joins and exposes confirmed posts with
+exact linked observed counters, never token vaults, raw provider responses or package URLs.
+Unknown counters remain null. Loading either projection performs no provider call, payment,
+approval or post. Client actions are revoked on accepted-response, tenant, revision or request
+lifetime changes; database approval and dispatch guards remain authoritative.

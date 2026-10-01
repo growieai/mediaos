@@ -5,11 +5,13 @@ from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.routes import Context, authenticated, body_as
 from app.db.repository import transaction
+from app.studio.insights import PostInsights, post_insights
 from app.studio.onboarding import onboarding_drafts
 from app.studio.schemas import (
     CategoryCatalog,
     CreateInfluencer,
     InfluencerCatalog,
+    InfluencerSetup,
     OnboardingDraftRequest,
     OnboardingDrafts,
     SourceDraft,
@@ -25,9 +27,16 @@ from app.studio.service import (
     overview,
     portrait,
 )
+from app.studio.setup import influencer_setup
 from app.studio.source_drafts import source_draft
 
 router = APIRouter(prefix="/v1/studio", tags=["studio"])
+
+
+@router.get("/post-insights", response_model=PostInsights)
+def get_post_insights(ctx: Annotated[Context, Depends(authenticated)]):
+    with transaction(ctx.tenant, ctx.token) as repo:
+        return post_insights(repo)
 
 
 @router.post("/source-drafts", response_model=SourceDraft)
@@ -66,6 +75,12 @@ def list_influencers(ctx: Annotated[Context, Depends(authenticated)]):
 def get_influencer(influencer_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
         return influencer(repo, influencer_id)
+
+
+@router.get("/influencers/{influencer_id}/setup", response_model=InfluencerSetup)
+def get_setup(influencer_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
+    with transaction(ctx.tenant, ctx.token) as repo:
+        return influencer_setup(repo, influencer_id)
 
 
 @router.post("/influencers", response_model=StudioInfluencer)

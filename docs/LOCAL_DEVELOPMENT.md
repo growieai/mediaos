@@ -11,19 +11,26 @@ console and restart the API/console. No package, external service or credential 
 preview uses local templates. Its saved source is always test material and cannot be approved;
 paste real source evidence into a new story for the normal publication workflow.
 
-The current schema head is 0030. Run migrate and seed after updating this branch, then rebuild
+The current schema head is 0031. Run migrate and seed after updating this branch, then rebuild
 and restart the API/console. Seed creates `.local/media` and `.local/social` for private bind mounts; no paid
 profile or budget is seeded. On this prepared Windows host the standalone PostgreSQL service
 uses port 55432 and `mediaos_dev`; the Docker example uses port 55433 and database `mediaos`.
 These are different standalone environments. Keep the environment URLs consistent with the
 chosen one and never substitute an existing Growie production URL.
 
-The default creator journey is category → complete preview → **Create influencer** →
-**Generate stories**. Customization is optional. Coordinated carousel generation remains
-deterministic and does not initiate paid calls. Automatic factual stories require reviewed
-category/country research coverage; an administrator can configure its versioned default with
-`POST /v1/organization/research-defaults`. Unsupported categories retain source review.
-See [AI-first journey](AI_FIRST_JOURNEY_IMPLEMENTATION_REPORT.md) for allowance and retry semantics.
+The default creator journey is category + explicit country/language → complete preview and
+optional appearance direction → **Create influencer** → **Character library / Speaking voice**
+→ **Suggest topics** → select an exact sourced topic → **Create story**. The manual source form
+is an explicit optional research path, not a requirement during identity creation. Mock character
+suggestions are saved text directions, not generated face/angle assets. English and Spanish are
+currently supported creation languages. Automatic factual topics still require reviewed
+category/country coverage. An administrator configures its versioned default with
+`POST /v1/organization/research-defaults`; chosen countries cannot inherit unrelated coverage.
+The optional coordinated generation shortcut remains deterministic and starts no paid calls.
+Topic selection uses the existing configured writing mode and its exact quota/provider guards.
+See [identity setup](CREATOR_IDENTITY_SETUP.md) for the typed readiness contract and missing
+self-service angle-library/voice-catalogue capabilities. Insights reads saved observations;
+refreshing this view does not contact Meta.
 
 `python scripts/dev.py check` includes the offline console behavior tests. An ADMIN can configure
 the selected voice, current provider prices and an explicit expiring budget in **Speaking video →

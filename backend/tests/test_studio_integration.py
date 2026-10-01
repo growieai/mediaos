@@ -369,3 +369,32 @@ def test_chosen_onboarding_draft_persists_only_after_explicit_creation(client, i
         ).status_code
         == 404
     )
+
+
+def test_chosen_character_preview_persists_exactly_without_provider_execution(client, identities):
+    identity = identities[0]
+    response = client.post(
+        "/v1/studio/onboarding-drafts",
+        headers=headers(identity),
+        json=onboarding_payload(target_country="IN", language="es"),
+    )
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    character = preview["character_directions"][1]
+    assert character["target_country"] == "IN" and character["language"] == "es"
+    assert "No ethnicity is inferred" in character["character_direction"]
+    data = studio_payload(
+        target_country="IN", language="es", character_direction=character["character_direction"]
+    )
+    created = register(client, identity, data)
+    setup = client.get(
+        f"/v1/studio/influencers/{created['id']}/setup", headers=headers(identity)
+    ).json()
+    assert setup["character"]["direction"] == character["character_direction"]
+    assert not setup["character"]["has_reference"] and setup["character"]["angle_coverage"] == []
+    assert setup["voice"]["status"] == "NOT_CONFIGURED"
+    with transaction(UUID(identity["tenant_id"]), identity["tokens"]["OPERATOR"]) as repo:
+        receipt = repo.one("studio_creations", influencer_id=UUID(created["id"]))
+        assert receipt["payload"]["character_direction"] == character["character_direction"]
+        assert not repo.all("workflow_runs", influencer_id=UUID(created["id"]))
+        assert not repo.all("media_profiles", influencer_id=UUID(created["id"]))
