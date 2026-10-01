@@ -4,6 +4,7 @@ Status: creator identity → sourced topic → persisted carousel draft → QA P
 AWAITING_APPROVAL is privately deployed and verified on the hosted app. Source-normalization
 recovery is deployed at application commit `80b6263`, schema `0032`. This report does not claim
 completion of self-service character media, paid video or platform integrations.
+The currently deployed console is `48b6c17`; the API remains `80b6263`.
 
 ## User journey
 
@@ -90,7 +91,7 @@ production build passed.
 
 ## Hosted outcome and acceptance
 
-Both private application images are built from the committed, frozen verified source at
+The source-normalization recovery deployed both private application images from frozen source at
 `80b62639c351b1f2df60351098c8d5b3c8fc4dd4`. Activation made a quiesced database/assets backup,
 validated the archive and exact image IDs, migrated `0031 → 0032`, and verified authenticated
 readiness. PostgreSQL, ingress and the existing Growie service container IDs/images/start times
@@ -143,8 +144,33 @@ draft; approval protections are unchanged.
 
 Independent review found no material issue in the notice or console-only activation helper.
 The full frontend suite passed **598 tests** and the Next production build passed. Backend source
-is unchanged from the verified `80b6263` recovery. Console-only activation and hosted notice
-verification are pending at this commit; the report will record them only after they pass.
+is unchanged from the verified `80b6263` recovery. Console-only release
+`48b6c171fb89aee98cebd622c7ec4d956380bdcc` is deployed and verified. Its Git archive matched all
+412 tested application files, and every backend/deployment/character source file matched the
+previous release. The initial preflight stopped on generated Python bytecode before changing any
+service; excluding only `.pyc` files inside `__pycache__` corrected the source comparison.
+
+Activation retained the exact API/database/ingress/Growie container identities, images and start
+times, schema `0032`, private runtime configuration and disabled provider/publishing flags. The
+console-only rollback remained available. Trusted HTTPS, public pages and the protected app
+redirect passed. The 93 hosted contract checks and 20 saved-workflow acceptance checks passed
+again after activation. Browser acceptance showed the deterministic writer notice on the exact
+saved draft, still AWAITING_APPROVAL; no new workflow or approval was created.
+
+## Final-outcome contract
+
+Journey decisions must retain the inputs needed by their final output, rather than merely advance
+a screen. Identity and character revisions must remain consistent through reference assets,
+voice, topics, scripts and media. Evidence must survive extraction, drafting and final captions;
+approval must pin the exact content and media being posted. Platform exports need measured
+dimensions, duration, safe areas, readable captions and actual visual/audio review before posting.
+Published receipts must remain connected to real observations shown in Insights.
+
+A character style brief is not a validated face or angle library. A voice binding is not proof of
+pronunciation, pacing or audio quality. A structured draft and deterministic QA PASS are not proof
+of final-video quality. These distinctions remain explicit until the exact generated media passes
+acceptance. Missing dependencies must be surfaced upstream without weakening evidence, approval,
+quota or spending protections to make a journey appear complete.
 
 ## Remaining dependencies
 
