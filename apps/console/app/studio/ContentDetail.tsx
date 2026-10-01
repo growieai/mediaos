@@ -57,7 +57,9 @@ export default function ContentDetail({ session, initialRun, creator, roles, ini
   const manualClaimType = typeof sourceMetadata?.manual_claim_classification === "string" ? sourceMetadata.manual_claim_classification : null;
   const generatedSource = source?.source_type === "GENERATED" || !!sourceMetadata?.source_draft_policy;
   const practiceSource = generatedSource || source?.is_fixture === true;
-  const mockDraft = artifacts.skill_runs?.some(row => row.is_mock === true) === true;
+  const currentWriter = run.asset_version_id ? artifacts.skill_runs?.find(row => row.skill_identifier === "content.carousel" && row.status === "SUCCEEDED" && row.workflow_run_id === run.id && row.asset_version_id === run.asset_version_id) : undefined;
+  const mockDraft = currentWriter?.is_mock === true || currentWriter?.provider === "mock";
+  const deterministicDraft = !mockDraft && currentWriter?.provider === "deterministic";
   const sourceVerified = source?.verification_status === "VERIFIED";
   const needsSourceReview = run.state === "SOURCE_CAPTURED" && !sourceVerified && !generatedSource;
   const needsReplacement = source?.is_fixture === true || ["BLOCKED", "REVISION_REQUIRED", "FAILED"].includes(run.state) || ["BLOCKED", "REVISION_REQUIRED"].includes(readiness?.gate ?? "");
@@ -109,7 +111,7 @@ export default function ContentDetail({ session, initialRun, creator, roles, ini
   return <Modal title="Content studio" onClose={onClose} wide><header className="detail-header"><div><span className="eyebrow">{creator?.name ?? "YOUR CREATOR"} / CONTENT STUDIO</span><h2>{run.title || "Your next post"}</h2><span className={`pill ${stateTone(run.state)}`}>{label(run.state)}</span></div><button className="button secondary compact" disabled={busy} onClick={() => void act(async () => {})}>Refresh</button></header>
     {!loading && <section className="readiness-card" aria-label="Story next step" style={{ marginBottom: 20 }}>
       <ol aria-label="Story progress" style={{ display: "flex", flexWrap: "wrap", gap: "10px 20px", listStyle: "none", padding: 0, margin: "0 0 20px" }}>{["Source", "Draft", "Review", "Ready"].map((name, index) => <li key={name} aria-current={stage === index ? "step" : undefined} style={{ fontWeight: stage === index ? 700 : 400 }}><span aria-hidden="true">{index < stage ? "✓" : index + 1} </span>{name}{stage === index && <span className="small"> · current</span>}</li>)}</ol>
-      <h3>{next.title}</h3><p>{next.reason}</p>{mockDraft && !practiceSource && <p>Template rehearsal: this draft used the mock writer. Review the wording and evidence before approval.</p>}
+      <h3>{next.title}</h3><p>{next.reason}</p>{mockDraft && !practiceSource && <p>Template rehearsal: this draft used the mock writer. Review the wording and evidence before approval.</p>}{deterministicDraft && !practiceSource && <p>Deterministic template: this draft was built from saved source evidence using templates. No live AI writer was used. Review the wording and evidence before approval.</p>}
       <button className="button primary" disabled={busy || next.disabled === true} onClick={continueStory} style={{ marginTop: 16 }}>{next.label}<Icon name="arrow" size={16}/></button>
     </section>}
     <p className="small muted">Workspace tools · open a specific format or the saved history</p>

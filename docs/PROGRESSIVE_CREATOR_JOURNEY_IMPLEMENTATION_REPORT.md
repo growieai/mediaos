@@ -1,9 +1,9 @@
 # Progressive creator journey
 
-Status: the first journey release is privately deployed and healthy. Hosted acceptance exposed
-a legacy official-source normalization failure at story creation. Its immutable recovery passed
-isolated PostgreSQL verification and awaits deployment and the repeated hosted journey. This
-report does not claim completion of paid media or platform integrations.
+Status: creator identity → sourced topic → persisted carousel draft → QA PASS →
+AWAITING_APPROVAL is privately deployed and verified on the hosted app. Source-normalization
+recovery is deployed at application commit `80b6263`, schema `0032`. This report does not claim
+completion of self-service character media, paid video or platform integrations.
 
 ## User journey
 
@@ -56,9 +56,9 @@ Ruff checked 250 formatted files; mypy passed for 145 source files. A separate o
 and schema `0030 → 0031` upgrade rehearsal passed, including unchanged existing table rows and
 runtime role restrictions. Hosted creation correctly saved the country, Spanish language and
 selected studio character brief, then opened character/voice setup and sourced topic choices.
-Story creation uncovered an official title with trailing ASCII spaces; its literal statement
-did not satisfy the stricter workflow evidence-span contract. The hosted closed loop is not
-considered verified until recovery and the repeated draft acceptance actually pass.
+Story creation initially uncovered an official title with trailing ASCII spaces; its literal
+statement did not satisfy the stricter workflow evidence-span contract. The immutable recovery
+described below fixed that failure, and the repeated hosted draft acceptance passed.
 
 ## Outcome-preserving source recovery
 
@@ -86,7 +86,65 @@ and retained forced RLS, denied direct source writes and denied runtime role esc
 All disposable resources were removed. Same-revision normalization conflicts fail without
 retrying; temporary source and locking failures retain their existing bounded retries.
 Frontend source is unchanged by recovery; its repeated suite passed **589 tests**, and its
-production build passed. Hosted recovery acceptance remains pending until actually executed.
+production build passed.
+
+## Hosted outcome and acceptance
+
+Both private application images are built from the committed, frozen verified source at
+`80b62639c351b1f2df60351098c8d5b3c8fc4dd4`. Activation made a quiesced database/assets backup,
+validated the archive and exact image IDs, migrated `0031 → 0032`, and verified authenticated
+readiness. PostgreSQL, ingress and the existing Growie service container IDs/images/start times
+were unchanged. Runtime credentials and provider/publishing flags were unchanged. No public Git
+push or hosted CI run is implied by this private deployment.
+
+Hosted read-only platform, existing API and new creator/insights checks passed **93 checks**.
+The live-source recovery acceptance passed **20 additional checks**. Browser acceptance used
+the privately created `Luna (journey test)`; it did not alter the user-created Mia or existing
+draft payloads. The influencer retains Spain, Spanish and the selected studio character brief.
+Fresh topic research retrieved official BDNS programme `ES:BDNS:932451`, returned one qualified
+topic and held four others for evidence rather than fabricating a full set of five.
+
+Choosing that exact fresh topic created WorkflowRun `1753753c-7e8c-4321-b027-1a2d512051e8`:
+
+- Persisted verified, nonfixture source copy at normalization revision 2, using the same
+  original raw capture, checksum and normalized text as the preserved revision-1 history.
+- New opportunity/version lineage, immutable ResearchPack, ContentBrief and 10-slide carousel.
+- QA PASS for the exact current ResearchPack/ContentAsset revisions, then AWAITING_APPROVAL.
+- Exact evidence spans and fact references for all factual content blocks; complete audit trail.
+- Zero provider costs and no ApprovalRecord. All five successful skills recorded provider
+  `deterministic`, not `mock`; the template writer is not proof of live AI writing quality.
+- Same-proposal replay returns the same WorkflowRun with no duplicate. The old proposal returns
+  409 after the opportunity version changes. Cross-tenant retrieval is denied.
+
+The hosted UI opens the saved draft directly after selection and shows the exact human-review
+requirement. Its Activity tab shows the persisted transitions. The 390×844 responsive check
+showed a 354px client/scroll width for the draft dialog, with no horizontal content overflow;
+the viewport was restored afterward. Desktop and mobile proof screenshots are retained privately
+under `.local/hosting/progressive-creator-draft-*.jpg`.
+
+Video generation remains blocked on exact content approval, configured reference/voice/profile,
+provider access, verified prices and budget. The hosted paid providers are disabled and keys are
+absent; FFmpeg/FFprobe are installed. Publish requires separately approved current content and
+rendered media plus a configured connected account. No account is connected and dispatch remains
+disabled. Plan & usage correctly shows the owner subscription exemption while retaining provider
+budgets; checkout is disabled. Insights shows no confirmed posts and no fabricated engagement.
+
+No content/media approval, paid model/speech/video generation, render or social publication was
+performed during this acceptance. The final-video quality outcome remains unverified until exact
+real media is generated and reviewed; a connected draft flow is not evidence of that outcome.
+
+## Exact writer disclosure
+
+The console identifies the successful `content.carousel` attempt for the exact current workflow
+and ContentAsset revision. Deterministic output explicitly states that saved source evidence and
+templates produced the draft and that no live AI writer was used. Mock output retains its separate
+rehearsal notice. Historical, failed, unrelated or incomplete attempts cannot label the current
+draft; approval protections are unchanged.
+
+Independent review found no material issue in the notice or console-only activation helper.
+The full frontend suite passed **598 tests** and the Next production build passed. Backend source
+is unchanged from the verified `80b6263` recovery. Console-only activation and hosted notice
+verification are pending at this commit; the report will record them only after they pass.
 
 ## Remaining dependencies
 

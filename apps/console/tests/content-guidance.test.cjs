@@ -169,7 +169,36 @@ for (const changed of ["tenant", "role", "unmount"]) {
   });
 }
 
-test("mock writer output is identified as a template rehearsal", async () => {
-  const { host, calls } = fixture({ artifacts: { skill_runs: [{ id: "skill", is_mock: true }] } }); await host.settle();
-  assert.match(text(guide(host)), /Template rehearsal.*mock writer/); assert.equal(posts(calls).length, 0); host.unmount();
+const writer = overrides => ({ id: "writer", workflow_run_id: "run", skill_identifier: "content.carousel", status: "SUCCEEDED", asset_version_id: "asset", provider: "deterministic", is_mock: false, ...overrides });
+
+for (const mode of [{ provider: "mock", is_mock: false }, { provider: "mock", is_mock: true }, { provider: "deterministic", is_mock: true }]) {
+  test(`current mock writer output is identified as a template rehearsal: ${JSON.stringify(mode)}`, async () => {
+    const { host, calls } = fixture({ artifacts: { skill_runs: [writer(mode)] } }); await host.settle();
+    assert.match(text(guide(host)), /Template rehearsal.*mock writer/);
+    assert.doesNotMatch(text(guide(host)), /Deterministic template/);
+    assert.equal(posts(calls).length, 0); host.unmount();
+  });
+}
+
+test("current deterministic writer labels the template honestly without changing approval", async () => {
+  const { host, calls } = fixture({ artifacts: { skill_runs: [writer({})] } }); await host.settle();
+  assert.match(text(guide(host)), /Deterministic template.*saved source evidence.*No live AI writer was used/);
+  assert.doesNotMatch(text(guide(host)), /mock writer/);
+  assert.equal(posts(calls).length, 0);
+  change(host, "Review note", "Reviewed every slide and source evidence.");
+  change(host, "I reviewed the exact content and source evidence.", true);
+  assert.equal(button(host, "Approve this content").props.disabled, false); host.unmount();
 });
+
+test("historical mock and deterministic attempts do not label the current real writer as a template", async () => {
+  const { host, calls } = fixture({ artifacts: { skill_runs: [writer({ id: "old-mock", asset_version_id: "old-asset", provider: "mock", is_mock: true }), writer({ id: "old-template", asset_version_id: "old-asset" }), writer({ id: "current-real", provider: "openai" })] } }); await host.settle();
+  assert.doesNotMatch(text(guide(host)), /Template rehearsal|mock writer|Deterministic template|No live AI writer/);
+  assert.equal(posts(calls).length, 0); host.unmount();
+});
+
+for (const unrelated of [{ asset_version_id: "old-asset" }, { workflow_run_id: "other-run" }, { skill_identifier: "research.extract" }, { status: "FAILED" }, { status: "RUNNING" }]) {
+  test(`unrelated or unfinished attempt cannot supply the current writer label: ${JSON.stringify(unrelated)}`, async () => {
+    const { host } = fixture({ artifacts: { skill_runs: [writer({ provider: "mock", is_mock: true, ...unrelated })] } }); await host.settle();
+    assert.doesNotMatch(text(guide(host)), /Template rehearsal|mock writer|Deterministic template|No live AI writer/); host.unmount();
+  });
+}
