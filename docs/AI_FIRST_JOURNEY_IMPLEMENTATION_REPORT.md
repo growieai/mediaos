@@ -86,8 +86,42 @@ relaxation, factual inference, QA bypass or approval change was introduced.
   `c6f0831` image. The rollout is API-only and must preserve schema `0030`, runtime policy,
   console/PostgreSQL/ingress identities and existing Growie container identities.
 
-Live retry and deployment acceptance are recorded after actual execution; these checks alone
-do not establish real provider output or successful live factual drafting.
+Private API-only deployment of `5c7d7bb7b0af5d9cc9a3040dd09744bf17de03cf` passed authenticated
+readiness and **54 hosted checks**. Console, schema, runtime configuration and protected
+services remained unchanged; no migration or public Git push occurred.
+
+A browser retry with the saved broad SMB keyword produced workflow
+`8fc5fd94-1662-4e1a-980c-30d2c587820e` from real official BDNS information: ten verified
+facts, a ContentBrief, ten structured carousel slides, QA PASS and `AWAITING_APPROVAL`.
+All eleven targeted acceptance checks passed: same-cycle replay, no duplicate workflow,
+exact QA/artifact lineage, non-fixture evidence, factual references, no automatic approval,
+zero persisted provider cost, eleven workflow audit events and cross-tenant denial.
+This demonstrated live factual drafting with deterministic writing, not paid video or
+production graphic quality. The empty-topic search still used an unrelated general feed,
+which motivated the next correction.
+
+### Automatic discovery query
+
+When no explicit or saved topic exists, discovery now chooses a valid curated keyword from
+the creator's configured, tenant-owned audience for the source's exact country. A broad
+audience without sector restrictions wins before stable audience IDs. Explicit and saved
+topics retain precedence. Invalid keywords are skipped; absence of a usable keyword retains
+the bounded blank search. No source coverage or eligibility is inferred. BDNS uses this
+query; the BOE connector still uses its existing daily-notice discovery.
+
+Interrupted ingestion reuses the exact stored request and hash only after validating the
+cycle/source/key/window/page bounds/mode. Legacy blank queries are permitted only when the
+original explicit and saved topics were blank. Existing ingestion idempotency and successful
+step replay are unchanged.
+
+- Added **27 regressions**, including a real controlled BDNS request URL, stored derived
+  query, country/configured-audience isolation, malformed keywords, mismatched lineage/hash,
+  keyed replay and interrupted legacy-blank resume.
+- Focused PostgreSQL tests: **158 passed**. Full backend/PostgreSQL suite: **2,047 passed**,
+  no skips, one existing Starlette/AnyIO warning; 595.85 seconds, no OOM.
+- Clean migration through `0030`, Ruff lint/format (241 files), mypy (142 files) and independent
+  application/rollout review passed. The frontend is unchanged and reuses its tested image.
+- Deployment and empty-topic browser acceptance are recorded after actual execution.
 
 ## Remaining dependencies
 

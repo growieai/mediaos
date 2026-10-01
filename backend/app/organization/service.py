@@ -16,6 +16,7 @@ from app.intelligence.editorial import evaluate, start_opportunity_workflow
 from app.intelligence.http import SourceUnavailable
 from app.intelligence.ingestion import IngestionRunner, create_ingestion, service_token
 from app.intelligence.schemas import (
+    Audience,
     DiscoveryRequest,
     EditorialDecision,
     OpportunityWorkflowRequest,
@@ -84,6 +85,74 @@ def editorial_rank(evaluation: dict[str, Any]) -> tuple[bool, float, str, str]:
         str(evaluation["audience_segment"]["id"]),
         str(evaluation["score"]["opportunity_version_id"]),
     )
+
+
+def discovery_query(
+    topic: str, preferences: EditorialProfile, country: str, audiences: list[dict[str, Any]]
+) -> str:
+    """Use reviewed audience text only when the user saved no search direction."""
+    if topic:
+        return topic
+    if preferences.topics:
+        return " ".join(preferences.topics)[:150]
+    candidates = []
+    for row in audiences:
+        if row["id"] not in preferences.audience_segment_ids:
+            continue
+        audience: Audience = typed(Audience, row["payload"])
+        if audience.country != country:
+            continue
+        keyword = next(
+            (
+                word
+                for word in audience.keywords
+                if 1 <= len(word) <= 150
+                and word == word.strip()
+                and not any(ord(char) < 32 or ord(char) == 127 for char in word)
+            ),
+            None,
+        )
+        if keyword:
+            candidates.append((bool(audience.nace_prefixes), str(row["id"]), keyword))
+    return min(candidates)[2] if candidates else ""
+
+
+def discovery_request(
+    repo: Repository,
+    cycle: dict[str, Any],
+    preferences: EditorialProfile,
+    source: dict[str, Any],
+    audiences: list[dict[str, Any]],
+) -> DiscoveryRequest:
+    day = cycle["created_at"].astimezone(UTC).date()
+    request = DiscoveryRequest(
+        source_definition_id=UUID(str(source["source_definition_id"])),
+        idempotency_key=f"organization:{cycle['id']}:{source['source_definition_id']}",
+        since=day - timedelta(days=cycle["request"]["lookback_days"]),
+        until=day,
+        query=discovery_query(cycle["request"]["topic"], preferences, source["country"], audiences),
+        max_pages=1,
+        page_size=5,
+    )
+    previous = repo.all("ingestion_runs", idempotency_key=request.idempotency_key)
+    if not previous:
+        return request
+    saved = previous[0]
+    original: DiscoveryRequest = typed(DiscoveryRequest, saved["request"])
+    allowed_queries = {request.query}
+    if not cycle["request"]["topic"] and not preferences.topics:
+        # Old interrupted cycles may already have captured the original blank search.
+        allowed_queries.add("")
+    if (
+        saved["source_definition_id"] != request.source_definition_id
+        or saved["mode"] != request.mode
+        or original.model_dump(exclude={"query"}) != request.model_dump(exclude={"query"})
+        or original.query not in allowed_queries
+        or saved["input_hash"]
+        != canonical_hash(original.model_dump(mode="json", exclude={"idempotency_key"}))
+    ):
+        raise ConflictError("Saved ingestion does not match this research cycle")
+    return original
 
 
 @lru_cache
@@ -615,17 +684,11 @@ class ResearchRunner:
         for source in planned["sources"][:2]:
             sid = UUID(str(source["source_definition_id"]))
 
-            def discover(sid=sid):
-                day = cycle["created_at"].astimezone(UTC).date()
-                request = DiscoveryRequest(
-                    source_definition_id=sid,
-                    idempotency_key=f"organization:{cycle_id}:{sid}",
-                    since=day - timedelta(days=cycle["request"]["lookback_days"]),
-                    until=day,
-                    query=cycle["request"]["topic"] or " ".join(preferences.topics)[:150],
-                    max_pages=1,
-                    page_size=5,
-                )
+            def discover(sid=sid, source=source):
+                with transaction(self.tenant, self.token) as repo:
+                    request = discovery_request(
+                        repo, cycle, preferences, source, current["audiences"]
+                    )
                 ingestion = create_ingestion(
                     self.tenant, self.token, request, cycle["correlation_id"]
                 )

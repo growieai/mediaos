@@ -334,6 +334,13 @@ unknown audience cannot hide a qualified audience or crowd out another qualified
 The exact database evidence checks still run after selection. If nothing qualifies, saved
 blocked recommendations remain available for review. Existing successful selection checkpoints
 replay their original decision; this bug fix only changes fresh selection steps.
+Discovery preserves an explicit topic first, then saved content pillars. If neither exists,
+it uses a valid curated keyword from a configured, tenant-owned audience for the source's
+exact country, preferring an audience without sector restrictions and then a stable ID.
+This is a bounded discovery hint, not an eligibility determination or new source coverage.
+The actual request is persisted in the ingestion run. Interrupted legacy blank searches keep
+their original request/hash after source, key, window, page-bound and mode validation;
+same-key resume does not substitute a new query. Successful saved steps replay unchanged.
 Typed blockers separate missing input, retry backoff, execution failure and ready-for-review.
 Video planning pins current allowances; only already submitted work may automatically poll
 or compose through the free-only endpoint. Uncertain provider outcomes retain their unit.
