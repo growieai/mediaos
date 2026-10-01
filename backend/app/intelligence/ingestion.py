@@ -18,6 +18,11 @@ from app.observability import request_id
 from app.services.workflows import ConflictError, typed
 
 log = logging.getLogger("mediaos")
+NORMALIZATION_REVISION = 2
+
+
+class NormalizationConflict(ConflictError):
+    """A declared immutable normalization revision cannot change on retry."""
 
 
 def service_token(tenant_id):
@@ -199,26 +204,36 @@ def persist_document(
         raw_document_id=raw["id"],
         workflow_run_id=None,
         representation="NORMALIZED",
+        normalization_revision=NORMALIZATION_REVISION,
     )
+    evidence = [
+        {
+            "start": f.start,
+            "end": f.end,
+            "statement": f.statement,
+            "fact_type": "GENERAL",
+            "grant": None,
+        }
+        for f in normalized.fields[:10]
+    ]
     if snapshots:
         snapshot = snapshots[0]
+        if (
+            snapshot["raw_content"] != normalized.source_text
+            or snapshot["checksum"] != hashlib.sha256(normalized.source_text.encode()).hexdigest()
+            or snapshot["evidence_input"] != evidence
+        ):
+            raise NormalizationConflict(
+                "Saved source normalization differs; a new normalization revision is required"
+            )
     else:
-        evidence = [
-            {
-                "start": f.start,
-                "end": f.end,
-                "statement": f.statement,
-                "fact_type": "GENERAL",
-                "grant": None,
-            }
-            for f in normalized.fields[:10]
-        ]
         snapshot = repo.insert(
             "source_snapshots",
             workflow_run_id=None,
             raw_document_id=raw["id"],
             source_definition_id=definition["id"],
             representation="NORMALIZED",
+            normalization_revision=NORMALIZATION_REVISION,
             parent_snapshot_id=original["id"],
             source_type="OFFICIAL",
             origin=response.url,
@@ -232,6 +247,7 @@ def persist_document(
             is_fixture=raw["is_fixture"],
             metadata={
                 "parser_version": definition["parser_version"],
+                "normalization_revision": str(NORMALIZATION_REVISION),
                 "raw_response_sha256": raw["checksum"],
                 "canonical_external_id": normalized.canonical_external_id,
             },
@@ -267,6 +283,10 @@ def persist_document(
     existing = repo.all(
         "source_links", opportunity_id=opportunity["id"], source_snapshot_id=snapshot["id"]
     )
+    if existing and existing[0]["normalized_payload"] != normalized.model_dump(mode="json"):
+        raise NormalizationConflict(
+            "Saved source normalization differs; a new normalization revision is required"
+        )
     repo.connection.execute(text("SELECT touch_opportunity(:id)"), {"id": opportunity["id"]})
     if (
         existing
@@ -311,14 +331,14 @@ def persist_document(
                 span_start=f.start,
                 span_end=f.end,
                 raw_locator=f.locator,
-                extractor_version=definition["parser_version"],
+                extractor_version=f"{definition['parser_version']}:normalization-{NORMALIZATION_REVISION}",
                 version=1,
                 verification_status=snapshot["verification_status"],
                 confidence=f.confidence if snapshot["verification_status"] == "VERIFIED" else 0.0,
             )
     # Latest observation per source document; previous observations remain immutable history.
     latest = {}
-    observation_times: dict[tuple[UUID, str], datetime] = {}
+    observation_priorities: dict[tuple[UUID, str], tuple[datetime, int, str]] = {}
     for link in repo.all("source_links", opportunity_id=opportunity["id"]):
         linked_snapshot = repo.one("source_snapshots", id=link["source_snapshot_id"])
         observations = repo.all(
@@ -326,9 +346,10 @@ def persist_document(
         )
         observed = max([o["fetched_at"] for o in observations] or [linked_snapshot["captured_at"]])
         key = (link["source_definition_id"], link["document_key"])
-        if key not in latest or observed > observation_times[key]:
+        priority = (observed, linked_snapshot["normalization_revision"], str(linked_snapshot["id"]))
+        if key not in latest or priority > observation_priorities[key]:
             latest[key] = link
-            observation_times[key] = observed
+            observation_priorities[key] = priority
     links = list(latest.values())
     conflicts = 0
     for other in links:

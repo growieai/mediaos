@@ -27,7 +27,7 @@ for actual capabilities and remaining character/provider/social dependencies. Ch
 are template briefs in mock mode, not generated portraits or evidence. Country does not imply
 ethnicity. [Content readiness](docs/CONTENT_READINESS.md) is guidance, not predicted virality.
 
-Migrate through `0031` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
+Migrate through `0032` and seed, enable `ENABLE_EXTERNAL_CREATORS=true` for authenticated
 creator setup, then rebuild/restart. The [agent organization](docs/AGENT_ORGANIZATION.md)
 prepares sourced story recommendations from supported connectors, with versioned editorial
 preferences, measured outcomes and independent validation. The manual source form remains optional.

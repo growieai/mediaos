@@ -76,3 +76,20 @@ or an invented reach prediction. A confirmed post with no saved observation is e
 record. Fetching fresh observations uses the existing separately guarded connector action and
 requires the configured platform connection and permissions. No sample posts or charts are
 inserted into a customer's dashboard.
+
+## Outcome checks at every handoff
+
+The journey carries exact influencer/configuration, reference, voice, editorial profile,
+source, topic and content revisions forward. A screen being complete does not prove that
+its downstream media is usable. Character guidance is a text brief until actual immutable
+reference assets are available; a saved voice is not an approved audition or final video.
+An eligible topic must become a persisted, evidence-backed draft before it is called ready.
+Content QA, human content approval, script approval, final-media QA/approval and publishing
+authorization remain separate checks for their exact artifacts.
+
+Changing an upstream artifact invalidates dependent work. Missing capabilities are reported
+before a paid or publishing action, preserving the saved influencer and allowing safe resume.
+Unknown observations stay unknown. Runtime mock mode stays explicit and cannot be presented
+as demonstrated live generation. The result must be reviewed at the exact requested platform
+dimensions and against the saved character/voice; neither a style brief nor connected screens
+establishes identity consistency, virality or a revision-free finished video.

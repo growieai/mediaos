@@ -289,3 +289,14 @@ exact linked observed counters, never token vaults, raw provider responses or pa
 Unknown counters remain null. Loading either projection performs no provider call, payment,
 approval or post. Client actions are revoked on accepted-response, tenant, revision or request
 lifetime changes; database approval and dispatch guards remain authoritative.
+
+## Source normalization recovery (0032)
+
+A parser correction appends an immutable normalized source revision; it never changes old
+raw captures, fact evidence or approvals. The runtime receives no new mutation privileges.
+The guarded opportunity binding still requires exact source checksum/evidence and current
+tenant, source, opportunity, audience and editorial lineage. Its initial workflow copy inherits
+only that original's normalization revision. A trigger rejects later revision rewrites,
+including accidental privileged maintenance updates. Legacy incompatible evidence is rejected
+before workflow creation; a same-revision mismatch is a deterministic, nonretryable failure.
+Fresh evidence requires fresh topic selection and QA before a new human approval.

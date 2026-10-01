@@ -243,6 +243,12 @@ remaining real-quality acceptance.
 
 ## Progressive influencer journey (0031)
 
+Source normalization revision 0032 adds append-only parser recovery to that journey. The same
+raw document can produce a new NORMALIZED revision without editing its historical bytes or
+evidence. Current observed source plus revision determines opportunity lineage. Repaired
+evidence requires fresh topic selection, ResearchPack and QA; protected binding and approval
+checks still enforce exact revisions. Deterministic normalization conflicts stop without retry.
+
 Creation pins explicit country, language and optional character appearance direction in the
 immutable receipt. Country is an audience target, not an ethnicity inference. Typed localized
 template suggestions feed the saved direction; mock previews generate no images. The setup

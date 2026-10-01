@@ -360,3 +360,10 @@ portrait alone does not establish complete angle coverage. Topic selection check
 and expiry. Research retry after default adoption reuses the same cycle. Changing upstream
 content/configuration requires fresh downstream checks. Insights loads saved observations only;
 the existing explicit platform-observation action remains separate.
+
+Source normalization recovery preserves the original raw response and historical evidence.
+Corrected normalization creates a new immutable source revision and opportunity version.
+The operator requests fresh topics, selects a current proposal and generates a fresh story
+with fresh QA. A legacy incompatible evidence span returns an actionable conflict rather
+than an internal error or silently altered evidence. Reusing one normalization revision
+with different evidence fails closed. This recovery never carries an old approval forward.

@@ -1,8 +1,9 @@
 # Progressive creator journey
 
-Status: implementation and frontend verification complete; isolated PostgreSQL verification
-and private deployment acceptance pending. This report describes this change, not completion
-of paid media or platform integrations.
+Status: the first journey release is privately deployed and healthy. Hosted acceptance exposed
+a legacy official-source normalization failure at story creation. Its immutable recovery passed
+isolated PostgreSQL verification and awaits deployment and the repeated hosted journey. This
+report does not claim completion of paid media or platform integrations.
 
 ## User journey
 
@@ -50,10 +51,42 @@ Independent code reviews found and corrected stale setup/topic/post actions, a P
 missing metric-definition validation, a research retry key issue and strict persisted voice-date
 loading. Frontend tests: **589 passed**. The Next production build passed. Isolated backend
 verification uses a disposable PostgreSQL database, mock execution and no provider credentials.
-Focused backend checks: **339 passed**. Ruff checked 250 formatted files; mypy passed for 145
-source files. A separate old-image seed and schema `0030 → 0031` upgrade rehearsal passed,
-including unchanged existing table rows and runtime role restrictions. Final full-suite and
-hosted acceptance results will be added after they actually pass.
+First-release focused backend checks: **339 passed**, and the full suite passed **2,144 tests**.
+Ruff checked 250 formatted files; mypy passed for 145 source files. A separate old-image seed
+and schema `0030 → 0031` upgrade rehearsal passed, including unchanged existing table rows and
+runtime role restrictions. Hosted creation correctly saved the country, Spanish language and
+selected studio character brief, then opened character/voice setup and sourced topic choices.
+Story creation uncovered an official title with trailing ASCII spaces; its literal statement
+did not satisfy the stricter workflow evidence-span contract. The hosted closed loop is not
+considered verified until recovery and the repeated draft acceptance actually pass.
+
+## Outcome-preserving source recovery
+
+Migration `0032_normalization_revisions` permits a corrected NORMALIZED source revision for
+the same unchanged raw capture. Exact evidence/checksum binding, tenant isolation, old facts,
+old opportunity versions and approvals remain intact. Revision 2 retains the entire original
+normalized text but excludes boundary ASCII spaces from claim spans and statements. Internal
+spaces, tabs, newlines and nonbreaking spaces are not silently rewritten.
+
+Fresh research creates current provenance and a current opportunity version. A stale proposal
+must be replaced by fresh selection and QA; it cannot be rebound to newer evidence. Invalid
+legacy evidence produces an actionable conflict rather than an opaque internal error. A parser
+producing different evidence under an existing normalization revision fails closed. New tests
+cover original-history preservation, repeated capture reuse, stable facts, exact copied revision,
+fresh reviewable stories, database constraints, privileged rewrite rejection and tenant denial.
+
+Independent recovery review found no material issue in evidence handling, tenant/binding guards
+or the protected activation plan. Recovery verification passed **403 focused tests** and the
+full **2,166-test backend suite** in disposable PostgreSQL containers. Ruff check and format
+passed for 254 files; mypy passed for 145 source files. The only warning was the existing
+Starlette/AnyIO deprecated alias. Empty-database migration through `0032` passed. A populated
+`0031 → 0032` old-image/recorded-source rehearsal preserved all 105 table fingerprints except
+the explicitly new default revision column, verified existing source revisions remain 1,
+and retained forced RLS, denied direct source writes and denied runtime role escalation.
+All disposable resources were removed. Same-revision normalization conflicts fail without
+retrying; temporary source and locking failures retain their existing bounded retries.
+Frontend source is unchanged by recovery; its repeated suite passed **589 tests**, and its
+production build passed. Hosted recovery acceptance remains pending until actually executed.
 
 ## Remaining dependencies
 

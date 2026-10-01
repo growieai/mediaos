@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from app.db.repository import transaction
@@ -7,6 +8,33 @@ from app.intelligence.policy import editorial_decision, score_opportunity
 from app.intelligence.schemas import Audience, EditorialPolicy, OpportunityResearch
 from app.models.schemas import CreateRun
 from app.services.workflows import ConflictError, Runner, create_run, typed
+
+
+def workflow_evidence(source):
+    evidence = source["evidence_input"]
+    raw = source["raw_content"]
+    if not isinstance(evidence, list) or not evidence:
+        raise ConflictError(
+            "Source evidence could not be validated; run fresh research before drafting"
+        )
+    for fact in evidence:
+        if (
+            not isinstance(fact, dict)
+            or type(fact.get("start")) is not int
+            or type(fact.get("end")) is not int
+            or not isinstance(fact.get("statement"), str)
+            or not 0 <= fact["start"] < fact["end"] <= len(raw)
+            or raw[fact["start"] : fact["end"]] != fact["statement"]
+            or not fact["statement"].strip()
+        ):
+            raise ConflictError(
+                "Source evidence could not be validated; run fresh research before drafting"
+            )
+        if fact["statement"] != fact["statement"].strip(" "):
+            raise ConflictError(
+                "Source normalization is outdated; run fresh research before drafting"
+            )
+    return evidence
 
 
 def evaluate(repo, opportunity, mission_id):
@@ -204,7 +232,9 @@ def start_opportunity_workflow(
                 "classification": "PRIMARY",
                 "is_fixture": source["is_fixture"],
                 "metadata": source["metadata"],
-                "evidence": source["evidence_input"],
+                "evidence": workflow_evidence(source)
+                if not selection_error
+                else source["evidence_input"],
             },
         }
     if selection_error:
@@ -232,5 +262,11 @@ def start_opportunity_workflow(
         if after_create:
             after_create(repo, run)
 
-    run = create_run(tenant, token, typed(CreateRun, payload), correlation_id, after_create=bind)
+    try:
+        validated = typed(CreateRun, payload)
+    except ValidationError:
+        raise ConflictError(
+            "Source evidence could not be validated; run fresh research before drafting"
+        ) from None
+    run = create_run(tenant, token, validated, correlation_id, after_create=bind)
     return Runner(tenant, token).execute(run["id"]) if execute else run

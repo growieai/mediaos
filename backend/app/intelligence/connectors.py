@@ -54,7 +54,12 @@ class EvidenceBuilder:
         statement = f"{label}{display}"
         start = len(self.text)
         self.text += statement + "\n"
-        if len(statement) <= 2000:
+        # Keep the normalized source unchanged, but match M1/PostgreSQL's exact
+        # evidence policy: only boundary ASCII spaces are excluded from a claim.
+        # Internal whitespace, tabs and nonbreaking spaces remain source evidence.
+        start += len(statement) - len(statement.lstrip(" "))
+        statement = statement.strip(" ")
+        if statement.strip() and len(statement) <= 2000:
             self.facts.append(
                 ExtractedField(
                     field=field,

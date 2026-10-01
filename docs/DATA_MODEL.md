@@ -305,3 +305,20 @@ organization profile uses the selected country, as does default selection. Topic
 `profile_id` pins exact editorial preferences. Setup and post-insights are typed projections of
 current configuration, `social_publish_runs` and latest exact linked `social_insight_snapshots`;
 no generated image, provider job, new metrics table or fabricated engagement is implied.
+
+## Immutable source normalization revisions (0032)
+
+`source_snapshots.normalization_revision` is a bounded positive integer, defaulting to 1
+for existing records. RAW and MANUAL captures always use 1. An ingested NORMALIZED snapshot
+is unique by tenant, raw document, representation and normalization revision. A corrected
+parser therefore creates new evidence from the same unchanged raw capture instead of editing
+history. Fact IDs remain bound to the exact snapshot and span; extractor versions include
+the normalization revision. Source observations select the latest capture, with revision as
+the deterministic tie-breaker for the same raw document.
+
+The guarded opportunity binding propagates the original normalization revision into its
+workflow copy while retaining exact checksum and evidence comparison. The runtime gains no
+UPDATE or DELETE privilege. An immutable-revision trigger also rejects maintenance rewrites;
+its narrow exception is the existing initial MANUAL-to-NORMALIZED workflow binding. A fresh
+normalization changes opportunity lineage and requires a fresh topic, ResearchPack and QA.
+No old content or approval is transferred.

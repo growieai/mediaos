@@ -14,7 +14,12 @@ from app.config import get_settings
 from app.db.repository import Repository, canonical_hash, engine, transaction
 from app.intelligence.editorial import evaluate, start_opportunity_workflow
 from app.intelligence.http import SourceUnavailable
-from app.intelligence.ingestion import IngestionRunner, create_ingestion, service_token
+from app.intelligence.ingestion import (
+    IngestionRunner,
+    NormalizationConflict,
+    create_ingestion,
+    service_token,
+)
 from app.intelligence.schemas import (
     Audience,
     DiscoveryRequest,
@@ -559,7 +564,9 @@ class ResearchRunner:
         try:
             output = skill_output(skill, action())
         except Exception as exc:
-            retryable = isinstance(exc, (SourceUnavailable, ConflictError))
+            retryable = isinstance(exc, (SourceUnavailable, ConflictError)) and not isinstance(
+                exc, NormalizationConflict
+            )
             with transaction(self.tenant, self.token) as repo:
                 repo.connection.execute(
                     text(
