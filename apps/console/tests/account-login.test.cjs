@@ -169,6 +169,20 @@ test("typed account response rejects missing, malformed and expired identities",
   } finally { global.fetch = previous; }
 });
 
+test("session authorization failures require sign-in while service failures remain retryable", async () => {
+  const previous = global.fetch;
+  try {
+    for (const status of [401, 403]) {
+      global.fetch = async () => json({ detail: "Authorization failed" }, status);
+      await assert.rejects(() => types.accountRequest("session"), types.SignInRequired);
+    }
+    global.fetch = async () => json({ detail: "Service temporarily unavailable" }, 503);
+    await assert.rejects(() => types.accountRequest("session"), error => error instanceof Error && !(error instanceof types.SignInRequired));
+    global.fetch = async () => json({ detail: "Same-origin request required" }, 403);
+    await assert.rejects(() => types.accountRequest("login", {}), error => error instanceof Error && !(error instanceof types.SignInRequired));
+  } finally { global.fetch = previous; }
+});
+
 function proxyRequest(route, method, headers = {}, body) {
   const request = new Request(`https://mediaos.example.test/api/internal/${route}`, { method, headers, body }); request.nextUrl = new URL(request.url);
   return proxy[method](request, { params: Promise.resolve({ path: route.split("/") }) });

@@ -103,20 +103,8 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
   useEffect(() => {
     const controller = new AbortController(); restoration.current = controller; const generation = loginGeneration.current;
     if (consumeSetupFragment() || invitation.current) return () => controller.abort();
-    void (async () => {
-      try {
-        const identity = await accountRequest("session", undefined, controller.signal);
-        if (!identity || controller.signal.aborted || generation !== loginGeneration.current) return;
-        const next = accountSession(identity); const nextData = await loadStudio(next, controller.signal);
-        if (!controller.signal.aborted && generation === loginGeneration.current) connect(next, nextData);
-      } catch (cause) {
-        if (!controller.signal.aborted && generation === loginGeneration.current) {
-          if (protectedAccount && cause instanceof SignInRequired) window.location.replace("/login");
-          else if (!(cause instanceof SignInRequired)) setMessage("Could not restore your workspace. Please try again.");
-        }
-      } finally { if (!controller.signal.aborted && generation === loginGeneration.current) setCheckingSession(false); }
-    })();
-    return () => { controller.abort(); scope.current?.controller.abort(); };
+    void restoreWorkspace(controller, generation);
+    return () => { controller.abort(); restoration.current?.abort(); scope.current?.controller.abort(); };
   }, []);
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -157,6 +145,42 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
   const replacementContext = useRef({ session, operator, creators, selected }); replacementContext.current = { session, operator, creators, selected };
   const guideContext = useRef({ session, operator, creators, runs, creationEnabled: data?.creationEnabled, testingGuide }); guideContext.current = { session, operator, creators, runs, creationEnabled: data?.creationEnabled, testingGuide };
   const connected = data ? currentConnections(data.accounts).length : null;
+  async function restoreWorkspace(controller: AbortController, generation: number) {
+    const current = () => !controller.signal.aborted && generation === loginGeneration.current && !logoutLock.current && !logoutAccount.current;
+    const deadline = setTimeout(() => {
+      if (!current()) return;
+      setMessage("Your workspace took too long to respond. Retry to verify your session and reconnect."); setCheckingSession(false);
+      if (restoration.current === controller) restoration.current = null;
+      controller.abort();
+    }, 30000);
+    const clearDeadline = () => { clearTimeout(deadline); controller.signal.removeEventListener("abort", clearDeadline); };
+    controller.signal.addEventListener("abort", clearDeadline, { once: true });
+    try {
+      const identity = await accountRequest("session", undefined, controller.signal);
+      if (!current()) return;
+      if (!identity || protectedAccount && (identity.tenant_id.toLowerCase() !== protectedAccount.tenant_id.toLowerCase() || identity.email !== protectedAccount.email)) throw new SignInRequired("Sign in to verify your workspace.");
+      const next = accountSession(identity); const nextData = await loadStudio(next, controller.signal);
+      if (current()) connect(next, nextData);
+    } catch (cause) {
+      if (current()) {
+        if (protectedAccount && cause instanceof SignInRequired) { clearWorkspace(); window.location.replace("/login"); }
+        else {
+          if (!(cause instanceof SignInRequired)) setMessage("We could not load your workspace. Retry to verify your session and reconnect.");
+          setCheckingSession(false); controller.abort();
+        }
+      }
+    } finally {
+      clearDeadline();
+      if (current()) setCheckingSession(false);
+      if (restoration.current === controller) restoration.current = null;
+    }
+  }
+  async function retryWorkspace() {
+    if (logoutLock.current || logoutAccount.current || restoration.current && !restoration.current.signal.aborted) return;
+    clearWorkspace();
+    const controller = new AbortController(); restoration.current = controller; setCheckingSession(true);
+    await restoreWorkspace(controller, loginGeneration.current);
+  }
   function consumeSetupFragment() {
     if (typeof window === "undefined" || !window.location.hash.startsWith("#setup=")) return false;
     if (logoutAccount.current) return true;
@@ -197,7 +221,7 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
     if (!cookieSession) return;
     logoutAccount.current = true; setSignOutError(false);
     logoutLock.current = true; setSigningOut(true);
-    try { await accountRequest("logout", {}); logoutAccount.current = false; if (protectedAccount) window.location.replace("/login"); }
+    try { await accountRequest("logout", {}); if (protectedAccount) window.location.replace("/login"); else logoutAccount.current = false; }
     catch { setSignOutError(true); setMessage("Could not confirm server sign-out. Please reconnect and try signing out again before leaving a shared device."); }
     finally { logoutLock.current = false; setSigningOut(false); }
   }
@@ -269,7 +293,7 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
     return <div className="content-grid">{rows.map((run, index) => { const creator = creators.find(row => row.id === run.influencer_id); return <button className="content-card" key={run.id} onClick={() => { setSelectedView("Content"); setSelected(run); }}><div className={`content-thumbnail category-${creator?.category_id ?? "business"} variant-${index % 3}`}><div className="thumbnail-meta"><span>{creator?.name ?? "AI CREATOR"}</span><Icon name="layers" size={16}/></div><h3>{run.title || "Untitled source story"}</h3><span className="thumbnail-foot">STRUCTURED CAROUSEL DRAFT <Icon name="arrow" size={17}/></span></div><div className="content-card-info"><span className={`pill ${stateTone(run.state)}`}>{label(run.state)}</span><p>{creator?.name ?? "Workspace influencer"}<span>{new Date(run.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></p></div></button>; })}</div>;
   }
   const needsLogin = !session && page !== "Overview";
-  if (protectedAccount && (!session || !data)) return <main className="workspace-main" style={{ maxWidth: 600, margin: "12vh auto", padding: 32 }}><a className="wordmark" href="/">mediaos</a><h1>{signingOut ? "Signing out securely…" : checkingSession ? "Opening your workspace…" : "Workspace connection needed."}</h1>{message && <p className="notice" role="alert">{message}</p>}{signOutError ? <button className="button primary" disabled={signingOut} onClick={() => void logout()}>Retry sign out</button> : !checkingSession && !signingOut && <a className="button primary" href="/app">Try again</a>}</main>;
+  if (protectedAccount && (!session || !data)) return <main className="workspace-main" style={{ maxWidth: 600, margin: "12vh auto", padding: 32 }}><a className="wordmark" href="/">mediaos</a><h1>{signingOut ? "Signing out securely…" : checkingSession ? "Opening your workspace…" : "Workspace temporarily unavailable."}</h1>{message && <p className="notice" role="alert">{message}</p>}{signOutError ? <button className="button primary" disabled={signingOut} onClick={() => void logout()}>Retry sign out</button> : !checkingSession && !signingOut && !logoutAccount.current && <button type="button" className="button primary" onClick={() => void retryWorkspace()}>Retry workspace</button>}</main>;
   return <div className="studio-shell"><a className="skip-link" href="#workspace-main">Skip to workspace</a><aside className="studio-sidebar"><button className="wordmark" onClick={() => changePage("Overview")} aria-label="Media OS home"><span className="logo-mark"><span/><span/><span/></span>media<span className="wordmark-os">os</span><span className="wordmark-dot"/></button><button className="workspace-switch" onClick={() => session ? void refreshClick() : openLogin()}><span className="workspace-avatar">{(data?.overview.tenant_name ?? "M").slice(0, 1)}</span><span><strong>{data?.overview.tenant_name ?? "Your workspace"}</strong><small>{session ? "Creator workspace" : "Let’s make something"}</small></span><Icon name="chevron" size={16}/></button><span className="nav-label">WORKSPACE</span><nav aria-label="Main navigation">{navigation.map(item => <button key={item.name} className={page === item.name ? "active" : ""} aria-current={page === item.name ? "page" : undefined} onClick={() => changePage(item.name)}><Icon name={item.icon}/><span>{item.name}</span>{item.name === "Content studio" && !!data?.overview.counts.awaiting_approval && <span className="nav-count">{data.overview.counts.awaiting_approval}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="human-note"><Icon name="shield" size={20}/><strong>Creativity, with you in control.</strong><p>You approve the story.<br/>You choose when it goes live.</p></div><button className="account-button" onClick={() => session ? logout() : openLogin()}><Icon name={session ? "settings" : "link"} size={18}/>{session ? "Sign out / switch access" : "Open workspace"}<Icon name="arrow" size={15}/></button></div></aside>
     <div className="studio-body"><header className="studio-topbar"><div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={13}/><strong>{page}</strong></div><div className="topbar-actions">{!session && <button className="button secondary compact" disabled={checkingSession || signingOut || signOutError} onClick={openLogin}>Sign in</button>}{session && <button className="icon-button" title="Sign out / switch access" aria-label="Sign out / switch access" onClick={() => void logout()}><Icon name="settings" size={18}/></button>}{session && <button className="icon-button" title="Refresh workspace" aria-label="Refresh workspace" disabled={busy} onClick={() => void refreshClick()}><Icon name="clock" size={18}/></button>}<span className="workspace-status"><span/>{session ? "Workspace connected" : "Creator workspace"}</span><button className="button primary compact" onClick={() => creators.length ? content() : create()}><Icon name="plus" size={16}/>{creators.length ? "Generate stories" : "Create new"}</button></div></header>
     <main id="workspace-main" className="workspace-main">{checkingSession && <p className="notice" role="status">Checking your saved session…</p>}{signingOut && <p className="notice" role="status">Signing out securely…</p>}{signOutError && <button className="button secondary" disabled={signingOut} onClick={() => void logout()}>Retry sign out</button>}{message && <p className={`notice ${messageIsError ? "error" : ""}`} role={messageIsError ? "alert" : "status"}>{message}</p>}

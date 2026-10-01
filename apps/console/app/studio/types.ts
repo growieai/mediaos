@@ -17,7 +17,7 @@ export class SignInRequired extends Error {}
 
 export async function accountRequest(action: "login" | "setup" | "logout" | "session", body?: unknown, signal?: AbortSignal): Promise<AccountIdentity | null> {
   const response = await fetch(`/api/internal/auth/${action}`, { method: action === "session" ? "GET" : "POST", credentials: "same-origin", cache: "no-store", signal, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (response.status === 401 && action === "session") throw new SignInRequired("Please sign in to continue.");
+  if ([401, 403].includes(response.status) && action === "session") throw new SignInRequired("Please sign in to continue.");
   if (response.headers.get("content-type")?.split(";")[0] !== "application/json") throw new Error("Sign-in is temporarily unavailable. Please try again.");
   const value: unknown = await response.json();
   if (!response.ok) {

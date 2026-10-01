@@ -100,9 +100,19 @@ test("private workspace and login headers disallow shared caching and indexing",
 });
 
 const privateData = { identity: { tenant_id: identity.tenant_id, memberships: [{ roles: ["OPERATOR"] }] }, overview: { tenant_id: identity.tenant_id, tenant_name: identity.tenant_name, counts: { influencers: 0, workflow_runs: 0, awaiting_approval: 0 }, workflows: [] }, influencers: [], creationEnabled: true, categories: [], accounts: { connections: [], revocations: [] }, dependencies: {} };
-function protectedStudio(accountRequest) {
+function protectedStudio(accountRequest, request = async (_session, route) => protectedResponse(route)) {
   const stubs = Object.fromEntries(["Modal", "Avatar", "InfluencerSetup", "PostInsights", "CreatorWizard", "SourceComposer", "ContentDetail", "Channels", "Discovery", "AgentWorkspace", "AgentTeam", "Billing", "PlatformProfiles", "TestingGuide"].map(name => [`./${name}`, { default: () => null }]));
-  return mount(load("studio/CreatorStudio.tsx", { "./Icons": { default: () => null, categoryIcon: {} }, ...stubs, "./types": { ...types, accountRequest, request: async (_session, route) => ({ context: privateData.identity, "studio/overview": privateData.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": privateData.accounts, "social/dependencies": {} })[route] } }), { protectedAccount: identity });
+  return mount(load("studio/CreatorStudio.tsx", { "./Icons": { default: () => null, categoryIcon: {} }, ...stubs, "./types": { ...types, accountRequest, request } }), { protectedAccount: identity });
+}
+function protectedResponse(route) { return ({ context: privateData.identity, "studio/overview": privateData.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": privateData.accounts, "social/dependencies": {} })[route]; }
+function workspaceRetry(host) { const button = elements(host.tree).find(node => node.type === "button" && text(node) === "Retry workspace"); assert.ok(button, "retry workspace action exists"); return button; }
+function assertPrivateHidden(host) { assert.ok(!text(host.tree).includes("Private workspace")); assert.equal(elements(host.tree).filter(node => node.type === "nav" || node.type === "form").length, 0); assert.ok(!text(host.tree).includes("Advanced access")); }
+async function withRestorationClock(work) {
+  const originalSet = global.setTimeout, originalClear = global.clearTimeout, deadlines = new Map();
+  global.setTimeout = (callback, delay, ...args) => { if (delay !== 30000) return originalSet(callback, delay, ...args); const handle = {}; deadlines.set(handle, () => callback(...args)); return handle; };
+  global.clearTimeout = handle => { if (!deadlines.delete(handle)) originalClear(handle); };
+  const clock = { pending: () => deadlines.size, expire: () => { assert.equal(deadlines.size, 1, "one restoration deadline is active"); const [handle, callback] = deadlines.entries().next().value; deadlines.delete(handle); callback(); } };
+  try { await work(clock); } finally { global.setTimeout = originalSet; global.clearTimeout = originalClear; }
 }
 test("protected product never renders an anonymous shell or browser bearer form during restoration", async () => withWindow(async ({ locations }) => {
   const pending = deferred(); const host = protectedStudio(async () => pending.promise);
@@ -119,6 +129,115 @@ test("session revalidation outage hides product while preserving a recovery acti
   let available = true; const host = protectedStudio(async () => { if (!available) throw new Error("network details"); return identity; });
   try { await host.settle(); available = false; listeners.get("focus")(); await host.settle(); assert.equal(locations.length, 0); assert.match(text(host.tree), /connection was interrupted/); assert.ok(!text(host.tree).includes("Private workspace")); assert.equal(elements(host.tree).filter(node => node.type === "nav").length, 0); }
   finally { host.unmount(); }
+}));
+
+for (const failure of ["session", "workspace"]) test(`initial ${failure} restoration failure recovers through a fresh session and complete workspace load`, async () => withWindow(async ({ locations }) => {
+  const calls = []; let available = false;
+  const host = protectedStudio(async (action, _body, signal) => { calls.push([action, signal]); if (!available && failure === "session") throw new Error("private server details"); return identity; }, async (session, route, _method, _body, signal) => { calls.push([route, signal, session]); if (!available && route === "social/connections") throw new Error("private connector details"); return protectedResponse(route); });
+  try {
+    await host.settle(); assert.match(text(host.tree), /Workspace temporarily unavailable/); assertPrivateHidden(host); assert.ok(!text(host.tree).includes("private server details")); assert.ok(!text(host.tree).includes("private connector details"));
+    const previousSessionCalls = calls.filter(row => row[0] === "session").length; const previousReadCalls = calls.filter(row => row[0] !== "session").length;
+    available = true; workspaceRetry(host).props.onClick(); host.render(); assert.match(text(host.tree), /Opening your workspace/); assertPrivateHidden(host);
+    await host.settle(); assert.match(text(host.tree), /Welcome to Private workspace/); assert.equal(calls.filter(row => row[0] === "session").length, previousSessionCalls + 1); assert.equal(calls.filter(row => row[0] !== "session").length, previousReadCalls + 6); assert.equal(locations.length, 0);
+    const lastReads = calls.filter(row => row[0] !== "session").slice(-6); assert.ok(lastReads.every(row => row[1] === lastReads[0][1] && row[2].tenant === identity.tenant_id && row[2].token === ""));
+  } finally { host.unmount(); }
+}));
+
+test("revalidation outage recovers only after fresh session and all workspace data pass", async () => withWindow(async ({ locations, listeners }) => {
+  let available = true, sessionCalls = 0, readCalls = 0;
+  const host = protectedStudio(async () => { sessionCalls++; if (!available) throw new Error("network"); return identity; }, async (_session, route) => { readCalls++; return protectedResponse(route); });
+  try {
+    await host.settle(); assert.equal(readCalls, 6); available = false; listeners.get("focus")(); await host.settle(); assertPrivateHidden(host); assert.match(text(host.tree), /Workspace temporarily unavailable/);
+    available = true; workspaceRetry(host).props.onClick(); host.render(); assertPrivateHidden(host); await host.settle(); assert.match(text(host.tree), /Welcome to Private workspace/); assert.equal(sessionCalls, 3); assert.equal(readCalls, 12); assert.equal(locations.length, 0);
+  } finally { host.unmount(); }
+}));
+
+test("failed recovery retains no private or partially fetched data and offers another retry", async () => withWindow(async ({ locations }) => {
+  let sessionCalls = 0;
+  const host = protectedStudio(async () => { sessionCalls++; return identity; }, async (_session, route) => { if (route === "studio/influencers") throw new Error("private database details"); return protectedResponse(route); });
+  try {
+    await host.settle(); workspaceRetry(host).props.onClick(); await host.settle(); assert.equal(sessionCalls, 2); assertPrivateHidden(host); assert.match(text(host.tree), /Workspace temporarily unavailable/); assert.ok(!text(host.tree).includes("private database details")); workspaceRetry(host); assert.equal(locations.length, 0);
+  } finally { host.unmount(); }
+}));
+
+test("failed restoration aborts sibling reads and their late responses cannot replace a recovered scope", async () => withWindow(async ({ locations }) => {
+  const pending = deferred(), signals = []; let available = false;
+  const host = protectedStudio(async () => identity, async (_session, route, _method, _body, signal) => { signals.push(signal); if (!available && route === "studio/influencers") throw new Error("network"); if (!available && route === "studio/overview") return pending.promise; return protectedResponse(route); });
+  try {
+    await host.settle(); assertPrivateHidden(host); assert.equal(signals.length, 6); assert.ok(signals.every(signal => signal.aborted));
+    available = true; workspaceRetry(host).props.onClick(); await host.settle(); assert.match(text(host.tree), /Welcome to Private workspace/);
+    pending.resolve({ ...privateData.overview, tenant_name: "Stale workspace" }); await host.settle(); assert.ok(!text(host.tree).includes("Stale workspace")); assert.match(text(host.tree), /Welcome to Private workspace/); assert.equal(locations.length, 0);
+  } finally { host.unmount(); }
+}));
+
+for (const failure of ["session", "workspace"]) test(`unauthorized ${failure} during retry redirects to fixed login without opening workspace`, async () => withWindow(async ({ locations }) => {
+  let retry = false;
+  const host = protectedStudio(async () => { if (!retry) throw new Error("network"); if (failure === "session") throw new types.SignInRequired(); return identity; }, async (_session, route) => { if (route === "studio/overview") throw new types.SignInRequired(); return protectedResponse(route); });
+  try { await host.settle(); retry = true; workspaceRetry(host).props.onClick(); await host.settle(); assertPrivateHidden(host); assert.deepEqual(locations, ["/login"]); }
+  finally { host.unmount(); }
+}));
+
+test("restored cookie identity cannot silently change the server-pinned account or tenant", async () => withWindow(async ({ locations }) => {
+  let retry = false, readCalls = 0;
+  const host = protectedStudio(async () => { if (!retry) throw new Error("network"); return { ...identity, tenant_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", email: "different@example.test" }; }, async (_session, route) => { readCalls++; return protectedResponse(route); });
+  try { await host.settle(); retry = true; workspaceRetry(host).props.onClick(); await host.settle(); assertPrivateHidden(host); assert.equal(readCalls, 0); assert.deepEqual(locations, ["/login"]); }
+  finally { host.unmount(); }
+}));
+
+test("double click cannot start concurrent workspace retries", async () => withWindow(async ({ locations }) => {
+  const pending = deferred(); let attempts = 0;
+  const host = protectedStudio(async () => { if (++attempts === 1) throw new Error("network"); return pending.promise; });
+  try { await host.settle(); const retry = workspaceRetry(host).props.onClick; retry(); retry(); host.render(); assert.equal(attempts, 2); assertPrivateHidden(host); assert.match(text(host.tree), /Opening your workspace/); pending.resolve(identity); await host.settle(); assert.match(text(host.tree), /Welcome to Private workspace/); assert.equal(locations.length, 0); }
+  finally { host.unmount(); }
+}));
+
+for (const stage of ["session", "workspace"]) test(`hung ${stage} restoration times out, releases retry and rejects late ignored-abort completion`, async () => withWindow(async ({ locations }) => withRestorationClock(async clock => {
+  const hung = deferred(), retrySession = deferred(), signals = []; let sessionCalls = 0, reads = 0, firstAttempt = true;
+  const host = protectedStudio(async (_action, _body, signal) => { sessionCalls++; signals.push(signal); if (sessionCalls > 1) return retrySession.promise; return stage === "session" ? hung.promise : identity; }, async (_session, route, _method, _body, signal) => { reads++; signals.push(signal); if (firstAttempt && route === "studio/overview") return hung.promise; return protectedResponse(route); });
+  try {
+    await host.settle(); assert.match(text(host.tree), /Opening your workspace/); assertPrivateHidden(host); assert.equal(clock.pending(), 1);
+    clock.expire(); host.render(); assert.match(text(host.tree), /took too long to respond/); assertPrivateHidden(host); assert.ok(signals.every(signal => signal.aborted)); const retry = workspaceRetry(host).props.onClick;
+    firstAttempt = false; retry(); host.render(); assert.equal(sessionCalls, 2); assert.equal(clock.pending(), 1); assertPrivateHidden(host);
+    // The timed-out request deliberately ignores AbortSignal. Its eventual finally
+    // must not clear the newer retry lock or its deadline.
+    hung.resolve(stage === "session" ? identity : { ...privateData.overview, tenant_name: "Stale workspace" }); await host.settle(); retry(); host.render(); assert.equal(sessionCalls, 2); assert.equal(clock.pending(), 1); assertPrivateHidden(host); assert.ok(!text(host.tree).includes("Stale workspace"));
+    retrySession.resolve(identity); await host.settle(); assert.match(text(host.tree), /Welcome to Private workspace/); assert.ok(!text(host.tree).includes("Stale workspace")); assert.equal(clock.pending(), 0); assert.equal(reads, stage === "session" ? 6 : 12); assert.equal(locations.length, 0);
+  } finally { host.unmount(); }
+})));
+
+test("leaving during hung restoration aborts reads and clears its deadline", async () => withWindow(async ({ locations }) => withRestorationClock(async clock => {
+  const pending = deferred(); let signal, reads = 0;
+  const host = protectedStudio(async (_action, _body, requestSignal) => { signal = requestSignal; return pending.promise; }, async (_session, route) => { reads++; return protectedResponse(route); });
+  await host.settle(); assert.equal(clock.pending(), 1); host.unmount(); assert.ok(signal.aborted); assert.equal(clock.pending(), 0); pending.resolve(identity); await host.settle(); assertPrivateHidden(host); assert.equal(reads, 0); assert.equal(locations.length, 0);
+})));
+
+test("restoration deadline is cleared when an ordinary read failure finishes the attempt", async () => withWindow(async ({ locations }) => withRestorationClock(async clock => {
+  const host = protectedStudio(async () => identity, async (_session, route) => { if (route === "studio/overview") throw new Error("network"); return protectedResponse(route); });
+  try { await host.settle(); assertPrivateHidden(host); workspaceRetry(host); assert.equal(clock.pending(), 0); assert.equal(locations.length, 0); }
+  finally { host.unmount(); }
+})));
+
+test("late recovery response is discarded after unmount", async () => withWindow(async ({ locations }) => {
+  const pending = deferred(); let attempts = 0, signal, reads = 0;
+  const host = protectedStudio(async (_action, _body, requestSignal) => { if (++attempts === 1) throw new Error("network"); signal = requestSignal; return pending.promise; }, async (_session, route) => { reads++; return protectedResponse(route); });
+  await host.settle(); workspaceRetry(host).props.onClick(); host.render(); host.unmount(); assert.ok(signal.aborted); pending.resolve(identity); await host.settle(); assertPrivateHidden(host); assert.equal(reads, 0); assert.deepEqual(locations, []);
+}));
+
+test("late recovery response cannot reopen workspace after sign out", async () => withWindow(async ({ locations, listeners }) => {
+  const pending = deferred(); let available = true, recovering = false, recoverySignal, reads = 0;
+  const host = protectedStudio(async (action, _body, signal) => { if (action === "logout") return null; if (recovering) { recoverySignal = signal; return pending.promise; } if (!available) throw new Error("network"); return identity; }, async (_session, route) => { reads++; return protectedResponse(route); });
+  try {
+    await host.settle(); const logout = elements(host.tree).find(node => node.props["aria-label"] === "Sign out / switch access").props.onClick; available = false; listeners.get("focus")(); await host.settle(); recovering = true; workspaceRetry(host).props.onClick(); host.render(); logout(); await host.settle(); assert.ok(recoverySignal.aborted);
+    pending.resolve(identity); await host.settle(); assertPrivateHidden(host); assert.equal(reads, 6); assert.deepEqual(locations, ["/login"]); assert.equal(elements(host.tree).filter(node => node.type === "button" && text(node) === "Retry workspace").length, 0);
+  } finally { host.unmount(); }
+}));
+
+test("invitation supersession aborts pending recovery and late data cannot reopen the workspace", async () => withWindow(async ({ locations, listeners }) => {
+  const pending = deferred(); let attempts = 0, signal, reads = 0;
+  const host = protectedStudio(async (_action, _body, requestSignal) => { if (++attempts === 1) throw new Error("network"); signal = requestSignal; return pending.promise; }, async (_session, route) => { reads++; return protectedResponse(route); });
+  try {
+    await host.settle(); workspaceRetry(host).props.onClick(); host.render(); global.window.location.hash = "#setup=" + "z".repeat(64); listeners.get("hashchange")(); host.render(); assert.ok(signal.aborted); pending.resolve(identity); await host.settle(); assertPrivateHidden(host); assert.equal(reads, 0); assert.deepEqual(locations, ["/login#setup=" + "z".repeat(64)]);
+  } finally { host.unmount(); }
 }));
 test("logout failure exposes only retry and successful revocation redirects away from product", async () => withWindow(async ({ locations }) => {
   let failure = true; const host = protectedStudio(async action => { if (action === "logout") { if (failure) throw new Error("network"); return null; } return identity; });

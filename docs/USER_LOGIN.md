@@ -80,7 +80,18 @@ callback/webhook/media routes. The private API and PostgreSQL have no public hos
 The product clears private state on sign-out before revoking the server session and redirects
 only after confirmed revocation. Failed sign-out stays on a retry screen. Expiry, authenticated
 JSON API 401 responses, and session revalidation on focus/every minute return the user to
-sign-in; connection failures clear the product and offer revalidation without fabricating access.
+sign-in; authorization failure from the session endpoint also returns the user to sign-in.
+Connection failures clear the product and show **Workspace temporarily unavailable**. The
+**Retry workspace** button rechecks the HttpOnly session and reloads every tenant-scoped
+workspace endpoint in place; it neither asks the user to connect a workspace nor requires a
+password when the existing session remains valid. Private content stays hidden until both
+checks complete successfully. Concurrent retries are suppressed, and sign-out, invitation
+changes or leaving the page abort pending recovery. A different account/tenant from the
+server-verified identity returns to the fixed sign-in page rather than silently switching scope.
+Initial restoration and each retry have a shared 30-second deadline for the session check and
+all workspace reads. A timeout cancels outstanding reads and makes retry available again;
+responses arriving after timeout cannot reopen or replace a newer workspace. Completing,
+cancelling or leaving the page clears the corresponding deadline.
 
 ## Operational scope
 
