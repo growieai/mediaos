@@ -5,8 +5,9 @@ recommended default, readable match reasons, existing audio samples and a saved 
 Users listen and choose inside the application. They do not need a provider account, an
 external voice-library visit, a provider voice ID or an API key.
 
-This describes the implementation in the working tree. It does not claim that migration
-0035, the catalog or the console changes have been deployed.
+Application commit `b4fa499`, migration `0035`, the console changes and the Growie workspace's
+reviewed catalogue were deployed on 2026-10-01. Hosted API/cache checks and the signed-in
+save-and-continue journey passed. This does not establish paid synthesis or final-video quality.
 
 ## Choosing and saving
 
@@ -26,6 +27,14 @@ reference and catalog version. A changed character, portrait or catalog requires
 the choices. Repeating an identical current selection reuses its saved profile rather than
 creating another version. Fewer than three genuine matches remain a smaller shortlist; an
 empty or expired collection explains that platform maintenance is needed.
+
+The current recorded collection covers English/Spanish primary voices and verified exact-model
+multilingual fallbacks. Invited users and new influencers in that workspace use the same
+tenant-owned collection. A separately provisioned tenant requires its own maintenance import;
+there is no global fallback, public signup or automatic refresh. New influencers need a current
+owned portrait before saving the video-bound profile; character generation and a complete angle
+library are still unavailable. An older general setup badge can omit catalogue freshness;
+the chooser and new-media database guards authoritatively reject stale profiles.
 
 The saved selection creates a versioned media profile using the exact maintenance-reviewed
 voice, speech model and USD rate card. It records an immutable, zero-cost selection event under
@@ -126,3 +135,10 @@ charges and unknown or missing cost evidence; spending reservations are not actu
 missing provider charges are not reported as zero. Neither that projection nor a configured
 provider flag establishes a current wallet balance. Real, budgeted narration/presenter/cutaway
 samples and their human quality review are still required before paid activation.
+
+The hosted browser acceptance saved **Carolina - Natural, Neutral and Clear** for Sofía and
+continued to topics, then confirmed the saved choice on return. Existing sample playback decoded
+without error. The restricted runtime verified current lineage and the immutable zero-cost
+selection event. The catalogue expires on 2026-10-08 at 12:57:39 UTC and requires a genuine
+metadata refresh; changing the deployment date cannot extend it. See the
+[implementation report](VOICE_AND_ECONOMICS_IMPLEMENTATION_REPORT.md) for final test/deployment evidence.
