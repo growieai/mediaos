@@ -120,6 +120,27 @@ class GeminiImageInput(StrictModel):
         return self
 
 
+class GeminiPortraitInput(StrictModel):
+    """An initial fictional portrait has no identity image yet; cutaways still require one."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+    prompt: str = Field(min_length=1, max_length=64_000, repr=False)
+    model: GeminiModel = GEMINI_IMAGE_MODEL
+    aspect_ratio: Literal["9:16"] = "9:16"
+    image_size: Literal["1K"] = "1K"
+    max_output_tokens: Literal[4096] = 4096
+
+    @model_validator(mode="after")
+    def valid_prompt(self) -> "GeminiPortraitInput":
+        if not self.prompt.strip():
+            raise ValueError("Empty prompt")
+        try:
+            self.prompt.encode("utf-8")
+        except UnicodeError:
+            raise ValueError("Invalid prompt encoding") from None
+        return self
+
+
 class GeminiModalityTokens(StrictModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True, hide_input_in_errors=True)
 
@@ -424,6 +445,33 @@ class Gemini:
                 },
             },
         }
+        return self._generate(parameters, payload)
+
+    def generate_portrait(self, parameters: GeminiPortraitInput) -> GeminiImageResult:
+        """One explicit initial image call, with the same typed response and no automatic replay."""
+        if not isinstance(parameters, GeminiPortraitInput):
+            raise GeminiProviderFailure("INVALID_REQUEST")
+        try:
+            parameters = GeminiPortraitInput.model_validate(parameters.model_dump(warnings="none"))
+        except (ValidationError, ValueError, TypeError):
+            raise GeminiProviderFailure("INVALID_REQUEST") from None
+        payload = {
+            "contents": [{"role": "user", "parts": [{"text": parameters.prompt}]}],
+            "generationConfig": {
+                "responseModalities": ["TEXT", "IMAGE"],
+                "candidateCount": 1,
+                "maxOutputTokens": parameters.max_output_tokens,
+                "imageConfig": {
+                    "aspectRatio": parameters.aspect_ratio,
+                    "imageSize": parameters.image_size,
+                },
+            },
+        }
+        return self._generate(parameters, payload)
+
+    def _generate(
+        self, parameters: GeminiImageInput | GeminiPortraitInput, payload: dict
+    ) -> GeminiImageResult:
         # Match httpx's JSON encoder, including UTF-8 prompt bytes and base64 expansion.
         encoded_size = len(
             json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

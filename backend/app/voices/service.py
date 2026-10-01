@@ -15,15 +15,20 @@ from app.config import get_settings
 from app.db.repository import Repository, transaction
 from app.media import files
 from app.media.service import _portrait
-from app.models.schemas import CharacterConfig
+from app.models.schemas import CharacterConfig, CharacterPresentation
 from app.rendering.service import visual_config
 from app.services.workflows import ConflictError, typed
 from app.studio.service import influencer
 from app.voices.policy import SavedSelection, VoiceOption, VoiceOptions, VoiceSelection, voice_key
 from app.voices.recommendations import recommend
-from app.voices.schemas import CatalogResult, VoiceMetadata, VoicePreference, VoiceShortlist
+from app.voices.schemas import CatalogResult, Gender, VoiceMetadata, VoicePreference, VoiceShortlist
 
 log = logging.getLogger("mediaos")
+_PRESENTATION_GENDER: dict[CharacterPresentation, Gender] = {
+    "MASCULINE": "male",
+    "FEMININE": "female",
+    "NEUTRAL": "neutral",
+}
 REASONS = {
     "NATIVE_LANGUAGE_LABEL_MATCH": "Provider’s primary language label matches your requested language.",
     "NATIVE_LOCALE_LABEL_MATCH": "Provider’s primary region label matches your requested language and region.",
@@ -71,6 +76,7 @@ def _preference(
     tone: str,
     voice: str,
     metadata: list[VoiceMetadata],
+    presentation: CharacterPresentation | None = None,
 ) -> VoicePreference:
     language = language_tag.split("-")[0].lower()
     region = country or next(
@@ -96,6 +102,7 @@ def _preference(
         language=language,
         locale=f"{language}-{region}" if region else None,
         styles=styles,
+        gender=_PRESENTATION_GENDER[presentation] if presentation else None,
     )
 
 
@@ -108,7 +115,12 @@ def _shortlist(repo: Repository, influencer_id: UUID):
     # A region can improve a verified locale match; it never determines gender,
     # ethnicity, personality or eligibility. Explicit voice preferences are data.
     preference = _preference(
-        creator.language, creator.target_country, character.tone, character.voice, voices
+        creator.language,
+        creator.target_country,
+        character.tone,
+        character.voice,
+        voices,
+        character.character_presentation,
     )
     candidates = []
     observed = catalog["observed_at"].astimezone(UTC) if catalog else datetime.now(UTC)
@@ -148,6 +160,10 @@ def _visual_id(repo: Repository, creator) -> UUID | None:
 
 def options(repo: Repository, influencer_id: UUID) -> VoiceOptions:
     creator, catalog, entries, shortlist = _shortlist(repo, influencer_id)
+    character = typed(
+        CharacterConfig,
+        repo.one("character_config_versions", id=creator.character_config_version_id)["payload"],
+    )
     choices = []
     for candidate in shortlist.candidates:
         choices.append(
@@ -161,7 +177,14 @@ def options(repo: Repository, influencer_id: UUID) -> VoiceOptions:
                 preview_available=True,
                 recommended=candidate.voice.voice_id == shortlist.recommended_voice_id,
                 reasons=[REASONS[r] for r in candidate.reasons if r in REASONS],
-                quality_notes=[WARNINGS[w] for w in candidate.warnings if w in WARNINGS],
+                quality_notes=[WARNINGS[w] for w in candidate.warnings if w in WARNINGS]
+                + (
+                    [
+                        "Character presentation is not set; this is a language/style suggestion, not a confirmed identity match."
+                    ]
+                    if character.character_presentation is None
+                    else []
+                ),
             )
         )
     profiles = repo.all("media_profiles", influencer_id=influencer_id)
@@ -186,9 +209,11 @@ def options(repo: Repository, influencer_id: UUID) -> VoiceOptions:
         catalog_version_id=catalog["id"] if catalog else None,
         available=bool(choices),
         notice=(
-            "Recommendations use reviewed voice metadata. Listen here; your first generated narration still needs review."
+            "Recommendations use reviewed voice metadata and the saved character presentation. Listen here; your first generated narration still needs review."
+            if choices and character.character_presentation is not None
+            else "Character presentation is not set. These voices match language and style only; listen and review the identity before choosing."
             if choices
-            else "The platform is preparing voices for this language. You do not need a provider account or voice ID. Contact platform support to refresh the collection."
+            else "No reviewed voice matches this language and saved character presentation. You do not need a provider account or voice ID. The platform needs to refresh compatible voices; no incompatible voice is substituted."
         ),
         recommended_voice_key=choices[0].voice_key if choices else None,
         selection=selection,

@@ -57,10 +57,21 @@ def visual_config(row):
         if hashlib.sha256(path.read_bytes()).hexdigest() != row["font_hashes"][style]:
             raise ConflictError("A configured font has changed; seed a new visual version")
         setattr(config, field, str(path))
-    reference = catalog_path(row["reference_path"]) if row["reference_path"] else None
+    reference = reference_path(row)
     if reference and hashlib.sha256(reference.read_bytes()).hexdigest() != row["reference_sha256"]:
         raise ConflictError("The character reference has changed; seed a new visual version")
     return config, reference
+
+
+def reference_path(row):
+    """Read legacy reviewed catalogue assets or a narrowly bound private creator portrait."""
+    if not row["reference_path"]:
+        return None
+    if row["reference_path"].startswith("private-characters/"):
+        from app.characters.files import reference_path as owned_reference_path
+
+        return owned_reference_path(row)
+    return catalog_path(row["reference_path"])
 
 
 def render_directory(tenant: UUID, render_id: UUID) -> Path:

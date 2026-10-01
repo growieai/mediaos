@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
-from app.models.schemas import StrictModel
+from app.models.schemas import CharacterPresentation, StrictModel
 from app.studio.countries import COUNTRY_CODES
 
 Label = Annotated[str, StringConstraints(min_length=1, max_length=100)]
@@ -21,6 +21,7 @@ class OnboardingDraftRequest(StrictModel):
     name: Label | None = None
     audience: list[Label] = Field(default_factory=list, max_length=8)
     target_country: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")] | None = None
+    character_presentation: CharacterPresentation | None = None
 
     @field_validator("target_country")
     @classmethod
@@ -46,6 +47,7 @@ class OnboardingSuggestion(StrictModel):
     id: Literal["practical", "explainer", "community"]
     label: Label
     name: Label
+    character_presentation: CharacterPresentation
     audience: list[Label] = Field(min_length=1, max_length=8)
     objective: Annotated[str, StringConstraints(min_length=10, max_length=500)]
 
@@ -57,6 +59,7 @@ class OnboardingCharacterDirection(StrictModel):
     character_direction: Annotated[str, StringConstraints(min_length=1, max_length=500)]
     language: Literal["en", "es"]
     target_country: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")] | None
+    character_presentation: CharacterPresentation | None = None
 
     @model_validator(mode="after")
     def bounded_context(self):
@@ -93,10 +96,17 @@ class OnboardingDrafts(StrictModel):
             }:
                 raise ValueError("Character directions must be distinct")
             if (
-                len({(item.target_country, item.language) for item in self.character_directions})
+                len(
+                    {
+                        (item.target_country, item.language, item.character_presentation)
+                        for item in self.character_directions
+                    }
+                )
                 != 1
             ):
-                raise ValueError("Character directions must share the same audience context")
+                raise ValueError(
+                    "Character directions must share the same audience and identity context"
+                )
         return self
 
 
@@ -148,6 +158,7 @@ class CreateInfluencer(StrictModel):
     objective: Objective
     target_country: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")] | None = None
     character_direction: Objective | None = None
+    character_presentation: CharacterPresentation | None = None
 
     @field_validator("target_country")
     @classmethod
@@ -171,6 +182,23 @@ class CreateInfluencer(StrictModel):
             raise ValueError("Studio text must be trimmed plain text without control characters")
         if len(self.audience) != len(set(self.audience)):
             raise ValueError("Audience labels must be unique")
+        return self
+
+
+class UpdateInfluencerIdentity(StrictModel):
+    configuration_version_id: UUID
+    visual_config_version_id: UUID
+    name: Label
+    character_presentation: CharacterPresentation
+    character_direction: Objective | None = None
+
+    @model_validator(mode="after")
+    def bounded_identity_text(self):
+        for value in (self.name, self.character_direction):
+            if value is not None and (
+                value != value.strip() or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            ):
+                raise ValueError("Identity text must be trimmed plain text")
         return self
 
 
@@ -202,6 +230,7 @@ class StudioInfluencer(StrictModel):
     portrait_available: bool
     created_at: datetime
     target_country: str | None = None
+    character_presentation: CharacterPresentation | None = None
 
 
 class CharacterSetup(StrictModel):
@@ -213,6 +242,7 @@ class CharacterSetup(StrictModel):
     persona: str
     visual_policy: str
     direction: str | None
+    character_presentation: CharacterPresentation | None = None
 
     @model_validator(mode="after")
     def reference_status_matches_saved_identity(self):
@@ -252,7 +282,8 @@ class ResearchSetup(StrictModel):
 
 
 class SetupDependencies(StrictModel):
-    character_generation_available: Literal[False] = False
+    character_generation_available: bool = False
+    character_import_available: bool = False
     angle_library_available: Literal[False] = False
     voice_selection_available: bool = False
     live_media_enabled: bool

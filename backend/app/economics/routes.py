@@ -50,11 +50,14 @@ WITH attempts AS (
  WHERE tenant_id=:t AND started_at>=:start
  UNION ALL SELECT skill_run_id,expected_max_cost,'TEXT' FROM video_model_attempts
  WHERE tenant_id=:t AND started_at>=:start
+ UNION ALL SELECT id,expected_max_cost,'MEDIA' FROM character_jobs
+ WHERE tenant_id=:t AND started_at>=:start
 ), paid_attempts AS (
  SELECT DISTINCT skill_run_id FROM attempts WHERE expected_max_cost>0
 ), period_events AS (
- SELECT c.* FROM cost_events c WHERE c.tenant_id=:t AND
+ SELECT c.skill_run_id,c.provider,c.cost FROM cost_events c WHERE c.tenant_id=:t AND
  (c.created_at>=:start OR EXISTS(SELECT 1 FROM paid_attempts a WHERE a.skill_run_id=c.skill_run_id))
+ UNION ALL SELECT id,provider,actual_cost FROM character_jobs WHERE tenant_id=:t AND started_at>=:start
 ), providers AS (
  SELECT provider,count(*) AS events,count(*) FILTER(WHERE cost IS NULL) AS unknown_events,
  coalesce(sum(cost),0) AS known_usd FROM period_events GROUP BY provider
@@ -63,7 +66,7 @@ SELECT
  (SELECT coalesce(sum(cost),0) FROM period_events) AS known_usd,
  (SELECT count(*) FROM period_events WHERE cost IS NULL) AS unknown_events,
  (SELECT count(*) FROM paid_attempts a WHERE NOT EXISTS
- (SELECT 1 FROM cost_events c WHERE c.tenant_id=:t AND c.skill_run_id=a.skill_run_id)) AS unaccounted,
+ (SELECT 1 FROM period_events c WHERE c.skill_run_id=a.skill_run_id)) AS unaccounted,
  (SELECT coalesce(sum(expected_max_cost),0) FROM attempts WHERE kind='MEDIA') AS media_reserved,
  (SELECT coalesce(sum(expected_max_cost),0) FROM attempts WHERE kind='TEXT') AS text_reserved,
  (SELECT coalesce(sum(expected_max_cost),0) FROM attempts) AS combined_reserved,

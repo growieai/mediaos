@@ -34,6 +34,9 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   const generatedRoute = request.method === "GET" && path.length === 6 && path[0] === "generated-visual-runs" && /^[0-9a-f-]{36}$/i.test(path[1]) && path[2] === "preview" && ["IMAGE", "VIDEO"].includes(path[3]) && /^[a-z][a-z0-9_]{0,49}$/.test(path[4]) && /^[0-9a-f]{64}$/.test(path[5]);
   const generatedImage = generatedRoute && path[3] === "IMAGE";
   const generatedVideo = generatedRoute && path[3] === "VIDEO";
+  const exactUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+  const characterCreate = request.method === "POST" && path.length === 4 && path[0] === "studio" && path[1] === "influencers" && exactUuid(path[2]) && path[3] === "character-runs";
+  const characterPreview = request.method === "GET" && path.length === 4 && path[0] === "studio" && path[1] === "character-runs" && exactUuid(path[2]) && path[3] === "portrait";
   if (path[0] === "generated-visual-runs" && path[2] === "preview" && !generatedRoute) return Response.json({ detail: "Invalid generated preview path" }, { status: 400, headers: safeHeaders });
   const query = request.nextUrl.searchParams;
   const exportVideo = videoRoute && query.size === 1 && query.get("export") === "true";
@@ -49,7 +52,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       const part = await reader.read();
       if (part.done) break;
       length += part.value.length;
-      if (length > 262144) { await reader.cancel(); return Response.json({ detail: "Request too large" }, { status: 413, headers: safeHeaders }); }
+      if (length > (characterCreate ? 7 * 1024 * 1024 : 262144)) { await reader.cancel(); return Response.json({ detail: "Request too large" }, { status: 413, headers: safeHeaders }); }
       chunks.push(part.value);
     }
     const bytes = new Uint8Array(length);
@@ -73,7 +76,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     if (filename && ((contentType === "application/zip" && filename.endsWith(".zip")) || (contentType === "image/png" && filename.endsWith(".png")) || (contentType === "video/mp4" && exportVideo && filename.endsWith(".mp4")))) {
       headers["Content-Disposition"] = `attachment; filename="${filename}"`;
     }
-    const limit = contentType === "application/json" ? 16 * 1024 * 1024 : generatedImage ? 20_000_000 : contentType === "image/jpeg" ? 8_000_000 : contentType === "audio/mpeg" ? 12_000_000 : maximumMediaBytes;
+    if (characterPreview && contentType !== "application/json" && contentType !== "image/png") return Response.json({ detail: "Invalid character portrait response" }, { status: 502, headers: safeHeaders });
+    const limit = contentType === "application/json" ? 16 * 1024 * 1024 : characterPreview ? 10 * 1024 * 1024 : generatedImage ? 20_000_000 : contentType === "image/jpeg" ? 8_000_000 : contentType === "audio/mpeg" ? 12_000_000 : maximumMediaBytes;
     const declared = response.headers.get("content-length");
     if (declared && /^\d+$/.test(declared) && Number(declared) > limit) {
       await response.body?.cancel();

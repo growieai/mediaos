@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_REVISION = "0035"
+SCHEMA_REVISION = "0037"
 
 
 class Settings(BaseSettings):
@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     hf_api_key_secret: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
     generated_visual_live_enabled: bool = False
+    character_generation_live_enabled: bool = False
     higgsfield_upload_hosts: str = ""
     higgsfield_public_hosts: str = ""
     higgsfield_output_hosts: str = ""

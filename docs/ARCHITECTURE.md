@@ -295,3 +295,12 @@ the media, generated-visual, text and script reservation ledgers in one database
 unknown when paid attempts have no charge evidence. It does not replace execution budget
 guards, authorize spending, change the $49 plan or enforce a combined monthly profit cap.
 See [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md).
+
+## First character reference
+
+The character service handles identity setup before a story exists. Typed import and
+explicit bounded Gemini portrait execution produce a private immutable candidate, not
+factual evidence or a fabricated content workflow. Guarded human review binds exact bytes
+to a new current visual revision. Voice, renderer and speaking-video consumers retain their
+current ownership and revision checks. The job ledger joins operational cost projections.
+See [character references](CHARACTER_REFERENCES.md) for persistence, recovery and limitations.

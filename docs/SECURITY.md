@@ -331,3 +331,23 @@ Downloads are bounded and fully probed/decoded before the private, content-hashe
 served. IDs and provider URLs are absent from choice responses; preview transport remains
 authenticated and same-origin. Cache files are not publishing artifacts or factual evidence.
 Internal economics endpoints require ADMIN and cannot mutate billing/provider policies.
+
+## Character appearance boundary (0036–0037)
+
+Names never establish presentation or voice gender. Explicit presentation constraints
+are checked again by the guarded database voice-selection function. Identity edits
+require exact current owned character and visual revisions; old approvals do not transfer.
+
+Portrait import accepts bounded image bytes rather than paths or URLs. Full raster decoding,
+dimension limits, metadata removal, content hashing and private owned storage precede review.
+The authenticated portrait route exposes only bounded PNG bytes. Approval rechecks those
+bytes and exact current revisions and requires an approver's recorded identity checks.
+Ingress, console and API allow a 7 MiB body only for the exact UUID-shaped character-create
+POST route. All other paths and methods keep their existing 256 KB limit. The exception
+does not expand direct API CIDRs or bypass session, tenant or operator authorization.
+
+Paid portrait generation defaults off and requires platform-reviewed prices, an enabled
+spending policy and an explicit maximum reservation. Customer administrators cannot author
+provider prices. Unknown outcomes retain reservations and cannot trigger a replacement paid
+call. No new provider or publishing capability is activated by deployment. See
+[character references](CHARACTER_REFERENCES.md) for the complete contract.

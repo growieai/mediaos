@@ -18,6 +18,7 @@ from app.studio.schemas import (
     SourceDraftRequest,
     StudioInfluencer,
     StudioOverview,
+    UpdateInfluencerIdentity,
 )
 from app.studio.service import (
     categories,
@@ -26,6 +27,7 @@ from app.studio.service import (
     influencers,
     overview,
     portrait,
+    update_identity,
 )
 from app.studio.setup import influencer_setup
 from app.studio.source_drafts import source_draft
@@ -97,3 +99,13 @@ def get_portrait(influencer_id: UUID, ctx: Annotated[Context, Depends(authentica
             media_type="image/png",
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
+
+
+@router.post("/influencers/{influencer_id}/identity", response_model=StudioInfluencer)
+async def revise_identity(
+    influencer_id: UUID,
+    request: Request,
+    ctx: Annotated[Context, Depends(authenticated)],
+):
+    data = await body_as(request, UpdateInfluencerIdentity)
+    return update_identity(ctx.tenant, ctx.token, influencer_id, data, request.state.correlation_id)

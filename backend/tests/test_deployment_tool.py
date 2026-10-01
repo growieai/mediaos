@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 from email.message import Message
@@ -534,3 +535,107 @@ def test_ingress_exposes_console_login_but_keeps_raw_api_network_restricted():
     assert caddy.index("handle @provider_get {") < caddy.index("handle @direct_api {")
     assert caddy.index("handle @provider_post {") < caddy.index("handle @direct_api {")
     assert "\t\tmethod POST\n\t\tpath /v1/social/webhook /v1/billing/paddle/webhook\n" in caddy
+
+
+def character_body_matchers():
+    """Read the actual compound matchers rather than a separate test route pattern."""
+    caddy = (ROOT / "deploy/Caddyfile").read_text()
+    blocks = {}
+    for name in ("character_upload", "standard_body"):
+        match = re.search(rf"(?ms)^\t@{name} \{{\n(.*?)^\t\}}", caddy)
+        assert match is not None, f"Missing scoped request-body matcher: {name}"
+        lines = [line.strip() for line in match[1].splitlines() if line.strip()]
+        if name == "standard_body":
+            # Negate the complete method AND path match, not either component alone.
+            assert lines[0] == "not {" and lines[-1] == "}"
+            lines = lines[1:-1]
+        assert len(lines) == 2
+        methods = [line.split()[1:] for line in lines if line.startswith("method ")]
+        expressions = []
+        for line in lines:
+            if line.startswith("path_regexp "):
+                expression = line.split(maxsplit=2)[2]
+                expressions.append(
+                    json.loads(expression) if expression.startswith('"') else expression
+                )
+        assert methods == [["POST"]] and len(expressions) == 1
+        blocks[name] = expressions[0]
+    assert blocks["character_upload"] == blocks["standard_body"]
+    return caddy, re.compile(blocks["character_upload"])
+
+
+def test_ingress_portrait_exception_retains_the_standard_request_limit():
+    caddy, _ = character_body_matchers()
+    scoped_limits = re.findall(
+        r"(?m)^[ \t]*request_body[ \t]+(@[a-z_]+)[ \t]*\{\n"
+        r"[ \t]*max_size[ \t]+([^\s]+)\n[ \t]*\}",
+        caddy,
+    )
+    assert sorted(scoped_limits) == [
+        ("@character_upload", "7MiB"),
+        ("@standard_body", "256KB"),
+    ]
+    # No unscoped or third body limiter may override either mutually exclusive branch.
+    assert len(re.findall(r"(?m)^[ \t]*request_body\b", caddy)) == 2
+
+
+@pytest.mark.parametrize("prefix", ["/api/internal", "/v1"])
+@pytest.mark.parametrize(
+    "influencer_id",
+    ["5ab3a4bc-b909-43ad-a1f5-303fb09a65a4", "5AB3A4BC-B909-43AD-A1F5-303FB09A65A4"],
+)
+def test_ingress_larger_portrait_limit_accepts_only_exact_post_routes(prefix, influencer_id):
+    _, expression = character_body_matchers()
+    path = f"{prefix}/studio/influencers/{influencer_id}/character-runs"
+    assert expression.search(path) is not None
+
+
+@pytest.mark.parametrize("prefix", ["/api/internal", "/v1"])
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "not-a-uuid/character-runs",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65ag/character-runs",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65a/character-runs",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65a40/character-runs",
+        "5ab3a4bcb90943ada1f5303fb09a65a4/character-runs",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/character-runs/",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/character-runs/extra",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/character-runs-extra",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/identity",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/voice-options",
+        "5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/extra/character-runs",
+    ],
+)
+def test_ingress_other_paths_keep_the_standard_body_limit(prefix, suffix):
+    _, expression = character_body_matchers()
+    assert expression.search(f"{prefix}/studio/influencers/{suffix}") is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/v1/workflow-runs",
+        "/v1/social/webhook",
+        "/v1/billing/paddle/webhook",
+        "/api/internal/studio/influencers",
+        "/api/internal/studio/character-runs/5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/review",
+        "/prefix/v1/studio/influencers/5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/character-runs",
+        "/api/studio/influencers/5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/character-runs",
+        "/v2/studio/influencers/5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/character-runs",
+    ],
+)
+def test_ingress_portrait_limit_does_not_expand_to_other_api_endpoints(path):
+    _, expression = character_body_matchers()
+    assert expression.search(path) is None
+
+
+@pytest.mark.parametrize("prefix", ["/api/internal", "/v1"])
+@pytest.mark.parametrize("method", ["GET", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
+def test_ingress_non_post_portrait_requests_keep_the_standard_body_limit(prefix, method):
+    _, expression = character_body_matchers()
+    path = f"{prefix}/studio/influencers/5ab3a4bc-b909-43ad-a1f5-303fb09a65a4/character-runs"
+    upload_branch = method == "POST" and expression.search(path) is not None
+    standard_branch = not upload_branch
+    assert not upload_branch
+    assert standard_branch

@@ -11,7 +11,7 @@ from .schemas import (
     VoiceShortlist,
 )
 
-RECOMMENDATION_VERSION = "voice-metadata-shortlist-v1"
+RECOMMENDATION_VERSION = "voice-metadata-shortlist-v2"
 _LANGUAGES = {
     "english": "en",
     "spanish": "es",
@@ -47,6 +47,10 @@ def _words(value: str) -> set[str]:
 def _candidate(
     voice: VoiceMetadata, preference: VoicePreference, catalog: CatalogResult
 ) -> VoiceRecommendation | None:
+    # Presentation is explicit versioned creator data, never guessed from names,
+    # country or portraits. A better locale score cannot override this gate.
+    if preference.gender is not None and voice.gender != preference.gender:
+        return None
     if (
         voice.availability == "UNAVAILABLE"
         or voice.safety_control not in (None, "NONE")

@@ -17,6 +17,19 @@ words. It keeps a stable recommended default and explains the metadata behind th
 Country can improve a language/region match; it does not supply ethnicity, gender, personality
 or permission. The current setup does not infer a gender preference from a name or persona.
 
+The explicit saved fictional `character_presentation` is a hard compatibility gate before
+language, region and style ranking. Masculine profiles require provider metadata labelled
+`male`, feminine profiles require `female`, and neutral profiles require `neutral`. Unknown
+or conflicting metadata cannot fill an explicitly matched shortlist. An empty compatible
+collection explains that the platform must prepare more voices; it never substitutes an
+incompatible voice for a better accent match. Legacy profiles without a declared presentation
+retain language/style suggestions with a visible warning that an identity match is unconfirmed.
+The deterministic recommendation skill is versioned as `voice-metadata-shortlist-v2`.
+Migration `0036` repeats the compatibility check inside the guarded database selection and
+new-media validation, so an operator cannot bypass it by submitting another catalogue key.
+An identity edit creates new exact character/visual revisions and invalidates the old voice
+selection; existing media retains its historical profile.
+
 Listen to the existing samples in the application, accept the recommended default or choose
 another voice, then click **Save voice & continue**. The application saves and rechecks the
 exact selection before moving to topics. A current saved selection continues without another
@@ -38,7 +51,8 @@ the chooser and new-media database guards authoritatively reject stale profiles.
 
 The saved selection creates a versioned media profile using the exact maintenance-reviewed
 voice, speech model and USD rate card. It records an immutable, zero-cost selection event under
-`voice-metadata-shortlist-v1`. Choosing a voice does not synthesize speech, reserve a paid
+`voice-metadata-shortlist-v2` for new selections. Historical v1 selections remain unchanged.
+Choosing a voice does not synthesize speech, reserve a paid
 generation, approve an audition or approve a finished video. Old media retains its pinned
 voice/profile; changing the selection does not rewrite it.
 

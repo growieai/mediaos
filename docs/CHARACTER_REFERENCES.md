@@ -1,0 +1,94 @@
+# Owned character appearance
+
+Character setup now has a concrete first portrait boundary. A creator can import an
+original or authorized PNG, JPEG or WebP, or explicitly request one fictional adult
+portrait from Gemini when the platform has activated that capability. The current
+implementation is one portrait, not a generated and reviewed multi-angle library.
+Country and language describe targeting. They do not infer ethnicity or appearance.
+An explicit saved presentation and optional direction are part of the pinned profile.
+
+## Candidate, review and reference
+
+`POST /v1/studio/influencers/{id}/character-runs` requires an operator, the exact current
+character and visual revisions, and a tenant-scoped idempotency key. `UPLOAD` accepts
+base64 raster bytes. `GENERATE` accepts an explicit maximum USD reservation and no
+image bytes. Caller paths and remote image URLs are never accepted.
+
+Imports are fully decoded and normalized into a private PNG after ownership checks.
+The source must fit 5 MB and have dimensions between 512 and 4096 pixels; animations,
+unsupported formats and invalid images are rejected. Normalized bytes fit 10 MB and
+are addressed by SHA-256 below `MEDIA_STORAGE_PATH/characters/<tenant>/<influencer>`.
+Atomic create preserves existing bytes, and reads reject symlinks, junctions and a
+changed checksum. Image metadata is removed. The first candidate is available only
+through an authenticated owned portrait endpoint.
+
+The production ingress, authenticated console proxy and API permit at most 7 MiB for
+POSTs to the exact UUID-shaped character-create route. This accommodates base64 for a
+5 MB import. Other request paths and methods retain their existing 256 KB limit.
+Ingress accepts both the same-origin console prefix and the operator-only direct API
+prefix; this size exception does not change authentication or direct API access policy.
+
+A candidate reaches `AWAITING_APPROVAL`; this does not configure a usable reference.
+`POST /v1/studio/character-runs/{id}/review` requires an approver and the exact manifest
+hash. Approval records checks for an original or authorized identity, the intended
+identity/presentation, clearly adult appearance and no text or logos. The service
+rechecks the private bytes. The guarded database function checks current ownership,
+both configuration revisions and newer candidates. Only then does it append a new
+immutable `visual_config_versions` revision. Rejection preserves the previous reference.
+
+The narrowly scoped `private-characters/<tenant>/<influencer>/<sha>.png` marker must
+repeat the visual row's ownership and hash. Renderer, portrait preview and speaking
+video resolve those exact bytes; no global reference is copied onto another influencer.
+A new visual revision makes the old voice binding and dependent media non-current.
+Content, visual, script, media and social publishing approvals remain separate.
+No angle coverage is claimed by this first portrait checkpoint.
+
+## Paid generation and recovery
+
+`CHARACTER_GENERATION_LIVE_ENABLED=false` remains the default. Funding Gemini or
+installing an API key does not activate generation. Execution needs a current
+platform-maintained character generation price policy, an enabled unexpired media
+spending policy and the caller's explicit maximum. Enrolled customer administrators
+cannot define platform prices; sandbox billing cannot authorize paid provider work.
+
+The initial portrait uses the existing pinned `gemini-3.1-flash-image`, one image,
+9:16/1K request and typed raster/usage response. It has a separate no-reference input
+schema; existing reference-conditioned story cutaways retain their required identity
+image. The model metadata GET occurs before any paid reservation. See the official
+[image-generation guide](https://ai.google.dev/gemini-api/docs/image-generation) and
+[generateContent contract](https://ai.google.dev/api/generate-content).
+
+`POST /v1/studio/character-runs/{id}/execute` commits a single immutable attempt and its
+reservation before the paid call. The reviewed conservative ceiling is at least USD
+4.20, matching the existing bounded model-capacity assumption. This is a retained
+upper-bound reservation, not a price promise or an observed bill. Character, speech,
+presenter and generated-cutaway attempts share the same tenant lock and UTC-day ceiling.
+
+`POST /v1/studio/character-runs/{id}/resume-free` can recover an already submitted
+attempt's local receipt; it cannot start an unsubmitted generation. Paid requests are
+never automatically replayed. A missing receipt after interruption or an ambiguous
+submission enters `UNKNOWN_OUTCOME`, retains its reservation and blocks replacement
+paid work for that influencer until reconciliation. A successful paid response after
+an identity change still saves its pinned result and usage, but reaches
+`BLOCKED / STALE_IDENTITY` and cannot configure the revised influencer.
+
+## Persistence and operations
+
+Migration `0037` adds `character_generation_policies`, `character_runs`, `character_jobs`,
+`character_approvals` and `character_events`. All tenant records have forced RLS and
+runtime SELECT-only table grants. Guarded functions own mutations, currentness and
+approval; immutable receipts and a monotonic candidate sequence preserve lineage.
+
+Character setup is a distinct operational subject before any story exists. Its job
+ledger records the skill identifier/version, schema and prompt versions, provider/model,
+attempt, typed input hash, start/end, latency, status, failure, usage, reservation and
+actual cost. It does not fabricate a source snapshot or content WorkflowRun to satisfy
+the existing story ledger's required ownership. Deterministic upload costs are zero.
+Paid actual charges remain unknown unless authoritative charge evidence exists.
+The unit-economics observations endpoint includes these reservations and unknown costs;
+it cannot report the known subtotal as a complete bill.
+
+Back up the private files and database together. A host-local synchronous worker and
+manual reconciliation are operating limitations, not a multi-host durable asset service.
+Recorded HTTP/synthetic image tests verify contracts; they do not demonstrate a real
+paid portrait, consistent character angles, finished video quality or publication.

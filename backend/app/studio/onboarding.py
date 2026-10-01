@@ -5,6 +5,7 @@ from typing import Literal
 
 from app.config import get_settings
 from app.db.repository import Repository
+from app.models.schemas import CharacterPresentation
 from app.services.workflows import ConflictError
 from app.studio.schemas import (
     OnboardingCharacterDirection,
@@ -174,6 +175,39 @@ _DIRECTIONS: dict[str, dict[str, CategoryDirection]] = {
     },
 }
 
+# Authored fictional identity suggestions, not demographic classification. A
+# target country chooses editable name examples; it never implies ethnicity or
+# decides presentation. Each preview explicitly carries its design selection.
+_PRESENTATIONS: tuple[CharacterPresentation, ...] = ("MASCULINE", "FEMININE", "NEUTRAL")
+_IDENTITY_NAMES: dict[str, dict[CharacterPresentation, tuple[str, str, str]]] = {
+    "IN": {
+        "MASCULINE": ("Arjun", "Aarav", "Rohan"),
+        "FEMININE": ("Ananya", "Aditi", "Meera"),
+        "NEUTRAL": ("Kiran", "Sai", "Devan"),
+    },
+    "ES": {
+        "MASCULINE": ("Álex", "Leo", "Nico"),
+        "FEMININE": ("Alba", "Luz", "Vega"),
+        "NEUTRAL": ("Noa", "Cris", "Dani"),
+    },
+    "DEFAULT": {
+        "MASCULINE": ("Alex", "Leo", "Noah"),
+        "FEMININE": ("Maya", "Mia", "Ava"),
+        "NEUTRAL": ("Morgan", "Riley", "Jamie"),
+    },
+}
+
+
+def _suggested_identity(
+    request: OnboardingDraftRequest, index: int
+) -> tuple[str, CharacterPresentation]:
+    presentation = request.character_presentation or _PRESENTATIONS[index]
+    pool = _IDENTITY_NAMES.get(request.target_country or "")
+    if pool is None:
+        pool = _IDENTITY_NAMES["ES" if request.language == "es" else "DEFAULT"]
+    name_index = index if request.character_presentation else 0
+    return request.name or pool[presentation][name_index], presentation
+
 
 def build_character_directions(
     request: OnboardingDraftRequest,
@@ -221,10 +255,11 @@ def build_character_directions(
                 "Original fictional adult AI creator; never imitate a real person. "
                 + context
                 + styles[index]
-                + " Keep identity consistent across all angles. No ethnicity is inferred from country or language."
+                + " Use the separately saved character presentation consistently across all angles. No ethnicity is inferred from country or language."
             ),
             language=request.language,
             target_country=request.target_country,
+            character_presentation=request.character_presentation,
         )
         for index, identifier in enumerate(identifiers)
     ]
@@ -254,6 +289,7 @@ def build_onboarding_drafts(request: OnboardingDraftRequest) -> OnboardingDrafts
     )[request.tone]
     suggestions = []
     for index, identifier in enumerate(("practical", "explainer", "community")):
+        name, presentation = _suggested_identity(request, index)
         objective = (
             f"Ayudar a {reader} a explorar {direction.topics[index]} con un tono {tone}. "
             "Citar fuentes en las afirmaciones, señalar la incertidumbre y exigir revisión humana antes de publicar."
@@ -266,7 +302,8 @@ def build_onboarding_drafts(request: OnboardingDraftRequest) -> OnboardingDrafts
                 {
                     "id": identifier,
                     "label": labels[index],
-                    "name": request.name or direction.names[index],
+                    "name": name,
+                    "character_presentation": presentation,
                     "audience": audience.copy(),
                     "objective": objective,
                 },

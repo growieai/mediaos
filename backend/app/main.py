@@ -1,4 +1,5 @@
 import logging
+import re
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
@@ -10,6 +11,7 @@ from app.ai.routes import router as ai_router
 from app.api.routes import router
 from app.auth.routes import router as auth_router
 from app.billing.routes import router as billing_router
+from app.characters.routes import router as characters_router
 from app.community.routes import router as community_router
 from app.config import get_settings
 from app.conversion.routes import router as conversion_router
@@ -61,6 +63,13 @@ class RequestBoundary:
             return await self.app(scope, receive, send)
         body = bytearray()
         maximum = get_settings().max_request_bytes
+        # Only the authenticated character-candidate endpoint accepts an image.
+        # Preserve the small default boundary on all other application routes.
+        if scope.get("method") == "POST" and re.fullmatch(
+            r"/v1/studio/influencers/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/character-runs",
+            scope.get("path", ""),
+        ):
+            maximum = 7 * 1024 * 1024
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
@@ -155,6 +164,7 @@ async def failed(request: Request, exc: SkillFailed):
 
 app.include_router(router)
 app.include_router(generated_visuals_router)
+app.include_router(characters_router)
 app.include_router(auth_router)
 app.include_router(billing_router)
 app.include_router(organization_router)

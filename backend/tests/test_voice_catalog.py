@@ -375,7 +375,7 @@ def test_deterministic_three_voice_default_is_stable_across_provider_order():
     assert "STYLE_LABEL_MATCH" in forward.candidates[0].reasons
     assert "GENERATION_RATE_UNKNOWN" in forward.candidates[0].warnings
     assert "GENERATION_ACCESS_UNKNOWN" in forward.candidates[0].warnings
-    assert RECOMMENDATION_VERSION == "voice-metadata-shortlist-v1"
+    assert RECOMMENDATION_VERSION == "voice-metadata-shortlist-v2"
 
 
 def test_exact_language_preview_is_preferred_without_claiming_fallback_audio_language():
@@ -409,7 +409,7 @@ def test_primary_language_always_outranks_all_multilingual_secondary_bonuses(
         "native",
         language="Spanish",
         locale=None,
-        gender=None,
+        gender="female",
         accent=None,
         descriptive=None,
         verified_languages=[{**voice()["verified_languages"][0], "locale": None, "accent": None}]
@@ -467,7 +467,7 @@ def test_primary_language_priority_does_not_claim_other_model_preview_matches():
 def test_primary_locale_always_outranks_all_other_locale_secondary_bonuses(has_verified_preview):
     primary = voice(
         "primary",
-        gender=None,
+        gender="female",
         accent=None,
         descriptive=None,
         verified_languages=[{**voice()["verified_languages"][0], "locale": None, "accent": None}]

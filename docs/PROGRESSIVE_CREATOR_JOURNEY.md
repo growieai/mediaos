@@ -1,7 +1,7 @@
 # Progressive creator journey
 
 The customer path is **Create influencer → Create content → Review and post → Check results**.
-This UI change adds no migration, provider execution or publishing permission.
+The progressive UI does not authorize provider execution or publishing. Identity and portrait checkpoints use migrations 0036 and 0037; see CHARACTER_REFERENCES.md.
 
 ## Customer actions
 
@@ -40,8 +40,9 @@ Leaving the story or changing scope/format clears callbacks and advisory progres
 
 ## Actual deployment limits
 
-- Automatic character creation and a self-service angle library remain unavailable. A missing
-  portrait offers an explicit text-story path while preserving face/voice generation guards.
+- Reviewed portrait import is available. Gemini first-portrait creation is implemented behind
+  provider, price and spending gates; it is not enabled merely by creating a profile. A complete
+  angle library remains unavailable. A missing portrait keeps images and video blocked.
 - Automatic topics require reviewed category/country/source coverage; arbitrary niches do not
   receive fabricated topics. Mock writing is labelled; no model call is implied by a suggestion.
 - Hosted live media and paid generation remain disabled. Current providers, reviewed rates,

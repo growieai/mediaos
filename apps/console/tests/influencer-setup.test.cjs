@@ -10,7 +10,7 @@ function saved() { return { schema_version: 1, influencer_id: creator.id, config
 function setup(handler = () => saved(), extra = {}) {
   const calls = [], topics = [], channels = [], insights = [];
   const props = { session, creator, onClose() {}, onTopics: () => topics.push(creator.id), onChannels: () => channels.push(creator.id), onInsights: () => insights.push(creator.id), ...extra };
-  const component = load("studio/InfluencerSetup.tsx", { "./VoiceChoices": { default: VoiceChoices }, "./CreatorWizard": { targetCountries: ["IN", "ES"] }, "./types": { request: async (...args) => { calls.push(args); return handler(...args); } }, "./Avatar": { default: () => null }, "./Icons": { default: () => null }, "./Modal": { default: () => null } });
+  const component = load("studio/InfluencerSetup.tsx", { "./CharacterStudio": { default: () => null }, "./VoiceChoices": { default: VoiceChoices }, "./CreatorWizard": { targetCountries: ["IN", "ES"] }, "./types": { request: async (...args) => { calls.push(args); return handler(...args); } }, "./Avatar": { default: () => null }, "./Icons": { default: () => null }, "./Modal": { default: () => null } });
   return { host: mount(component, props), props, calls, topics, channels, insights };
 }
 function button(host, name) { const node = elements(host.tree).find(item => item.type === "button" && text(item).trim() === name); assert.ok(node, name); return node; }

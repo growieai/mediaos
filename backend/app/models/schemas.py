@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 ShortText = Annotated[str, StringConstraints(min_length=1, max_length=2000)]
+CharacterPresentation = Literal["MASCULINE", "FEMININE", "NEUTRAL"]
 
 
 class StrictModel(BaseModel):
@@ -127,6 +128,10 @@ class CommunityPolicy(StrictModel):
 
 class CharacterConfig(StrictModel):
     schema_version: Literal[1] = 1
+    character_presentation: CharacterPresentation | None = None
+    character_direction: Annotated[str, StringConstraints(min_length=1, max_length=500)] | None = (
+        None
+    )
     persona: str
     voice: str
     visual_policy: str

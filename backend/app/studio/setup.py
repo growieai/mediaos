@@ -7,6 +7,7 @@ from uuid import UUID
 
 from app.config import get_settings
 from app.db.repository import Repository
+from app.media.files import MediaFileError
 from app.media.schemas import MediaProfile
 from app.models.schemas import CharacterConfig
 from app.services.workflows import ConflictError, typed
@@ -54,11 +55,13 @@ def influencer_setup(repo: Repository, influencer_id: UUID) -> InfluencerSetup:
         try:
             portrait(repo, influencer_id)
             has_reference = True
-        except (ConflictError, LookupError, OSError):
+        except (ConflictError, LookupError, OSError, MediaFileError):
             # A missing or changed file is a prerequisite failure, never a usable identity.
             pass
     registrations = repo.all("studio_creations", influencer_id=influencer_id)
-    direction = registrations[0]["payload"].get("character_direction") if registrations else None
+    direction = character.character_direction or (
+        registrations[0]["payload"].get("character_direction") if registrations else None
+    )
     profiles = repo.all("media_profiles", influencer_id=influencer_id)
     latest_voice = max(profiles, key=lambda row: row["version"]) if profiles else None
     voice_payload = typed(MediaProfile, latest_voice["payload"]) if latest_voice else None
@@ -95,6 +98,9 @@ def influencer_setup(repo: Repository, influencer_id: UUID) -> InfluencerSetup:
             f"creator target ({creator.target_country})."
         )
     settings = get_settings()
+    from app.characters.service import dependencies as character_dependencies
+
+    appearance = character_dependencies(repo)
     return InfluencerSetup(
         influencer_id=creator.id,
         configuration_version_id=creator.character_config_version_id,
@@ -111,6 +117,7 @@ def influencer_setup(repo: Repository, influencer_id: UUID) -> InfluencerSetup:
             persona=character.persona,
             visual_policy=character.visual_policy,
             direction=direction,
+            character_presentation=character.character_presentation,
         ),
         voice=VoiceSetup(
             status="CONFIGURED" if current_voice else "NOT_CONFIGURED",
@@ -125,6 +132,8 @@ def influencer_setup(repo: Repository, influencer_id: UUID) -> InfluencerSetup:
             notice=research_notice,
         ),
         dependencies=SetupDependencies(
+            character_generation_available=appearance.generation_available,
+            character_import_available=appearance.import_available,
             voice_selection_available=options(repo, influencer_id).available,
             live_media_enabled=settings.media_live_enabled,
             elevenlabs_configured=bool(

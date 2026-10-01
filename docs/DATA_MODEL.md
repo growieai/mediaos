@@ -372,3 +372,17 @@ it continues to reject arbitrary customer prices and operating ceilings. New med
 current catalogue selection. Existing media/job execution retains its historical rate card
 and existing 30-day price review/currentness/approval rules; a changed character is blocked
 before a new job. No voice choice grants human media approval.
+
+## Character identity and first portrait (0036–0037)
+
+Optional explicit character presentation and direction belong to immutable configuration.
+`studio_identity_revisions` records guarded edits against exact prior character/visual
+revisions. Changed presentation or direction clears the new reference binding; a name-only
+edit preserves its owned bytes. Historical stories and approvals remain unchanged.
+
+`character_generation_policies`, `character_runs`, `character_jobs`, `character_approvals`
+and `character_events` have forced tenant RLS and runtime SELECT-only table grants.
+Candidates pin current configuration and an immutable normalized PNG manifest. Exact
+human approval appends a visual configuration revision, invalidating prior voice bindings.
+Job telemetry records reservations separately from observed costs. See
+[character references](CHARACTER_REFERENCES.md) for recovery and storage boundaries.

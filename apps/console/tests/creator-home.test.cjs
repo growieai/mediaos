@@ -15,7 +15,7 @@ function exported(file, imports) {
 }
 const icons = { default: () => null };
 const types = exported("types.ts", {});
-const setupHelpers = exported("InfluencerSetup.tsx", { react: {}, "react/jsx-runtime": {}, "./Avatar": icons, "./Icons": icons, "./Modal": icons, "./VoiceChoices": icons, "./CreatorWizard": { targetCountries: ["ES", "IN"] }, "./types": types });
+const setupHelpers = exported("InfluencerSetup.tsx", { react: {}, "react/jsx-runtime": {}, "./Avatar": icons, "./Icons": icons, "./Modal": icons, "./CharacterStudio": { default: () => null }, "./VoiceChoices": icons, "./CreatorWizard": { targetCountries: ["ES", "IN"] }, "./types": types });
 function data(rows = [creator], runs = []) { return { influencers: rows, overview: { workflows: runs }, creationEnabled: true }; }
 function run(state = "AWAITING_APPROVAL", row = creator, n = 9) { return { id: id(n), influencer_id: row.id, state, title: "Exact saved story", updated_at: "2026-10-01T00:00:00Z", asset_version_id: id(10), research_version_id: id(11), qa_report_id: id(12) }; }
 function view(handler = () => saved(), extra = {}) {

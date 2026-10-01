@@ -271,6 +271,23 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
     if (!current || current.character_config_version_id !== creator.character_config_version_id || current.visual_config_version_id !== creator.visual_config_version_id) return;
     setSetupStage(stage); setCreatorDetail(current);
   }
+  async function identityChanged(updated: Influencer, nextStage: InfluencerSetupStage) {
+    const captured = renderedScope; const original = creatorDetail;
+    if (!captured || !original || !journeyActive(original.id) || updated.id !== original.id || updated.mission_id !== original.mission_id || !replacementContext.current.operator) return;
+    const next = await loadStudio(captured.session, captured.controller.signal);
+    if (scope.current !== captured || captured.controller.signal.aborted || !journeyActive(original.id)) return;
+    const saved = next.influencers.find(row => row.id === updated.id);
+    if (!saved || saved.character_config_version_id !== updated.character_config_version_id || saved.visual_config_version_id !== updated.visual_config_version_id || saved.influencer_version_id !== updated.influencer_version_id) throw new Error("The saved identity changed again. Refresh the library before continuing.");
+    setData(next); setSetupStage(nextStage); setCreatorDetail(saved); setMessageIsError(false); setMessage(`${saved.name}’s identity is saved. Continue from the current appearance and voice.`);
+  }
+  async function appearanceChanged(visualVersionId: string) {
+    const captured = renderedScope; const original = creatorDetail;
+    if (!captured || !original || !journeyActive(original.id) || !replacementContext.current.operator) return;
+    const saved = await request<Influencer>(captured.session, `studio/influencers/${original.id}`, "GET", undefined, captured.controller.signal);
+    if (scope.current !== captured || captured.controller.signal.aborted || !journeyActive(original.id)) return;
+    if (saved.id !== original.id || saved.character_config_version_id !== original.character_config_version_id || saved.visual_config_version_id !== visualVersionId || !saved.portrait_available) throw new Error("The approved portrait is not the current usable reference. Refresh the library before continuing.");
+    await identityChanged(saved, "Voice");
+  }
   function journeyStory(run: Workflow) {
     if (!journeyActive(run.influencer_id)) return;
     const current = journeyContext.current.runs.find(row => row.id === run.id && row.influencer_id === run.influencer_id);
@@ -342,6 +359,6 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
     {session && composer !== null && <SourceComposer key={`composer:${scopeId}:${composer}`} session={session} creators={creators} initialCreatorId={composer} mockMode={data?.overview.capabilities?.ai_mode === "mock"} onClose={() => setComposer(null)} onCreated={createdRun}/>}
     {session && selected && <ContentDetail key={`detail:${scopeId}:${selected.id}:${selectedView}`} session={session} initialRun={selected} initialView={selectedView} initialFormat={selectedFormat} onInsights={() => { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted || replacementContext.current.selected?.id !== selected.id) return; setActiveCreatorId(selected.influencer_id); setSelected(null); changePage("Insights"); }} creator={creators.find(creator => creator.id === selected.influencer_id)} roles={roles} onClose={() => setSelected(null)} onChange={refresh} onReplace={operator && creators.some(creator => creator.id === selected.influencer_id) ? replaceSelectedStory : undefined}/>}
     {session && discovery && <Discovery key={`discovery:${scopeId}`} session={session} creators={creators.filter(creator => creator.opportunity_discovery)} operator={operator} onClose={() => setDiscovery(false)} onCreated={createdRun}/>}
-    {session && creatorDetail && <InfluencerSetup key={`identity:${scopeId}:${creatorDetail.id}`} session={session} creator={creatorDetail} canEditVoice={operator} initialStage={setupStage} onClose={() => { setCreatorDetail(null); if (renderedScope && scope.current === renderedScope && !renderedScope.controller.signal.aborted) void refresh().catch(() => {}); }} onTopics={() => { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted || replacementContext.current.session !== session || !replacementContext.current.creators.some(item => item.id === creatorDetail.id)) return; const id = creatorDetail.id; setCreatorDetail(null); content(id); }} onChannels={() => { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted) return; setActiveCreatorId(creatorDetail.id); setCreatorDetail(null); changePage("Channels"); }} onInsights={() => { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted) return; setActiveCreatorId(creatorDetail.id); setCreatorDetail(null); changePage("Insights"); }}/>}
+    {session && creatorDetail && <InfluencerSetup key={`identity:${scopeId}:${creatorDetail.id}`} session={session} creator={creatorDetail} canEditVoice={operator} canApprove={roles.some(role => ["APPROVER", "ADMIN"].includes(role))} initialStage={setupStage} onIdentitySaved={updated => identityChanged(updated, "Character")} onAppearanceSaved={appearanceChanged} onClose={() => { setCreatorDetail(null); if (renderedScope && scope.current === renderedScope && !renderedScope.controller.signal.aborted) void refresh().catch(() => {}); }} onTopics={() => { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted || replacementContext.current.session !== session || !replacementContext.current.creators.some(item => item.id === creatorDetail.id)) return; const id = creatorDetail.id; setCreatorDetail(null); content(id); }} onChannels={() => { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted) return; setActiveCreatorId(creatorDetail.id); setCreatorDetail(null); changePage("Channels"); }} onInsights={() => { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted) return; setActiveCreatorId(creatorDetail.id); setCreatorDetail(null); changePage("Insights"); }}/>}
   </div>;
 }

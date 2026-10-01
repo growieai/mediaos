@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.db.repository import Repository, transaction
 from app.models.schemas import CharacterConfig
 from app.rendering.schemas import VisualConfig
-from app.rendering.service import catalog_path, checked_bytes
+from app.rendering.service import catalog_path, checked_bytes, reference_path
 from app.services.workflows import ConflictError
 from app.studio.schemas import (
     CategoryCatalog,
@@ -21,6 +21,7 @@ from app.studio.schemas import (
     StudioInfluencer,
     StudioOverview,
     StudioWorkflow,
+    UpdateInfluencerIdentity,
 )
 
 
@@ -69,6 +70,7 @@ def influencer(repo: Repository, influencer_id: UUID) -> StudioInfluencer:
         portrait_available=bool(visual and visual["reference_path"]),
         created_at=item["created_at"],
         target_country=registration["payload"].get("target_country") if registration else None,
+        character_presentation=character.character_presentation,
     )
 
 
@@ -79,7 +81,13 @@ def portrait(repo: Repository, influencer_id: UUID) -> bytes:
     if not visual or not visual["reference_path"]:
         raise LookupError("No approved character reference is configured")
     data = checked_bytes(
-        catalog_path(visual["reference_path"]), visual["reference_sha256"], 10_000_000
+        (
+            reference_path(visual)
+            if visual["reference_path"].startswith("private-characters/")
+            else catalog_path(visual["reference_path"])
+        ),
+        visual["reference_sha256"],
+        10_000_000,
     )
     try:
         with Image.open(io.BytesIO(data)) as image:
@@ -176,4 +184,36 @@ def create_influencer(
             },
         ).scalar_one()
         # Validate both stored configurations before committing the atomic creation.
+        return influencer(repo, result)
+
+
+def update_identity(
+    tenant: UUID,
+    token: str,
+    influencer_id: UUID,
+    request: UpdateInfluencerIdentity,
+    correlation_id: UUID,
+) -> StudioInfluencer:
+    if not get_settings().enable_external_creators:
+        raise ConflictError("Creator studio editing is disabled by the server")
+    with transaction(tenant, token) as repo:
+        repo.require("OPERATOR")
+        result = repo.connection.execute(
+            text(
+                "SELECT studio_update_identity(:i,:cfg,:visual,CAST(:payload AS jsonb),:correlation)"
+            ),
+            {
+                "i": influencer_id,
+                "cfg": request.configuration_version_id,
+                "visual": request.visual_config_version_id,
+                "payload": json.dumps(
+                    request.model_dump(
+                        mode="json",
+                        exclude={"configuration_version_id", "visual_config_version_id"},
+                        exclude_none=True,
+                    )
+                ),
+                "correlation": correlation_id,
+            },
+        ).scalar_one()
         return influencer(repo, result)

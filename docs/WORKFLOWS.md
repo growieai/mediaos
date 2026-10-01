@@ -391,3 +391,13 @@ stops at `AWAITING_APPROVAL`. Exact motion review produces `APPROVED` for the vi
 The existing parent compositor then reuses exact speech, captions, factual overlays and disclosure,
 and requires the existing final media QA and human approval. Stale, rejected, blocked or unknown
 visual dependencies cannot be composed or approved downstream. See [details](GENERATED_VISUALS.md).
+
+## Reviewed character setup (0036–0037)
+
+Explicit presentation and editable country-local name suggestions → guarded identity creation
+or correction → imported or explicitly generated first portrait candidate → exact human
+appearance review → new current visual reference → compatible curated voice → sourced topics.
+Changing presentation or direction requires a new portrait; changing identity or its reference
+requires a new voice binding. Content, script, final-media and publishing approvals remain
+separate. Free recovery cannot replay a paid portrait submission. See
+[character references](CHARACTER_REFERENCES.md).

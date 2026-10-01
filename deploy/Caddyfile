@@ -26,7 +26,22 @@
 		Content-Security-Policy "frame-ancestors 'none'"
 		X-Frame-Options DENY
 	}
-	request_body {
+	# A 5 MB portrait expands in base64. Keep the exception limited to the
+	# exact authenticated character-create routes; the API/proxy recheck it.
+	@character_upload {
+		method POST
+		path_regexp character_upload "^/(api/internal|v1)/studio/influencers/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/character-runs$"
+	}
+	@standard_body {
+		not {
+			method POST
+			path_regexp standard_upload "^/(api/internal|v1)/studio/influencers/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/character-runs$"
+		}
+	}
+	request_body @character_upload {
+		max_size 7MiB
+	}
+	request_body @standard_body {
 		max_size 256KB
 	}
 

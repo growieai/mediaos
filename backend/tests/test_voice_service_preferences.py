@@ -1,7 +1,14 @@
 """Saved voice and language drive metadata matching without demographic guesses."""
 
+import pytest
+
 from app.voices.schemas import VoiceMetadata
 from app.voices.service import _preference
+
+
+@pytest.fixture(scope="session", autouse=True)
+def database():
+    yield None
 
 
 def metadata():

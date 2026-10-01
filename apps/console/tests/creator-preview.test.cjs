@@ -248,3 +248,63 @@ test("a captured character choice cannot change a new country preview", async ()
   change(host, "Target country", "IN"); await host.settle(); stale(); host.render();
   assert.equal(field(host, "Character direction").props.value, characterDrafts("IN").character_directions[0].character_direction);
 });
+
+function identityDrafts(payload) {
+  const indian = payload.target_country === "IN";
+  const names = indian ? { MASCULINE: "Arjun", FEMININE: "Ananya", NEUTRAL: "Kiran" } : { MASCULINE: "Alex", FEMININE: "Maya", NEUTRAL: "Morgan" };
+  const choices = ["MASCULINE", "FEMININE", "NEUTRAL"];
+  return { ...characterDrafts(payload.target_country, payload.language), suggestions: ["practical", "explainer", "community"].map((id, index) => {
+    const presentation = payload.character_presentation ?? choices[index];
+    return { id, label: id, name: payload.name ?? names[presentation], character_presentation: presentation, audience: ["Curious learners"], objective: `Help curious learners explore ${id} ideas with sources and human review.` };
+  }) };
+}
+function contextualIdentities(_session, endpoint, _method, payload) { return endpoint === "studio/onboarding-drafts" ? identityDrafts(payload) : undefined; }
+
+test("changing the target from a saved US preview to India replaces automatic Alex with Arjun", async () => {
+  const { host, calls } = setup(contextualIdentities, { chooseCountry: false });
+  change(host, "Target country", "US"); await host.settle();
+  assert.equal(field(host, "Creator name").props.value, "Alex");
+  change(host, "Target country", "IN"); await host.settle();
+  const latest = previews(calls).at(-1)[3];
+  assert.equal(latest.target_country, "IN"); assert.equal("name" in latest, false);
+  assert.equal(field(host, "Creator name").props.value, "Arjun");
+  assert.equal(field(host, "Character presentation").props.value, "MASCULINE");
+  submit(host, 0); await host.settle();
+  assert.equal(saves(calls)[0][3].name, "Arjun"); assert.equal(saves(calls)[0][3].character_presentation, "MASCULINE");
+});
+
+test("explicit feminine presentation refreshes an automatically named masculine India preview", async () => {
+  const { host, calls } = setup(contextualIdentities, { chooseCountry: false });
+  change(host, "Target country", "IN"); await host.settle();
+  assert.equal(field(host, "Creator name").props.value, "Arjun");
+  change(host, "Character presentation", "FEMININE"); await host.settle();
+  const latest = previews(calls).at(-1)[3];
+  assert.equal(latest.character_presentation, "FEMININE"); assert.equal("name" in latest, false);
+  assert.equal(field(host, "Creator name").props.value, "Ananya");
+  assert.equal(field(host, "Character presentation").props.value, "FEMININE");
+  assert.equal(saves(calls).length, 0);
+});
+
+test("a deliberately edited name survives country and presentation changes without demographic guesses", async () => {
+  const { host, calls } = setup(contextualIdentities); await host.settle();
+  change(host, "Creator name", "My chosen Alex");
+  change(host, "Target country", "IN"); await host.settle();
+  change(host, "Character presentation", "FEMININE"); await host.settle();
+  assert.equal(field(host, "Creator name").props.value, "My chosen Alex");
+  assert.equal(previews(calls).at(-1)[3].name, "My chosen Alex");
+  assert.equal(previews(calls).at(-1)[3].character_presentation, "FEMININE");
+  submit(host, 0); await host.settle();
+  assert.equal(saves(calls)[0][3].name, "My chosen Alex");
+  assert.equal(saves(calls)[0][3].character_presentation, "FEMININE");
+});
+
+test("returning presentation to let AI decide restores an explicit suggested profile", async () => {
+  const { host, calls } = setup(contextualIdentities, { chooseCountry: false });
+  change(host, "Target country", "IN"); await host.settle();
+  change(host, "Character presentation", "FEMININE"); await host.settle();
+  change(host, "Character presentation", ""); await host.settle();
+  assert.equal("character_presentation" in previews(calls).at(-1)[3], false);
+  assert.equal(field(host, "Character presentation").props.value, "MASCULINE");
+  assert.equal(field(host, "Creator name").props.value, "Arjun");
+  assert.equal(saves(calls).length, 0);
+});

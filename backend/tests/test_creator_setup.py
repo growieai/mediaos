@@ -14,6 +14,7 @@ from test_studio_integration import register, studio_payload
 
 from app.config import get_settings
 from app.db.repository import transaction
+from app.media.files import MediaFileError
 from app.organization.service import profile
 from app.rendering.seed import seed_visual_config
 from app.services.workflows import ConflictError
@@ -232,7 +233,9 @@ def test_setup_uses_exact_reference_voice_binding_and_detects_new_visual_revisio
     assert changed["voice"]["profile_id"] == data["voice"]["profile_id"]
 
 
-@pytest.mark.parametrize("error", [ConflictError, LookupError, FileNotFoundError, OSError])
+@pytest.mark.parametrize(
+    "error", [ConflictError, LookupError, FileNotFoundError, OSError, MediaFileError]
+)
 def test_unusable_reference_is_reported_as_prerequisite_failure(
     client, identities, database, monkeypatch, error
 ):
