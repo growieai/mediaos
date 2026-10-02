@@ -575,6 +575,7 @@ def test_audit_and_customer_dashboard_hide_internal_receipts():
         "created_at": datetime.now(UTC),
         "from_state": "CONTENT_GENERATING",
         "to_state": "CONTENT_COMPLETE",
+        "sequence": 42,
         "details": {
             "from_state": "CONTENT_GENERATING",
             "to_state": "CONTENT_COMPLETE",
@@ -587,6 +588,7 @@ def test_audit_and_customer_dashboard_hide_internal_receipts():
     assert projected["event_type"] == "MODEL_RESERVED"
     assert projected["from_state"] == "CONTENT_GENERATING"
     assert projected["to_state"] == "CONTENT_COMPLETE"
+    assert projected["sequence"] == 42
     assert projected["details"] == {
         "from_state": "CONTENT_GENERATING",
         "to_state": "CONTENT_COMPLETE",

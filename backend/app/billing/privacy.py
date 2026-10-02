@@ -168,6 +168,7 @@ AUDIT_FIELDS = frozenset(
         "created_at",
         "from_state",
         "to_state",
+        "sequence",
     }
 )
 AUDIT_DETAIL_FIELDS = frozenset(

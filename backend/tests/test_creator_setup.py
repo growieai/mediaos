@@ -15,6 +15,8 @@ from test_studio_integration import register, studio_payload
 from app.config import get_settings
 from app.db.repository import transaction
 from app.media.files import MediaFileError
+from app.media.schemas import ProfileInput
+from app.media.service import create_profile as create_media_profile
 from app.organization.service import profile
 from app.rendering.seed import seed_visual_config
 from app.services.workflows import ConflictError
@@ -193,30 +195,39 @@ def test_setup_uses_exact_reference_voice_binding_and_detects_new_visual_revisio
         "characters/sofia/references/v1/portrait.png",
         {"angle_coverage": ["FRONT"], "private_path": "/private/example"},
     )
-    profile_result = client.post(
+    profile_input = {
+        "visual_config_version_id": str(visual_id),
+        "payload": {
+            "schema_version": 1,
+            "voice_id": "test-voice",
+            "tts_model": "eleven_multilingual_v2",
+            "presenter_provider": "heygen",
+            "tts_usd_per_1000_characters": "0.1",
+            "avatar_usd_per_second": "0.1",
+            "price_reference": "private-rate-reference",
+            "price_checked_at": datetime.now(UTC).isoformat(),
+        },
+    }
+    # Provider policy provisioning is an internal fixture operation. Customer tenant
+    # ADMIN does not grant access to the platform's private rates/profile endpoint.
+    profile_response = client.post(
         f"/v1/influencers/{item['id']}/media-profiles",
         headers=headers(identity, "ADMIN"),
-        json={
-            "visual_config_version_id": str(visual_id),
-            "payload": {
-                "schema_version": 1,
-                "voice_id": "test-voice",
-                "tts_model": "eleven_multilingual_v2",
-                "presenter_provider": "heygen",
-                "tts_usd_per_1000_characters": "0.1",
-                "avatar_usd_per_second": "0.1",
-                "price_reference": "private-rate-reference",
-                "price_checked_at": datetime.now(UTC).isoformat(),
-            },
-        },
+        json=profile_input,
     )
-    assert profile_result.status_code == 200, profile_result.text
+    assert profile_response.status_code == 403, profile_response.text
+    profile_result = create_media_profile(
+        UUID(identity["tenant_id"]),
+        identity["tokens"]["ADMIN"],
+        UUID(item["id"]),
+        ProfileInput.model_validate_json(json.dumps(profile_input), strict=True),
+    )
     path = f"/v1/studio/influencers/{item['id']}/setup"
     response = client.get(path, headers=headers(identity))
     data = response.json()
     assert data["character"]["has_reference"] and data["character"]["angle_coverage"] == ["FRONT"]
     assert data["voice"]["status"] == "CONFIGURED" and data["voice"]["voice_id"] == "test-voice"
-    assert data["voice"]["profile_id"] == profile_result.json()["id"]
+    assert data["voice"]["profile_id"] == str(profile_result["id"])
     assert "private-rate-reference" not in response.text and "/private/example" not in response.text
     seed_visual_config(
         database,
