@@ -624,11 +624,12 @@ def test_history_never_exposes_guarded_handoff_after_consent_or_destination_chan
         f"/v1/workflow-runs/{context[1]['id']}/artifacts", headers=headers(context[0], "APPROVER")
     ).json()
     attempt = next(row for row in artifacts["skill_runs"] if row["id"] == exported["skill_run_id"])
-    telemetry = ExportReceiptPayload.model_validate_json(json.dumps(attempt["output"]), strict=True)
-    assert (
-        str(telemetry.request_id) == request["id"]
-        and telemetry.content_hash == exported["content_hash"]
-    )
+    assert not {"output", "provider", "cost", "input_tokens", "output_tokens"}.intersection(attempt)
     with transaction(UUID(context[0]["tenant_id"]), context[0]["tokens"]["OPERATOR"]) as repo:
         raw = repo.one("skill_runs", id=UUID(exported["skill_run_id"]))["output"]
-        assert raw == attempt["output"]
+        telemetry = ExportReceiptPayload.model_validate_json(json.dumps(raw), strict=True)
+        assert (
+            str(telemetry.request_id) == request["id"]
+            and telemetry.content_hash == exported["content_hash"]
+        )
+        assert raw == telemetry.model_dump(mode="json")

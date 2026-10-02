@@ -43,6 +43,31 @@ CHECKS = dict.fromkeys(
 )
 
 
+def assert_customer_operational_costs_hidden(value):
+    """These office-hours fixtures contain no financial source claims."""
+    if isinstance(value, dict):
+        assert not {
+            "cost",
+            "expected_max_cost",
+            "actual_cost",
+            "provider_usage",
+            "cost_events",
+            "speech_usd",
+            "presenter_usd",
+            "total_usd",
+            "model_policy_limit_usd",
+            "policy_limit_usd",
+            "spend_policies",
+            "provider",
+            "model",
+        }.intersection(value)
+        for nested in value.values():
+            assert_customer_operational_costs_hidden(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            assert_customer_operational_costs_hidden(nested)
+
+
 @pytest.fixture(autouse=True)
 def mock_writer(monkeypatch):
     monkeypatch.setattr(get_settings(), "ai_mock_mode", True)
@@ -68,6 +93,7 @@ def create_plan(client, parent, payload=None):
         json=payload or request(),
     )
     assert response.status_code == 200, response.text
+    assert_customer_operational_costs_hidden(response.json())
     return response.json()
 
 
@@ -77,6 +103,7 @@ def collection(client, parent):
         f"/v1/workflow-runs/{workflow['id']}/video-plans", headers=headers(identity)
     )
     assert response.status_code == 200, response.text
+    assert_customer_operational_costs_hidden(response.json())
     return response.json()
 
 
@@ -115,6 +142,7 @@ def prepare_media(client, parent, plan, payload=None):
         json=payload or prepare_payload(plan, profile_id),
     )
     assert response.status_code == 200, response.text
+    assert_customer_operational_costs_hidden(response.json())
     return response.json()
 
 
@@ -228,7 +256,13 @@ def test_estimate_accounts_for_safe_retry_measured_rounding_and_current_profile(
     def estimate():
         response = client.get(f"/v1/media-runs/{mid}/estimate", headers=headers(identity))
         assert response.status_code == 200, response.text
+        assert_customer_operational_costs_hidden(response.json())
+        assert "policy_id" not in response.json()
         return response.json()
+
+    def internal_estimate():
+        with transaction(UUID(identity["tenant_id"]), identity["tokens"]["OPERATOR"]) as repo:
+            return service.estimate(repo, media_id=mid)
 
     measured = estimate()
     expected_speech = (Decimal(len(saved["script"]["text"])) * Decimal("1.234567") / 1000).quantize(
@@ -236,8 +270,11 @@ def test_estimate_accounts_for_safe_retry_measured_rounding_and_current_profile(
     )
     expected_presenter = Decimal(11) * Decimal("0.123456")
     assert measured["measured_duration_seconds"] == 10.25
-    assert Decimal(measured["speech_usd"]) == expected_speech
-    assert Decimal(measured["presenter_usd"]) == expected_presenter
+    private_quote = internal_estimate()
+    assert private_quote["measured_duration_seconds"] == measured["measured_duration_seconds"]
+    assert Decimal(private_quote["speech_usd"]) == expected_speech
+    assert Decimal(private_quote["presenter_usd"]) == expected_presenter
+    assert Decimal(private_quote["total_usd"]) == expected_speech + expected_presenter
     job = reserve(identity, mid, "AVATAR_SUBMIT")
     assert row(identity, "media_jobs", job)["expected_max_cost"] == expected_presenter
     fail(identity, job, retryable=True, category="RATE_LIMIT")
@@ -247,10 +284,14 @@ def test_estimate_accounts_for_safe_retry_measured_rounding_and_current_profile(
     budget(identity, budget_payload(per_run_usd=format(retained, ".6f")))
     retry_quote = estimate()
     assert not retry_quote["eligible"] and not retry_quote["execution_enabled"]
+    internal_retry = internal_estimate()
     assert (
         "Estimated remaining generation exceeds the current spending ceiling."
-        in retry_quote["blockers"]
+        in internal_retry["blockers"]
     )
+    assert internal_retry["eligible"] == retry_quote["eligible"]
+    assert "Generation is temporarily unavailable. Contact support." in retry_quote["blockers"]
+    assert not any("spending ceiling" in message for message in retry_quote["blockers"])
     assert "Live media generation is disabled." in retry_quote["blockers"]
     profile(identity, rates)
     assert "Select the latest voice and presenter profile." in estimate()["blockers"]
@@ -646,7 +687,9 @@ def test_failed_free_step_persists_safe_terminal_history(client, media_parent, m
     plan = next(p for p in collection(client, media_parent)["plans"] if p["id"] == str(pid))
     assert plan["status"] == "FAILED" and plan["payload"] is None and plan["approvals"] == []
     failed = next(step for step in plan["steps"] if step["stage"] == stage)
-    assert failed["status"] == "FAILED" and failed["ended_at"] and failed["output"] is None
+    assert failed["status"] == "FAILED" and failed["ended_at"]
+    assert "output" not in failed
+    assert row(identity, "video_plan_steps", UUID(failed["id"]))["output"] is None
     skill = row(identity, "skill_runs", UUID(failed["skill_run_id"]))
     assert skill["status"] == "FAILED" and skill["error_category"] == "VIDEO_STEP_INVALID"
     assert not skill["retryable"] and skill["cost"] == 0

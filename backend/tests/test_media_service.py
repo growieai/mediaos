@@ -75,6 +75,26 @@ def executor(monkeypatch, media_run, tmp_path):
 def execute(client, identity, run_id):
     response = client.post(f"/v1/media-runs/{run_id}/execute", headers=headers(identity))
     assert response.status_code == 200, response.text
+    for job in response.json()["jobs"]:
+        assert not {
+            "cost",
+            "actual_cost",
+            "expected_max_cost",
+            "provider",
+            "model",
+            "provider_usage",
+            "failure_request_id",
+            "input",
+            "output",
+        }.intersection(job)
+        if job.get("result"):
+            assert not {
+                "provider",
+                "model",
+                "provider_usage",
+                "request_id",
+                "output_url",
+            }.intersection(job["result"])
     return response.json()
 
 
@@ -506,7 +526,8 @@ def test_provider_failure_is_persisted_without_secret_or_duplicate(
     assert len(jobs) == 1
     assert jobs[0]["actual_cost"] is None
     assert jobs[0]["failure_request_id"] == "safe-provider-correlation-123"
-    assert failed["jobs"][0]["failure_request_id"] == "safe-provider-correlation-123"
+    assert "failure_request_id" not in failed["jobs"][0]
+    assert failed["jobs"][0]["error_category"] == jobs[0]["error_category"]
     if retryable:
         assert (jobs[0]["retry_at"] - jobs[0]["ended_at"]).total_seconds() >= 120
         assert (

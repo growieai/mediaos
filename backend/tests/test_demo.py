@@ -1,4 +1,8 @@
+from uuid import UUID
+
 from conftest import artifact_data, create, decision, headers
+
+from app.db.repository import transaction
 
 
 def test_sofia_demo_closes_loop(client, identities):
@@ -9,7 +13,12 @@ def test_sofia_demo_closes_loop(client, identities):
     data = artifact_data(client, identity, run)
     assert data["qa_reports"][0]["status"] == "PASS"
     assert len(data["skill_runs"]) == 5
-    assert all(s["provider"] == "mock" and s["cost"] == 0 for s in data["skill_runs"])
+    assert all(s["execution_mode"] == "MOCK" for s in data["skill_runs"])
+    assert all("provider" not in s and "cost" not in s for s in data["skill_runs"])
+    with transaction(UUID(identity["tenant_id"]), identity["tokens"]["OPERATOR"]) as repo:
+        attempts = repo.all("skill_runs", workflow_run_id=UUID(run["id"]))
+        assert len(attempts) == 5
+        assert all(s["provider"] == "mock" and s["cost"] == 0 for s in attempts)
     approved = client.post(
         f"/v1/workflow-runs/{run['id']}/approve",
         headers=headers(identity, "APPROVER"),

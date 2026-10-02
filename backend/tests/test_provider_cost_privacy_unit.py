@@ -573,6 +573,8 @@ def test_audit_and_customer_dashboard_hide_internal_receipts():
         "id": uuid4(),
         "event_type": "MODEL_RESERVED",
         "created_at": datetime.now(UTC),
+        "from_state": "CONTENT_GENERATING",
+        "to_state": "CONTENT_COMPLETE",
         "details": {
             "from_state": "CONTENT_GENERATING",
             "to_state": "CONTENT_COMPLETE",
@@ -583,6 +585,8 @@ def test_audit_and_customer_dashboard_hide_internal_receipts():
     }
     projected = privacy.audit([event])[0]
     assert projected["event_type"] == "MODEL_RESERVED"
+    assert projected["from_state"] == "CONTENT_GENERATING"
+    assert projected["to_state"] == "CONTENT_COMPLETE"
     assert projected["details"] == {
         "from_state": "CONTENT_GENERATING",
         "to_state": "CONTENT_COMPLETE",

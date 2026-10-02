@@ -159,7 +159,16 @@ PROFILE_FIELDS = frozenset(
     }
 )
 AUDIT_FIELDS = frozenset(
-    {"id", "event_type", "workflow_run_id", "actor_id", "correlation_id", "created_at"}
+    {
+        "id",
+        "event_type",
+        "workflow_run_id",
+        "actor_id",
+        "correlation_id",
+        "created_at",
+        "from_state",
+        "to_state",
+    }
 )
 AUDIT_DETAIL_FIELDS = frozenset(
     {
