@@ -689,7 +689,8 @@ def test_failed_free_step_persists_safe_terminal_history(client, media_parent, m
     failed = next(step for step in plan["steps"] if step["stage"] == stage)
     assert failed["status"] == "FAILED" and failed["ended_at"]
     assert "output" not in failed
-    assert row(identity, "video_plan_steps", UUID(failed["id"]))["output"] is None
+    with transaction(UUID(identity["tenant_id"]), identity["tokens"]["OPERATOR"]) as repo:
+        assert repo.one("video_plan_steps", id=UUID(failed["id"]))["output"] is None
     skill = row(identity, "skill_runs", UUID(failed["skill_run_id"]))
     assert skill["status"] == "FAILED" and skill["error_category"] == "VIDEO_STEP_INVALID"
     assert not skill["retryable"] and skill["cost"] == 0

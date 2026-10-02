@@ -50,7 +50,9 @@ def configure(client, identity, **overrides):
             text("SELECT set_text_ai_policy(CAST(:p AS jsonb))"),
             {"p": json.dumps(policy(**overrides))},
         ).scalar_one()
-        return repo.one("text_ai_policies", id=policy_id)
+        # Preserve the former policy fixture's wire-compatible UUID/timestamp shape.
+        # Its typed price payload remains strings, with no float coercion.
+        return json.loads(json.dumps(repo.one("text_ai_policies", id=policy_id), default=str))
 
 
 def response_for(request, **overrides):
@@ -114,6 +116,8 @@ def execute(client, identity, run):
 
 def attempts(client, identity, run):
     # Verify retained internal accounting separately from the cost-free product API.
+    # These rich internal records retain native UUID/Decimal values; callers that
+    # also accept public fixture IDs normalize UUIDs through str without rounding costs.
     with transaction(UUID(identity["tenant_id"]), identity["tokens"]["OPERATOR"]) as repo:
         return [
             {key: value for key, value in record.items() if key not in {"request", "result"}}
@@ -306,7 +310,7 @@ def test_policy_role_and_tenant_boundaries_and_immutable_attempt(client, identit
         == 404
     )
     with transaction(UUID(b["tenant_id"]), b["tokens"]["OPERATOR"]) as repo:
-        assert not repo.all("text_ai_attempts", id=UUID(row["id"]))
+        assert not repo.all("text_ai_attempts", id=UUID(str(row["id"])))
     with pytest.raises(DBAPIError):
         with transaction(UUID(a["tenant_id"]), a["tokens"]["OPERATOR"]) as repo:
             repo.connection.execute(

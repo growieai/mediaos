@@ -106,6 +106,7 @@ function protectedStudio(accountRequest, request = async (_session, route) => pr
 }
 function protectedResponse(route) { return ({ context: privateData.identity, "studio/overview": privateData.overview, "studio/influencers": { influencers: [], creation_enabled: true }, "studio/categories": { categories: [] }, "social/connections": privateData.accounts, "social/dependencies": {} })[route]; }
 function workspaceRetry(host) { const button = elements(host.tree).find(node => node.type === "button" && text(node) === "Retry workspace"); assert.ok(button, "retry workspace action exists"); return button; }
+function recoverySignOut(host) { const button = elements(host.tree).find(node => node.type === "button" && text(node) === "Sign out"); assert.ok(button, "recovery sign-out action exists"); return button; }
 function assertPrivateHidden(host) { assert.ok(!text(host.tree).includes("Private workspace")); assert.equal(elements(host.tree).filter(node => node.type === "nav" || node.type === "form").length, 0); assert.ok(!text(host.tree).includes("Advanced access")); }
 async function withRestorationClock(work) {
   const originalSet = global.setTimeout, originalClear = global.clearTimeout, deadlines = new Map();
@@ -142,6 +143,62 @@ for (const failure of ["session", "workspace"]) test(`initial ${failure} restora
     const lastReads = calls.filter(row => row[0] !== "session").slice(-6); assert.ok(lastReads.every(row => row[1] === lastReads[0][1] && row[2].tenant === identity.tenant_id && row[2].token === ""));
   } finally { host.unmount(); }
 }));
+
+for (const failure of ["session", "workspace"]) test(`sign-out after failed ${failure} restoration revokes the cookie without a local session and redirects only after success`, async () => withWindow(async ({ locations }) => {
+  const pending = deferred(), calls = []; let reads = 0;
+  const host = protectedStudio(async (action, body) => {
+    calls.push([action, body]);
+    if (action === "logout") return pending.promise;
+    if (failure === "session") throw new Error("private session details");
+    return identity;
+  }, async (_session, route) => { reads++; if (route === "studio/influencers") throw new Error("private creator details"); return protectedResponse(route); });
+  try {
+    await host.settle(); assertPrivateHidden(host); workspaceRetry(host); assert.equal(reads, failure === "session" ? 0 : 6);
+    const signOut = recoverySignOut(host).props.onClick;
+    signOut(); signOut(); host.render(); await host.settle();
+    assert.match(text(host.tree), /Signing out securely/); assertPrivateHidden(host); assert.deepEqual(calls.filter(([action]) => action === "logout"), [["logout", {}]]); assert.deepEqual(locations, []);
+    assert.equal(elements(host.tree).filter(node => node.type === "button").length, 0, "no recovery action can race pending revocation");
+    assert.ok(!text(host.tree).includes("private session details")); assert.ok(!text(host.tree).includes("private creator details"));
+    pending.resolve(null); await host.settle(); assert.deepEqual(locations, ["/login"]); assertPrivateHidden(host);
+    assert.equal(reads, failure === "session" ? 0 : 6, "sign-out never fetches private workspace data");
+  } finally { host.unmount(); }
+}));
+
+test("failed sign-out from unavailable workspace retains only revocation retry and never redirects or restores private data", async () => withWindow(async ({ locations }) => {
+  const calls = []; let failRevocation = true, reads = 0;
+  const host = protectedStudio(async (action, body) => {
+    calls.push([action, body]);
+    if (action === "logout") { if (failRevocation) throw new Error("private revocation details"); return null; }
+    return identity;
+  }, async (_session, route) => { reads++; if (route === "social/connections") throw new Error("private connector details"); return protectedResponse(route); });
+  try {
+    await host.settle(); const staleWorkspaceRetry = workspaceRetry(host).props.onClick;
+    recoverySignOut(host).props.onClick(); await host.settle();
+    assertPrivateHidden(host); assert.match(text(host.tree), /Could not confirm server sign-out/); assert.ok(!text(host.tree).includes("private revocation details")); assert.deepEqual(locations, []);
+    const retry = elements(host.tree).find(node => node.type === "button" && text(node) === "Retry sign out"); assert.ok(retry);
+    assert.equal(elements(host.tree).filter(node => node.type === "button").length, 1, "only retrying revocation remains available");
+    staleWorkspaceRetry(); await host.settle(); assert.equal(reads, 6); assert.equal(calls.filter(([action]) => action === "session").length, 1); assertPrivateHidden(host);
+    failRevocation = false; retry.props.onClick(); await host.settle();
+    assert.deepEqual(calls.filter(([action]) => action === "logout"), [["logout", {}], ["logout", {}]]); assert.deepEqual(locations, ["/login"]); assertPrivateHidden(host);
+  } finally { host.unmount(); }
+}));
+
+for (const stage of ["session", "workspace"]) test(`recovery sign-out racing a pending ${stage} bootstrap aborts restoration and rejects late data`, async () => withWindow(async ({ locations }) => withRestorationClock(async clock => {
+  const pending = deferred(), revocation = deferred(), signals = []; let sessions = 0, reads = 0, logoutCalls = 0;
+  const host = protectedStudio(async (action, body, signal) => {
+    if (action === "logout") { logoutCalls++; assert.deepEqual(body, {}); return revocation.promise; }
+    signals.push(signal); if (++sessions === 1) throw new Error("network");
+    return stage === "session" ? pending.promise : identity;
+  }, async (_session, route, _method, _body, signal) => { reads++; signals.push(signal); return route === "studio/overview" ? pending.promise : protectedResponse(route); });
+  try {
+    await host.settle(); const signOut = recoverySignOut(host).props.onClick;
+    workspaceRetry(host).props.onClick(); await host.settle(); assert.match(text(host.tree), /Opening your workspace/); assertPrivateHidden(host); assert.equal(clock.pending(), 1);
+    signOut(); host.render(); await host.settle(); assert.match(text(host.tree), /Signing out securely/); assert.ok(signals.every(signal => signal.aborted)); assert.equal(clock.pending(), 0); assert.equal(logoutCalls, 1); assert.deepEqual(locations, []);
+    // This response ignores the aborted request; it still cannot restore private data.
+    pending.resolve(stage === "session" ? identity : { ...privateData.overview, tenant_name: "Stale private workspace" }); await host.settle(); assertPrivateHidden(host); assert.ok(!text(host.tree).includes("Stale private workspace")); assert.equal(reads, stage === "session" ? 0 : 6); assert.deepEqual(locations, []);
+    revocation.resolve(null); await host.settle(); assert.deepEqual(locations, ["/login"]); assertPrivateHidden(host);
+  } finally { host.unmount(); }
+})));
 
 test("revalidation outage recovers only after fresh session and all workspace data pass", async () => withWindow(async ({ locations, listeners }) => {
   let available = true, sessionCalls = 0, readCalls = 0;

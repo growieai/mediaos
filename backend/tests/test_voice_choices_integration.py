@@ -194,7 +194,7 @@ def test_observations_include_prior_timestamp_event_of_current_paid_attempt(
             text(
                 "UPDATE cost_events SET created_at=date_trunc('month',clock_timestamp())-interval '1 second',cost=CAST(:cost AS numeric) WHERE skill_run_id=:skill"
             ),
-            {"skill": UUID(attempt["skill_run_id"]), "cost": recorded_cost},
+            {"skill": UUID(str(attempt["skill_run_id"])), "cost": recorded_cost},
         )
         conn.execute(text("ALTER TABLE cost_events ENABLE TRIGGER immutable"))
     # Internal accounting verification is distinct from the customer-facing route,

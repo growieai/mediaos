@@ -47,9 +47,15 @@ Architecture, data model, workflows, billing, security and character/economics d
 
 Completed before the full backend run:
 
-- 837 console tests, TypeScript and Next production build passed.
+- 842 console tests, TypeScript and the final Next production build passed (15 pages).
 - 170 offline privacy/onboarding/source tests passed; 79 pure economics tests passed.
 - Backend Ruff/format checks and mypy over 171 application modules passed.
+- The repaired backend regression group passed 120 tests, rebuilding the isolated
+  `mediaos_test` schema from zero through migration 0038. The full suite is being rerun
+  after correcting legacy internal-accounting fixtures and Windows temporary-path limits.
+- 120 offline security/privacy/economics checks passed inside the built Linux API image,
+  including the three filesystem cases skipped on Windows. No provider credentials or
+  production database were available to that container.
 - Independent review findings fixed: retained script/scene lineage, nested cost receipts,
   story/research attempts, ingestion telemetry and mock preview DTOs. Recheck found no
   remaining material issue; static deployment review is not proof of an actual rollout.
@@ -58,6 +64,25 @@ The final database suite also includes a persisted public API script review → 
 → scene preparation contract check, cross-tenant/role denial, old SQL bypass attempts,
 stale/equal-priced offers, idempotency and unchanged customer subscription terms.
 No real provider generation, customer payment or social publishing is performed by tests.
+
+## Workspace recovery and rollout status
+
+The user reported a protected workspace bootstrap failure on the existing hosted release.
+Credential-free checks found healthy public routing and console-to-API connectivity; they
+do not establish that all authenticated workspace requests succeed. The root cause remains
+unconfirmed. The diagnostic using the existing server-side admin token requires explicit
+permission after automatic approval review rejected reading/reusing that credential.
+
+The unavailable-workspace screen now offers Sign out as well as Retry workspace. A failed
+bootstrap cannot trap an authenticated account in a login redirect loop. Sign-out clears
+local state immediately, revokes the same-origin cookie session, and redirects only after
+confirmed revocation; failures retain a sign-out retry. Late bootstrap responses cannot
+restore data. Five new regression cases and the focused 117-test frontend group passed.
+This recovery improvement is not represented as a fix for the unconfirmed server request.
+An independent read-only review found no material issue in the recovery transition.
+
+The hosted service remains at schema 0037. Candidate Docker builds are preparation only;
+migration 0038, activation and signed-in customer verification have not been performed.
 
 ## Remaining commercial dependencies
 
