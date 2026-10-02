@@ -42,7 +42,8 @@ def test_india_identity_suggestions_are_local_editable_and_explicit(category, la
         "No ethnicity is inferred" in item.character_direction
         for item in result.character_directions
     )
-    assert result.provider == "mock" and result.cost == 0
+    assert result.execution_mode == "MOCK"
+    assert "provider" not in result.model_dump() and "cost" not in result.model_dump()
 
 
 @pytest.mark.parametrize(
