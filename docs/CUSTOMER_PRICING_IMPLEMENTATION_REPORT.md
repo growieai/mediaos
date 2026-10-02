@@ -1,7 +1,7 @@
 # Customer pricing and private generation costs
 
-Implementation snapshot: full backend regression and hosted rollout verification pending.
-This report will record those results after they run; this status is not launch acceptance.
+Implementation snapshot: local regression verification complete; authenticated hosted
+diagnosis and rollout verification pending. This status is not launch acceptance.
 
 ## Behavior
 
@@ -45,14 +45,18 @@ text/media/visual/workflow/research/community/delivery API projections; internal
 creator, source, appearance, script, media and billing console views; corresponding tests.
 Architecture, data model, workflows, billing, security and character/economics docs updated.
 
-Completed before the full backend run:
+Completed validation:
 
 - 842 console tests, TypeScript and the final Next production build passed (15 pages).
+- Full backend suite: 3,198 passed, three Windows filesystem skips, two deprecation
+  warnings in 1,090.25 seconds. The full run rebuilt the isolated `mediaos_test` schema
+  from zero through migration 0038 and seeded isolated test tenants.
 - 170 offline privacy/onboarding/source tests passed; 79 pure economics tests passed.
 - Backend Ruff/format checks and mypy over 171 application modules passed.
 - The repaired backend regression group passed 120 tests, rebuilding the isolated
-  `mediaos_test` schema from zero through migration 0038. The full suite is being rerun
-  after correcting legacy internal-accounting fixtures and Windows temporary-path limits.
+  `mediaos_test` schema from zero through migration 0038. Legacy internal-accounting
+  fixtures retain exact UUID/Decimal accounting checks separately from public DTOs.
+  A short Windows test-temp path avoids the platform filename limit.
 - 120 offline security/privacy/economics checks passed inside the built Linux API image,
   including the three filesystem cases skipped on Windows. No provider credentials or
   production database were available to that container.
@@ -81,8 +85,14 @@ restore data. Five new regression cases and the focused 117-test frontend group 
 This recovery improvement is not represented as a fix for the unconfirmed server request.
 An independent read-only review found no material issue in the recovery transition.
 
-The hosted service remains at schema 0037. Candidate Docker builds are preparation only;
-migration 0038, activation and signed-in customer verification have not been performed.
+The last verified hosted service uses schema 0037. Candidate Docker builds are preparation
+only; migration 0038, activation and signed-in customer verification have not been performed.
+The final candidate API and console images built successfully from committed source
+`1d8a3a0ef58fdc537f9a698f380f087a7117e90c`, including workspace sign-out recovery.
+The source archive SHA-256 is
+`ef293a4a6ba5e93781c777372020fd50cf34640df056402381788c63cdc371a9`.
+Building these private images did not change running services. Hosted CI has not been
+verified for these new commits; no public Git push was performed for this slice.
 
 ## Remaining commercial dependencies
 
