@@ -386,3 +386,18 @@ Candidates pin current configuration and an immutable normalized PNG manifest. E
 human approval appends a visual configuration revision, invalidating prior voice bindings.
 Job telemetry records reservations separately from observed costs. See
 [character references](CHARACTER_REFERENCES.md) for recovery and storage boundaries.
+
+## Customer price authority (0038)
+
+This migration adds guarded functions and triggers, not a replacement billing ledger.
+`billing_platform_operator()` returns only whether the current authenticated ADMIN is
+the stable owner of the current tenant's explicitly exempt account. Private commercial
+tables remain inaccessible. Enrolled workspace administrators cannot author provider
+policies; exact maintenance-curated voice selection remains the narrow exception.
+
+`start_customer_character_run` accepts an opaque offer identifier and derives the private
+reservation from its immutable policy under creation/policy locks. Idempotent replay pins
+the original offer and limit; a new request against an old offer fails. Commercial triggers
+also reject enrolled customer paid portrait creation/reservation through internal SQL until
+a retail offer is configured. Existing tenant RLS, revisions and guarded approvals persist.
+Public schema-2 character views omit operational fields and retain original approval hashes.

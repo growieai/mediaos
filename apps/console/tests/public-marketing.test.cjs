@@ -77,7 +77,7 @@ test("homepage labels illustrative concepts and unavailable production capabilit
   assert.match(html, /No tool can promise a viral result/);
   assert.match(html, /Invitation-only pilot/);
   assert.match(html, /BDNS and BOE/);
-  assert.match(html, /Early access uses mock generation by default/);
+  assert.match(html, /Early access uses preview generation by default/);
   assert.match(html, /cannot overrule a block/);
   assert.doesNotMatch(html, /trusted by \d|\d[,.]\d[kK]? followers|guaranteed viral/i);
 });

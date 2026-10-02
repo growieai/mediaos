@@ -24,7 +24,7 @@ test("video setup delegates to curated voices without provider ID, price or budg
 
 test("operators can choose a managed customer voice without receiving administrator rate fields", async () => panel(async (host, state, calls) => {
   state.allowance = { ...internalAllowance, status: "ENROLLED", plan: "FREE", platform_managed: true };
-  elements(host.tree).find(node => node.type === "button" && text(node) === "Refresh videos and dependencies").props.onClick(); await host.settle();
+  elements(host.tree).find(node => node.type === "button" && text(node) === "Refresh videos").props.onClick(); await host.settle();
   const setup = elements(host.tree).find(node => node.type === MediaSetup); assert.ok(setup); assert.equal(setup.props.canSave, true); assert.equal(setup.props.tenant, initial.tenant); assert.equal(setup.props.token, initial.token); assert.equal(setup.props.visualConfigVersionId, configurations[0].id); assert.ok(!setup.key.includes(initial.token)); assert.equal(setup.props.json, undefined, "the chooser owns its abort signal, independently of parent requests"); assert.ok(calls.every(call => call.options.method === "GET"));
 }));
 
@@ -34,10 +34,10 @@ test("revoked operator/admin authority removes voice changes until the new scope
   host.render({ ...initial, operator: false, admin: true }); assert.ok(!elements(host.tree).some(node => node.type === MediaSetup)); await host.settle(); assert.ok(elements(host.tree).some(node => node.type === MediaSetup));
 }));
 
-test("video profiles show friendly voice and narration labels while hiding provider identifiers", async () => panel(async (host, state) => {
-  state.profiles = [{ id: "profile", version: 1, display_name: "Warm storyteller", visual_config_version_id: "visual-current", payload: { voice_id: "private-provider-voice-id", tts_model: "eleven_multilingual_v2", presenter_provider: "heygen" } }];
-  elements(host.tree).find(node => node.type === "button" && text(node) === "Refresh videos and dependencies").props.onClick(); await host.settle();
-  assert.match(text(host.tree), /Warm storyteller · Multilingual narration/); assert.ok(!text(host.tree).includes("private-provider-voice-id")); assert.ok(!text(host.tree).includes("eleven_multilingual_v2"));
-  state.profiles = [{ ...state.profiles[0], display_name: undefined, payload: { ...state.profiles[0].payload, tts_model: "eleven_v3" } }];
-  elements(host.tree).find(node => node.type === "button" && text(node) === "Refresh videos and dependencies").props.onClick(); await host.settle(); assert.match(text(host.tree), /Saved speaking voice · Expressive narration/);
+test("video profiles show friendly voice labels without requiring provider payloads", async () => panel(async (host, state) => {
+  state.profiles = [{ id: "profile", version: 1, display_name: "Warm storyteller", visual_config_version_id: "visual-current", reviewed: true }];
+  elements(host.tree).find(node => node.type === "button" && text(node) === "Refresh videos").props.onClick(); await host.settle();
+  assert.match(text(host.tree), /Warm storyteller/); assert.ok(!text(host.tree).includes("private-provider-voice-id")); assert.ok(!text(host.tree).includes("eleven_multilingual_v2"));
+  state.profiles = [{ ...state.profiles[0], display_name: undefined }];
+  elements(host.tree).find(node => node.type === "button" && text(node) === "Refresh videos").props.onClick(); await host.settle(); assert.match(text(host.tree), /Saved speaking voice/); assert.ok(!text(host.tree).includes("undefined"));
 }));

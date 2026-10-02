@@ -11,8 +11,9 @@ An explicit saved presentation and optional direction are part of the pinned pro
 
 `POST /v1/studio/influencers/{id}/character-runs` requires an operator, the exact current
 character and visual revisions, and a tenant-scoped idempotency key. `UPLOAD` accepts
-base64 raster bytes. `GENERATE` accepts an explicit maximum USD reservation and no
-image bytes. Caller paths and remote image URLs are never accepted.
+base64 raster bytes. `GENERATE` accepts the current opaque `offer_id` and no image
+bytes. The server derives the private provider reservation; customer input cannot
+set or read that amount. Caller paths and remote image URLs are never accepted.
 
 Imports are fully decoded and normalized into a private PNG after ownership checks.
 The source must fit 5 MB and have dimensions between 512 and 4096 pixels; animations,
@@ -48,7 +49,7 @@ No angle coverage is claimed by this first portrait checkpoint.
 `CHARACTER_GENERATION_LIVE_ENABLED=false` remains the default. Funding Gemini or
 installing an API key does not activate generation. Execution needs a current
 platform-maintained character generation price policy, an enabled unexpired media
-spending policy and the caller's explicit maximum. Enrolled customer administrators
+spending policy and explicit consent to the current customer offer. Enrolled customer administrators
 cannot define platform prices; sandbox billing cannot authorize paid provider work.
 
 The standalone deployment permits an explicit `CHARACTER_GENERATION_LIVE_ENABLED`
@@ -67,8 +68,22 @@ adapter's GET-only model/capacity check remains separate from a paid image reque
 Appearance presents **Generate portrait** before optional direction and identity
 controls. It stays visible with a specific disabled reason when workspace activation,
 the image connection, price/budget policy or operator permission is missing. Import
-remains independent of paid readiness. Once ready, the button displays the maximum
-reservation; only the user's explicit generation action starts the paid attempt.
+remains independent of generation readiness. The button displays the customer offer,
+never a provider reservation; only the user's explicit generation action starts an attempt.
+
+The schema-2 product view contains only owned candidates, image dimensions/hashes,
+status and approval pins. Provider identifiers, rates, reservation amounts, usage
+receipts and actual costs remain internal. The original full manifest hash still
+pins approval even though the displayed manifest omits its operational fields.
+Migration `0038` derives reservations atomically from the exact offer, prevents
+equal-priced policy replacements from changing consent, and preserves the original
+reservation on idempotent replay. Execution still rejects stale provider policies.
+
+Portrait retail pricing is not configured for customers yet. A maintenance-enrolled
+platform-owner workspace has an explicitly included offer; other customers cannot
+generate a paid portrait by supplying a budget or calling the internal SQL function.
+No extra fee, portrait credit or paid allowance is invented. Import remains usable.
+The included offer does not waive provider limits, QA, identity review or approvals.
 
 The initial portrait uses the existing pinned `gemini-3.1-flash-image`, one image,
 9:16/1K request and typed raster/usage response. It has a separate no-reference input

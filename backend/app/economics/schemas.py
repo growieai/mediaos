@@ -148,7 +148,7 @@ class EconomicsScenario(StrictModel):
     workload: Workload = Field(default_factory=Workload)
     retries: Retries = Field(default_factory=Retries)
     rates: Rates = Field(default_factory=Rates)
-    target_margin: Fraction = Decimal("0.60")
+    target_margin: Fraction = Decimal("0.70")
     image_reservation_usd_per_attempt: Annotated[Amount, Field(ge=Decimal("4.20"))] = Decimal(
         "4.20"
     )
@@ -199,6 +199,21 @@ class AllowanceSensitivity(StrictModel):
     notice: str
 
 
+class PricingRecommendation(StrictModel):
+    """Scenario planning only. It cannot create or update a billable plan."""
+
+    status: Literal["MODELED", "INCOMPLETE_RATES", "REVIEW_REQUIRED", "INFEASIBLE_TARGET"]
+    target_contribution_margin: Decimal
+    payment_fee_base_ratio: Decimal
+    minimum_monthly_price_usd: Decimal | None
+    minimum_total_monthly_revenue_usd: Decimal | None
+    estimated_cost_at_recommended_price_usd: Decimal | None
+    increase_over_current_usd: Decimal | None
+    increase_over_current_fraction: Decimal | None
+    markup_over_modeled_cost: Decimal | None
+    notice: str
+
+
 class EconomicsResult(StrictModel):
     schema_version: Literal[1] = 1
     currency: Literal["USD"] = "USD"
@@ -216,4 +231,5 @@ class EconomicsResult(StrictModel):
     observed: ObservedCosts
     lines: list[CostLine]
     allowance_sensitivity: AllowanceSensitivity
+    pricing_recommendation: PricingRecommendation
     warnings: list[str]

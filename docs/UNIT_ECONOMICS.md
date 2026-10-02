@@ -38,7 +38,32 @@ Inputs use bounded canonical decimal strings and strict integers. Floats, boolea
 - Separate image-reservation projection and supplied observed provider actual/reservation evidence. Actual provider cost remains NULL when unknown; no reservation becomes an invoice and no actual margin is inferred from incomplete provider telemetry.
 - Fresh-work break-even and target-margin sensitivities holding the other requested allowance and allocated overhead fixed. These numbers do not alter the billed ten-video/ten-carousel allowance and do not account for new capacity/support/storage growth at larger volume.
 
-`default_scenario()` supplies the dated official references above, ten 30-second/300-character videos, ten current text/fact-card carousels, one five-second cutaway per video, 20% extra attempts and a 60% contribution-margin target. Higgsfield and unverified operating rates remain unknown, so this default cannot claim profitability. The paid narration cap includes exact facts, newlines and disclosure; shorter scripts still require full evidence and approval. See [speaking video](SPEAKING_VIDEO.md) and [generated cutaways](GENERATED_VISUALS.md).
+`default_scenario()` supplies the dated official references above, ten 30-second/300-character videos, ten current text/fact-card carousels, one five-second cutaway per video, 20% extra attempts and the confirmed 70% contribution-margin planning target. Contribution includes payment fees, modeled revenue losses and allocated operations, so this is stricter than a 70% provider-only gross-margin target. Higgsfield and unverified operating rates remain unknown, so this default cannot claim profitability. The paid narration cap includes exact facts, newlines and disclosure; shorter scripts still require full evidence and approval. See [speaking video](SPEAKING_VIDEO.md) and [generated cutaways](GENERATED_VISUALS.md).
+
+The typed `pricing_recommendation` is a modeled minimum monthly retail price per additional
+influencer for the exact scenario. It does not update the USD 49 plan, its ten-video/ten-carousel
+entitlements, checkout, customer consent or provider execution policy. All active rates need an
+amount, source/assumption and current review before a recommendation is available. Missing rates
+produce `INCOMPLETE_RATES`; missing, stale or future reviews produce `REVIEW_REQUIRED`, with all
+price and markup fields null. Non-finite or invalid edited inputs are revalidated and rejected.
+
+Let `C` be modeled costs independent of retail revenue, including the fixed transaction fee;
+`m` the target contribution margin; `p` the payment fraction; `b` the supplied payment fee base
+divided by current revenue (one when omitted); and `l` modeled revenue losses. Minimum total
+revenue solves `C / (1 - m - p × b - l)`. The current fee-base/revenue ratio and transaction count
+are held fixed when testing a new price; the calculator does not infer tax or FX rules. Divide
+the total by the influencer count and round upward to USD cents. The resulting aggregate revenue
+is checked against the target using unrounded costs. Shared transaction fees are allocated once.
+If revenue-based fees/losses leave no room for the target and fixed costs, the result is
+`INFEASIBLE_TARGET`; raising the price cannot fix that scenario. A zero-cost model has a minimum
+positive cent price and no invented cost markup. Exactly meeting the revenue-fee floor is possible
+only when fixed modeled costs are zero.
+
+The recommendation includes the monthly increase over the current price, the corresponding
+fraction, and markup over the total modeled cost at the proposed price. It excludes provider
+reservations and supplied observed charges. `MODELED` means the supplied scenario can be
+calculated; it does not mean that a billable price, invoice, realized profit or output quality
+has been verified.
 
 Current carousels use the existing text/deterministic rendering path. `carousel_images_each=0` reflects that implementation. A hypothetical generated-carousel redesign must explicitly include its generated image count and all research/draft/revision/QA tokens; it is not implemented by this calculator. Text usage fields represent total billed input/output across all relevant calls per delivered item, before the configured extra-attempt factor.
 
@@ -50,27 +75,27 @@ The following comparison uses all official reference rates above plus **configur
 
 Payment fees, operating allocation and modeled losses total USD 7 for this single-influencer example. Taxes, negotiated discounts, free-user subsidy, unused subscription credits, onboarding/acquisition, legal/accounting costs and any additional model/tool/search calls require their own allocation. Allocate provider fixed commitments only once, consistently with any included usage; avoid counting a full subscription and the same prepaid usage twice.
 
-| Explicit scenario: ten videos plus ten current carousels | Modeled monthly cost | Modeled contribution / revenue | Separate image reservation at USD 4.20/attempt |
-| --- | ---: | ---: | ---: |
-| Ten 30-second presenter videos, no generated cutaways | USD 21.371200 | 56.39% | USD 0 |
-| Ten 30-second videos, one fresh cutaway on each | USD 32.429632 | 33.82% | USD 50.40 |
-| Ten 30-second videos, two fresh cutaways on each | USD 43.488064 | 11.25% | USD 100.80 |
-| Ten 20-second presenter videos, no generated cutaways | USD 16.751200 | 65.81% | USD 0 |
-| Ten 20-second videos, one fresh cutaway on two selected videos | USD 18.962886 | 61.30% | USD 10.08 |
+| Explicit scenario: ten videos plus ten current carousels | Modeled monthly cost at USD 49 | Modeled contribution / revenue | Modeled minimum retail for 70% contribution | Separate image reservation at USD 4.20/attempt |
+| --- | ---: | ---: | ---: | ---: |
+| Ten 30-second presenter videos, no generated cutaways | USD 21.371200 | 56.39% | USD 78.01 | USD 0 |
+| Ten 30-second videos, one fresh cutaway on each | USD 32.429632 | 33.82% | USD 126.09 | USD 50.40 |
+| Ten 30-second videos, two fresh cutaways on each | USD 43.488064 | 11.25% | USD 174.17 | USD 100.80 |
+| Ten 20-second presenter videos, no generated cutaways | USD 16.751200 | 65.81% | USD 57.92 | USD 0 |
+| Ten 20-second videos, one fresh cutaway on two selected videos | USD 18.962886 | 61.30% | USD 67.54 | USD 10.08 |
 
 The last row includes current deterministic carousels. A **hypothetical** extra generated hero
 image on each of the ten carousels raises that example to USD 19.941318 and 59.30% contribution,
-with USD 60.48 of image reservations. This is below the 60% target. The final visual experience
+with USD 60.48 of image reservations. This is below the confirmed 70% planning target. The final visual experience
 must be included in pricing validation; do not use plain-carousel costs to promise unlimited
 generated imagery. The calculator models this input; a generated-carousel redesign is deferred.
 
 For the all-ten one-cutaway/30-second case, modeled production comprises USD 0.288 voice, USD 13.86 presenter, USD 0.978432 image usage, USD 10.08 animation and USD 0.2232 text, before USD 7 fees/allocated operations/losses. Three attempts on every stage makes this example loss-making. Its USD 50.40 image reservation exceeds the subscription revenue even though modeled expected image usage is under USD 1. This difference is a reason to measure usage and improve provable bounds, not to replace unknown charges with the lower estimate.
 
-At a 60% contribution target, a USD 49 subscription permits USD 19.60 total modeled cost. After the example's USD 7 allocation and ten carousels, the fresh-work sensitivity allows four one-cutaway 30-second videos at that margin, versus sixteen at break-even. These are analysis outputs, not permission to reduce the existing customer's ten videos or advertise additional allowances.
+At the 70% contribution planning target, a USD 49 subscription permits USD 14.70 total modeled cost. After the example's USD 7 allocation and ten carousels, the fresh-work sensitivity allows two one-cutaway 30-second videos at that margin, versus sixteen at break-even. The all-ten one-cutaway scenario needs a modeled USD 126.09 retail price to reach the target under those assumptions. These are analysis outputs, not permission to change the USD 49 plan, reduce the existing customer's ten videos or advertise additional allowances.
 
 ## Optimization decisions and boundaries
 
-Recommend **at least 60% modeled contribution after payment fees and allocated operations**, with a 70% planning target where feasible to absorb uncertain retries, free-first-influencer/trial subsidy and support variation. This is an operating proposal derived from the scenarios, not a verified business margin. Test a three-attempt stress case and require measured charge/usage evidence and accepted output quality before advertising a sustainable margin.
+Use the confirmed **70% modeled contribution planning target after payment fees and allocated operations** to allow for uncertain retries, free-first-influencer/trial subsidy and support variation. This is a scenario target, not a verified business margin. Test a three-attempt stress case and require measured charge/usage evidence and accepted output quality before advertising a sustainable margin.
 
 The proposed default creative treatment is a user-visible roughly 20-second presenter video with selective illustrative scenes when they improve the story. Keep ten delivered videos and ten carousels; the current maximum remains 30 seconds. Extra premium cutaways or generated carousel images must be explicitly priced/scoped and confirmed before claiming them included on every item. No plan, entitlement or quality fallback is changed here. A 20-second script must still preserve the complete selected fact, evidence, CTA and AI disclosure; if it cannot, revise it or retain the longer reviewed treatment.
 
@@ -88,7 +113,12 @@ Useful measurements for the next authorized bounded sample are actual billed voi
 
 ## Focused verification
 
-The new calculator has 56 pure unit tests covering complete/incomplete arithmetic, strict Decimal validation, stage retries, all three presets, selective scenes, immutable inputs, voice/duration/allowance bounds, separate observed/reserved/projected values, exact reuse assumptions, stale/future rates, tax fee bases, shared transaction allocation, negative margins, sensitivity limits and totals before rounding. Ruff and mypy for the calculator module passed. No migration or billing-plan change is part of this calculator.
+The calculator's pure unit tests cover complete/incomplete arithmetic, strict Decimal validation,
+stage retries, all three presets, selective scenes, immutable inputs, voice/duration/allowance
+bounds, separate observed/reserved/projected values, exact reuse assumptions, stale/future rates,
+tax fee bases, shared transaction allocation, negative margins, sensitivity limits, totals before
+rounding, upward-cent retail recommendations, zero and near-infeasible fee boundaries, and rejection
+of mutated non-finite inputs. No migration or billing-plan change is part of this calculator.
 
 Run only this pure suite without loading the repository's database-reset fixture:
 

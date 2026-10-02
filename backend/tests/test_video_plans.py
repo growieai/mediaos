@@ -36,7 +36,7 @@ from app.config import get_settings
 from app.db.repository import Repository, canonical_hash, transaction
 from app.rendering.seed import seed_visual_config
 from app.video import service
-from app.video.schemas import PlanRequest
+from app.video.schemas import CustomerPlanRequest, PlanRequest
 
 CHECKS = dict.fromkeys(
     ("evidence", "creative_is_non_factual", "story", "shot_plan", "disclosure"), True
@@ -50,7 +50,7 @@ def mock_writer(monkeypatch):
 
 def request(**changes):
     return (
-        PlanRequest(
+        CustomerPlanRequest(
             idempotency_key=str(uuid4()),
             audience="Local business teams",
             objective="Check the published office hours before visiting",

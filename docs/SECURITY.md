@@ -330,7 +330,8 @@ bucket are fetched, with no provider credential, query, redirects or private DNS
 Downloads are bounded and fully probed/decoded before the private, content-hashed cache is
 served. IDs and provider URLs are absent from choice responses; preview transport remains
 authenticated and same-origin. Cache files are not publishing artifacts or factual evidence.
-Internal economics endpoints require ADMIN and cannot mutate billing/provider policies.
+Internal economics endpoints require the database-proved platform owner identity and
+tenant ADMIN; customer ADMIN is insufficient. They cannot mutate billing/provider policies.
 
 ## Character appearance boundary (0036–0037)
 
@@ -358,4 +359,17 @@ passed to the console or maintenance service. Preflight retains separate runtime
 and administrative database credentials, private file permissions, restricted
 operator ingress and disabled speech/video/social flags. Activation alone submits
 no provider work: current price policy, unexpired tenant spend policy, operator
-authorization and an explicit displayed maximum are required on each execution.
+authorization and explicit consent to the current customer offer are required on each execution.
+
+## Customer cost privacy (0038)
+
+Ordinary product responses omit operational prices, reservations, provider receipts,
+model usage and costs, including when the platform owner uses the ordinary product journey.
+Allowlisted projections preserve factual monetary evidence, artifact revision pins,
+statuses and guarded approval hashes. Cost records remain in the internal ledgers.
+Separate policy and economics routes require stable principal ownership of an explicitly
+exempt account plus tenant ADMIN, proven by a fixed-search-path SECURITY DEFINER function.
+It grants no table access or exemption mutation. Enrolled customers cannot bypass the
+unconfigured portrait commercial offer through internal creation/reservation SQL functions.
+Opaque offer identifiers are not prices or invoices; atomic policy and idempotency locks
+derive and pin private limits. Customer input cannot provide provider USD caps.

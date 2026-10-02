@@ -289,7 +289,7 @@ calls TTS nor grants spending, content approval or video approval. Existing prev
 is privately cached by tenant, catalogue and exact preview URL; no discovery auditions are
 generated. See [VOICE_SELECTION.md](VOICE_SELECTION.md).
 
-An internal, ADMIN-only contribution calculator includes dated rate evidence, retry
+An internal, database-proved platform-operator contribution calculator includes dated rate evidence, retry
 assumptions, payment fees and explicit overhead. Monthly operational telemetry combines
 the media, generated-visual, text and script reservation ledgers in one database snapshot, and keeps actual totals
 unknown when paid attempts have no charge evidence. It does not replace execution budget
@@ -304,3 +304,19 @@ factual evidence or a fabricated content workflow. Guarded human review binds ex
 to a new current visual revision. Voice, renderer and speaking-video consumers retain their
 current ownership and revision checks. The job ledger joins operational cost projections.
 See [character references](CHARACTER_REFERENCES.md) for persistence, recovery and limitations.
+
+## Customer commercial boundary (0038)
+
+Customer prices and content allowances are separate from provider costs and execution
+reservations. Product APIs allowlist customer-facing status, content, file integrity
+and approval lineage, including nested scene receipts. Original immutable artifacts
+and approval hashes remain in storage; projecting a response never reissues approval.
+Mock previews use a typed execution mode instead of exposing their zero-cost ledger.
+
+Policy/economics access requires the authenticated stable owner of a maintenance-enrolled
+exempt billing account plus tenant ADMIN. Ordinary customer ADMIN is not this authority.
+Character consent pins an opaque included offer; SQL derives and freezes its private
+reservation atomically. Customer portrait pricing is not yet configured and fails closed.
+The approved USD 49 plan remains unchanged. The private pricing planner targets 70%
+contribution under explicit complete assumptions, without authorizing a charge or claiming
+that current unmeasured workloads satisfy that margin. See [billing](BILLING.md).

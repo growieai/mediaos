@@ -88,6 +88,8 @@ def test_presenter_only_does_not_require_hf_or_unused_image_prices():
     assert result.missing_rates == []
     assert result.estimated_monthly_cost_usd == Decimal("21.3712")
     assert result.image_reservation_usd == 0
+    assert result.pricing_recommendation.status == "MODELED"
+    assert result.pricing_recommendation.minimum_monthly_price_usd == Decimal("78.01")
 
 
 def test_second_cutaway_is_explicit_increment_not_silent_change():
@@ -98,14 +100,14 @@ def test_second_cutaway_is_explicit_increment_not_silent_change():
     assert two.quality_preset == "TWO_CUTAWAYS"
 
 
-def test_explicit_selective_cutaway_count_and_shorter_script_meet_target():
+def test_explicit_selective_cutaway_count_and_shorter_script_still_need_seventy_percent_review():
     payload = scenario().model_dump(mode="json")
     payload["workload"].update(video_seconds=20, cutaway_videos=2)
     result = calculate_scenario(EconomicsScenario.model_validate(payload))
     assert result.estimated_monthly_cost_usd == Decimal("18.962886")
-    assert result.assessment == "MEETS_TARGET"
+    assert result.assessment == "BELOW_TARGET"
     assert result.image_reservation_usd == Decimal("10.08")
-    assert result.headroom_to_target_usd == Decimal("0.637114")
+    assert result.headroom_to_target_usd == Decimal("-4.262886")
     assert next(line for line in result.lines if line.code == "cutaway").units == 12
 
 
@@ -215,9 +217,172 @@ def test_break_even_sensitivity_keeps_other_allowance_and_overhead():
     assert allowance.fresh_video_usd == Decimal("2.531803")
     assert allowance.fresh_carousel_usd == Decimal("0.01116")
     assert allowance.max_videos_at_break_even == 16
-    assert allowance.max_videos_at_target_margin == 4
+    assert allowance.max_videos_at_target_margin == 2
     assert allowance.max_carousels_at_target_margin == 0
     assert "Not an entitlement" in allowance.notice
+
+
+def test_default_seventy_percent_contribution_target_preserves_price_and_allowance():
+    request = default_scenario()
+    assert request.target_margin == Decimal("0.70")
+    assert request.monthly_price_usd == Decimal("49")
+    assert request.workload.videos == request.workload.carousels == 10
+    result = calculate_scenario(scenario())
+    assert result.target_cost_ceiling_usd == Decimal("14.70")
+    assert any("stricter than a provider-only" in warning for warning in result.warnings)
+
+
+def test_explicit_alternative_target_is_an_assumption_not_a_plan_change():
+    payload = scenario(target_margin="0.60").model_dump(mode="json")
+    payload["workload"].update(video_seconds=20, cutaway_videos=2)
+    result = calculate_scenario(EconomicsScenario.model_validate(payload))
+    assert result.assessment == "MEETS_TARGET"
+    assert result.headroom_to_target_usd == Decimal("0.637114")
+    assert result.pricing_recommendation.target_contribution_margin == Decimal("0.60")
+
+
+def test_minimum_retail_price_solves_fees_losses_and_allocated_operations_exactly():
+    request = scenario()
+    before = request.model_dump(mode="json")
+    result = calculate_scenario(request)
+    pricing = result.pricing_recommendation
+    assert pricing.status == "MODELED"
+    assert pricing.minimum_monthly_price_usd == Decimal("126.09")
+    assert pricing.minimum_total_monthly_revenue_usd == Decimal("126.09")
+    assert pricing.increase_over_current_usd == Decimal("77.09")
+    assert pricing.estimated_cost_at_recommended_price_usd == Decimal("37.825932")
+    assert pricing.markup_over_modeled_cost > Decimal("2.333333")
+    assert "not a billable price" in pricing.notice
+    assert request.model_dump(mode="json") == before
+    assert request.monthly_price_usd == Decimal("49")
+    # One cent lower fails the exact inequality; price rounding must go upward.
+    cost_below = Decimal("28.999632") + Decimal("126.08") * Decimal("0.07")
+    assert Decimal("126.08") * Decimal("0.30") < cost_below
+    assert Decimal("126.09") * Decimal("0.30") >= Decimal("37.825932")
+
+
+def test_price_recommendation_ignores_reservations_and_supplied_provider_charge():
+    baseline = calculate_scenario(scenario()).pricing_recommendation
+    changed = calculate_scenario(
+        scenario(
+            image_reservation_usd_per_attempt="1000",
+            observed={
+                "provider_actual_usd": "999",
+                "provider_reservations_usd": "99999",
+                "evidence_reference": "Independent synthetic accounting example",
+            },
+        )
+    ).pricing_recommendation
+    assert changed == baseline
+
+
+def test_multiple_influencer_price_recommendation_shares_the_fixed_transaction_fee():
+    result = calculate_scenario(scenario(additional_influencers=2)).pricing_recommendation
+    assert result.minimum_monthly_price_usd == Decimal("125.00")
+    assert result.minimum_total_monthly_revenue_usd == Decimal("250.00")
+
+
+def test_recommended_fee_base_preserves_the_explicit_revenue_ratio():
+    result = calculate_scenario(scenario(payment_fee_base_usd="60")).pricing_recommendation
+    assert result.payment_fee_base_ratio > 1
+    assert result.minimum_monthly_price_usd == Decimal("132.56")
+    with localcontext() as ctx:
+        ctx.prec = 40
+        variable = Decimal("0.05") * Decimal(60) / Decimal(49) + Decimal("0.02")
+        assert Decimal("132.55") * (Decimal("0.30") - variable) < Decimal("28.999632")
+        assert Decimal("132.56") * (Decimal("0.30") - variable) >= Decimal("28.999632")
+
+
+def test_known_costs_above_target_need_no_markup_if_current_price_already_suffices():
+    result = calculate_scenario(scenario(monthly_price_usd="200")).pricing_recommendation
+    assert result.minimum_monthly_price_usd == Decimal("126.09")
+    assert result.increase_over_current_usd == result.increase_over_current_fraction == 0
+
+
+@pytest.mark.parametrize("checked", [None, "2026-08-01", "2026-10-02"])
+def test_missing_stale_or_future_review_cannot_recommend_a_retail_price(checked):
+    payload = scenario().model_dump(mode="json")
+    payload["rates"]["presenter_usd_per_minute"] = configured("2.31")
+    payload["rates"]["presenter_usd_per_minute"]["checked_on"] = checked
+    result = calculate_scenario(EconomicsScenario.model_validate(payload))
+    pricing = result.pricing_recommendation
+    assert pricing.status == "REVIEW_REQUIRED"
+    assert pricing.minimum_monthly_price_usd is None
+    assert pricing.estimated_cost_at_recommended_price_usd is None
+    assert pricing.markup_over_modeled_cost is None
+
+
+def test_incomplete_active_costs_cannot_recommend_a_retail_price():
+    result = calculate_scenario(default_scenario()).pricing_recommendation
+    assert result.status == "INCOMPLETE_RATES"
+    assert result.minimum_monthly_price_usd is None
+    assert result.increase_over_current_usd is None
+    assert result.minimum_total_monthly_revenue_usd is None
+
+
+@pytest.mark.parametrize("payment", ["0.28", "0.280000001", "0.99"])
+def test_revenue_fees_and_losses_can_make_the_target_impossible_at_any_price(payment):
+    payload = scenario().model_dump(mode="json")
+    payload["rates"]["payment_fraction"] = configured(payment)
+    result = calculate_scenario(EconomicsScenario.model_validate(payload)).pricing_recommendation
+    assert result.status == "INFEASIBLE_TARGET"
+    assert result.minimum_monthly_price_usd is None
+    assert result.markup_over_modeled_cost is None
+
+
+def test_near_infeasible_target_uses_exact_decimal_and_upward_cent_rounding():
+    payload = scenario().model_dump(mode="json")
+    payload["rates"]["payment_fraction"] = configured("0.279999999")
+    result = calculate_scenario(EconomicsScenario.model_validate(payload)).pricing_recommendation
+    assert result.status == "MODELED"
+    assert result.minimum_monthly_price_usd == Decimal("28999632000.00")
+    assert result.minimum_total_monthly_revenue_usd.is_finite()
+
+
+def test_zero_modeled_cost_has_a_positive_cent_price_and_no_invented_markup():
+    payload = scenario().model_dump(mode="json")
+    payload["rates"] = {name: configured("0") for name in payload["rates"]}
+    result = calculate_scenario(EconomicsScenario.model_validate(payload)).pricing_recommendation
+    assert result.status == "MODELED"
+    assert result.minimum_monthly_price_usd == Decimal("0.01")
+    assert result.estimated_cost_at_recommended_price_usd == 0
+    assert result.markup_over_modeled_cost is None
+
+
+@pytest.mark.parametrize("cost, minimum", [("3", "10.00"), ("3.000000001", "10.01")])
+def test_exact_cent_threshold_never_rounds_down_or_adds_an_unnecessary_cent(cost, minimum):
+    payload = scenario().model_dump(mode="json")
+    payload["rates"] = {name: configured("0") for name in payload["rates"]}
+    payload["rates"]["infra_usd_per_influencer_month"] = configured(cost)
+    result = calculate_scenario(EconomicsScenario.model_validate(payload)).pricing_recommendation
+    assert result.minimum_monthly_price_usd == Decimal(minimum)
+
+
+def test_explicit_zero_payment_fee_base_does_not_require_an_unused_fee_rate():
+    payload = scenario(payment_fee_base_usd="0").model_dump(mode="json")
+    payload["rates"]["payment_fraction"] = {"provenance": "UNKNOWN"}
+    result = calculate_scenario(EconomicsScenario.model_validate(payload)).pricing_recommendation
+    assert result.status == "MODELED"
+    assert result.payment_fee_base_ratio == 0
+    assert result.minimum_monthly_price_usd == Decimal("103.58")
+
+
+def test_exact_target_equals_revenue_fee_floor_is_possible_only_without_fixed_cost():
+    payload = scenario().model_dump(mode="json")
+    payload["rates"] = {name: configured("0") for name in payload["rates"]}
+    payload["rates"]["payment_fraction"] = configured("0.30")
+    result = calculate_scenario(EconomicsScenario.model_validate(payload)).pricing_recommendation
+    assert result.status == "MODELED"
+    assert result.minimum_monthly_price_usd == Decimal("0.01")
+    assert result.estimated_cost_at_recommended_price_usd == Decimal("0.003")
+
+
+@pytest.mark.parametrize("amount", [Decimal("NaN"), Decimal("Infinity"), Decimal("-0.1")])
+def test_mutated_invalid_rate_is_rejected_before_a_price_or_profit_result(amount):
+    request = scenario()
+    request.rates.presenter_usd_per_minute.amount = amount
+    with pytest.raises(ValidationError):
+        calculate_scenario(request)
 
 
 def test_multiple_influencers_share_one_transaction_fixed_fee():

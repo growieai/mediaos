@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.billing import privacy
 from app.config import SCHEMA_REVISION, get_settings
 from app.db.repository import transaction
 from app.models.schemas import (
@@ -129,14 +130,14 @@ def get_run(run_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
 @router.get("/workflow-runs/{run_id}/artifacts")
 def get_artifacts(run_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
-        return artifacts(repo, run_id)
+        return privacy.workflow_artifacts(artifacts(repo, run_id))
 
 
 @router.get("/workflow-runs/{run_id}/audit")
 def get_audit(run_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
         repo.one("workflow_runs", id=run_id)
-        return repo.all("audit_events", workflow_run_id=run_id)
+        return privacy.audit(repo.all("audit_events", workflow_run_id=run_id))
 
 
 @router.post("/workflow-runs/{run_id}/execute", response_model=RunResponse)

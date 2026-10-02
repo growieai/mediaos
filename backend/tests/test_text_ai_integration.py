@@ -8,7 +8,8 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from conftest import artifact_data, create, decision, headers
+from conftest import artifact_data as public_artifact_data
+from conftest import create, decision, headers
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -17,7 +18,7 @@ from app.ai import runtime
 from app.ai.structured import OpenAISelectionAdapter
 from app.config import get_settings
 from app.db.repository import engine, transaction
-from app.services.workflows import Runner
+from app.services.workflows import Runner, artifacts
 
 
 def policy(**overrides):
@@ -42,11 +43,14 @@ def policy(**overrides):
 
 
 def configure(client, identity, **overrides):
-    response = client.post(
-        "/v1/text-ai-policy", headers=headers(identity, "ADMIN"), json=policy(**overrides)
-    )
-    assert response.status_code == 200, response.text
-    return response.json()
+    # Test-only internal policy provisioning. A legacy tenant ADMIN has no access
+    # to platform cost controls through customer routes.
+    with transaction(UUID(identity["tenant_id"]), identity["tokens"]["ADMIN"]) as repo:
+        policy_id = repo.connection.execute(
+            text("SELECT set_text_ai_policy(CAST(:p AS jsonb))"),
+            {"p": json.dumps(policy(**overrides))},
+        ).scalar_one()
+        return repo.one("text_ai_policies", id=policy_id)
 
 
 def response_for(request, **overrides):
@@ -109,11 +113,17 @@ def execute(client, identity, run):
 
 
 def attempts(client, identity, run):
-    result = client.get(
-        f"/v1/workflow-runs/{run['id']}/text-ai-attempts", headers=headers(identity)
-    )
-    assert result.status_code == 200, result.text
-    return result.json()
+    # Verify retained internal accounting separately from the cost-free product API.
+    with transaction(UUID(identity["tenant_id"]), identity["tokens"]["OPERATOR"]) as repo:
+        return [
+            {key: value for key, value in record.items() if key not in {"request", "result"}}
+            for record in repo.all("text_ai_attempts", workflow_run_id=UUID(run["id"]))
+        ]
+
+
+def artifact_data(client, identity, run):
+    with transaction(UUID(identity["tenant_id"]), identity["tokens"]["OPERATOR"]) as repo:
+        return artifacts(repo, UUID(run["id"]))
 
 
 def test_real_creator_persists_before_network_and_preserves_approval(client, identities, paid_mock):
@@ -153,6 +163,15 @@ def test_real_creator_persists_before_network_and_preserves_approval(client, ide
     assert skill["input_tokens"] == cost["input_tokens"] == 321
     assert skill["output_tokens"] == cost["output_tokens"] == 56
     assert skill["cost"] is cost["cost"] is None
+    public = public_artifact_data(client, identity, current)
+    assert "cost_events" not in public
+    assert all("cost" not in record and "provider" not in record for record in public["skill_runs"])
+    public_attempts = client.get(
+        f"/v1/workflow-runs/{run['id']}/text-ai-attempts", headers=headers(identity)
+    )
+    assert public_attempts.status_code == 200
+    assert "execution" not in public_attempts.json()[0]
+    assert "expected_max_cost" not in public_attempts.json()[0]
     assert (
         client.post(
             f"/v1/workflow-runs/{run['id']}/approve",

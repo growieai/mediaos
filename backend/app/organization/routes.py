@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.api.routes import Context, authenticated, body_as, run_response
+from app.billing import privacy
 from app.db.repository import transaction
 from app.models.schemas import RunResponse
 from app.organization.schemas import (
@@ -43,9 +44,10 @@ async def configure_default(request: Request, ctx: Annotated[Context, Depends(au
 @router.post("/story-generations", response_model=StoryGenerationResult)
 async def generate(request: Request, ctx: Annotated[Context, Depends(authenticated)]):
     data = await body_as(request, StoryGenerationRequest)
-    return await run_in_threadpool(
+    result = await run_in_threadpool(
         generate_story, ctx.tenant, ctx.token, data, request.state.correlation_id
     )
+    return privacy.story_generation(result)
 
 
 @router.get("/registry", response_model=AgentRegistry)
@@ -57,7 +59,7 @@ def skills(ctx: Annotated[Context, Depends(authenticated)]):
 @router.get("/dashboard")
 def overview(ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
-        return dashboard(repo)
+        return privacy.dashboard(dashboard(repo))
 
 
 @router.get("/influencers/{influencer_id}/profile")
@@ -78,7 +80,9 @@ async def update_preferences(
 @router.post("/research-cycles")
 async def create(request: Request, ctx: Annotated[Context, Depends(authenticated)]):
     data = await body_as(request, ResearchRequest)
-    return create_cycle(ctx.tenant, ctx.token, data, request.state.correlation_id)
+    return privacy.research_cycle(
+        create_cycle(ctx.tenant, ctx.token, data, request.state.correlation_id)
+    )
 
 
 @router.post("/influencers/{influencer_id}/research-policy")
@@ -93,12 +97,12 @@ async def enable_research_policy(
 @router.get("/research-cycles/{cycle_id}")
 def detail(cycle_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
-        return cycle_detail(repo, cycle_id)
+        return privacy.research_cycle(cycle_detail(repo, cycle_id))
 
 
 @router.post("/research-cycles/{cycle_id}/execute")
 def execute(cycle_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
-    return ResearchRunner(ctx.tenant, ctx.token).execute(cycle_id)
+    return privacy.research_cycle(ResearchRunner(ctx.tenant, ctx.token).execute(cycle_id))
 
 
 @router.post("/proposals/{proposal_id}/workflow", response_model=RunResponse)

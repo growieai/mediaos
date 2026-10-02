@@ -401,3 +401,13 @@ Changing presentation or direction requires a new portrait; changing identity or
 requires a new voice binding. Content, script, final-media and publishing approvals remain
 separate. Free recovery cannot replay a paid portrait submission. See
 [character references](CHARACTER_REFERENCES.md).
+
+## Customer generation consent (0038)
+
+The product presents customer allowances and a reviewed customer offer; the user explicitly
+chooses generation. The server derives its private provider limit and persists the original
+request before execution. Replay keeps the same pins and attempts. Portrait import requires
+no generation offer; owner-included generation still respects operating limits and human
+identity review. Unconfigured customer portrait pricing blocks generation without inventing
+a fee. Script, scene, media and publishing reviews keep their exact independent hashes even
+when operational cost/usage fields are removed from the displayed response.

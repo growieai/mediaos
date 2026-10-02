@@ -264,7 +264,8 @@ def test_onboarding_requires_identity_role_and_matching_tenant(client, identitie
         assert result.status_code == 200, result.text
         assert "no-store" in result.headers["cache-control"]
         typed = OnboardingDrafts.model_validate_json(result.text, strict=True)
-        assert typed.provider == "mock" and typed.mode == "MOCK" and typed.cost == 0
+        assert typed.execution_mode == "MOCK" and typed.mode == "MOCK"
+        assert "provider" not in result.json() and "cost" not in result.json()
 
 
 def test_onboarding_feature_and_real_mode_fail_closed(client, identities, monkeypatch):

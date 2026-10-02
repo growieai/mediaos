@@ -8,7 +8,7 @@ const component = load("GeneratedVisuals.tsx");
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const hash = letter => letter.repeat(64);
 const parent = { id: "media", status: "CREATED", video_plan_id: "plan", script_hash: hash("a"), visual_config_version_id: "portrait", manifest_hash: null, script: { text: "Approved narration", disclosure: "AI presenter", blocks: [{ id: "fact_one", role: "FACT", text: "Approved fact" }, { id: "takeaway", role: "TAKEAWAY", text: "Approved takeaway" }, { id: "disclosure", role: "DISCLOSURE", text: "AI presenter" }], shots: [{ block_id: "takeaway", kind: "PRESENTER", purpose: "Calm closing scene" }, { block_id: "fact_one", kind: "FACT_CARD", purpose: "A conceptual landscape" }, { block_id: "disclosure", kind: "PRESENTER", purpose: "Disclosure" }] } };
-const profile = () => ({ id: "profile", version: 1, visual_config_version_id: "portrait", content_hash: hash("b"), payload: { schema_version: 1, image_model: "gemini-3.1-flash-image", video_model: "kling-video/v3.0/pro/image-to-video", image_usd_per_image: "4.20", video_usd_per_second: "0.3", price_reference: "Offline account-price fixture", price_checked_at: new Date(Date.now() - 60000).toISOString() } });
+const profile = () => ({ id: "profile", version: 1, visual_config_version_id: "portrait", content_hash: hash("b"), reviewed: true });
 const scenes = [{ block_id: "fact_one", direction: "Illustrative scene: A conceptual landscape", duration_seconds: 5 }, { block_id: "takeaway", direction: "Illustrative scene: Calm closing scene", duration_seconds: 5 }];
 const media = Object.fromEntries(scenes.map(scene => [scene.block_id, { image: Buffer.from(`offline image ${scene.block_id}`), video: Buffer.from(`offline clip ${scene.block_id}`) }]));
 function run(status = "CREATED", stage = "IMAGE_GENERATE") {
@@ -21,7 +21,7 @@ function run(status = "CREATED", stage = "IMAGE_GENERATE") {
   }
   return value;
 }
-function collection(visual = null) { return { profiles: [profile()], run: visual, dependencies: { live_enabled: true, gemini_configured: true, higgsfield_configured: true, upload_hosts_configured: true, public_hosts_configured: true, output_hosts_configured: true, automatic_publishing: false } }; }
+function collection(visual = null) { return { profiles: [profile()], run: visual, generation_ready: true, dependencies: { live_enabled: true, image_generation_ready: true, clip_generation_ready: true, upload_ready: true, output_ready: true, automatic_publishing: false } }; }
 function button(host, label) { const found = elements(host.tree).find(node => node.type === "button" && text(node).trim() === label); assert.ok(found, `button exists: ${label}`); return found; }
 function click(host, label) { button(host, label).props.onClick(); host.render(); }
 const checks = ["Character identity", "Every scene is illustrative", "The scenes contain no generated text", "Each scene fits"];
@@ -105,14 +105,14 @@ test("planned script suggestions default to one shot and allow two with stable r
   try {
     await view.host.settle(); assert.ok(!text(view.host.tree).includes("Disclosure")); assert.equal(button(view.host, "Prepare generated scenes (no paid calls)").props.disabled, false);
     assert.equal(field(view.host, "A conceptual landscape").props.checked, true); assert.equal(field(view.host, "Calm closing scene").props.checked, false);
-    assert.match(text(view.host.tree), /Image reservation maximum: US\$4.200000 for 1 image/);
+    assert.doesNotMatch(text(view.host.tree), /US\$|reservation maximum|provider spend/);
     change(view.host, "Calm closing scene", true);
     let fail = true; view.state.jsonOverride = call => { if (call.method === "POST" && call.path.startsWith("media-runs/") && fail) throw new Error("Lost local reply"); };
     click(view.host, "Prepare generated scenes (no paid calls)"); await view.host.settle(); click(view.host, "Prepare generated scenes (no paid calls)"); await view.host.settle();
     const prepared = view.calls.filter(call => call.method === "POST"); assert.equal(prepared.length, 2); assert.deepEqual(prepared[0].body, prepared[1].body); assert.deepEqual(prepared[0].body.request.shots, scenes); assert.match(prepared[0].body.idempotency_key, /^[\x21-\x7e]{1,128}$/);
     change(view.host, "Illustrative direction for fact_one", "An edited illustrative scene"); fail = false; click(view.host, "Prepare generated scenes (no paid calls)"); await view.host.settle();
     const final = view.calls.filter(call => call.method === "POST").at(-1); assert.notEqual(final.body.idempotency_key, prepared[0].body.idempotency_key); assert.equal(final.body.request.shots[0].direction, "An edited illustrative scene");
-    assert.ok(view.calls.every(call => !call.path.endsWith("/execute"))); assert.equal(field(view.host, "I authorize this exact saved Gemini").props.checked, false);
+    assert.ok(view.calls.every(call => !call.path.endsWith("/execute"))); assert.equal(field(view.host, "Use my video allowance for these exact saved scene images").props.checked, false);
   } finally { view.close(); }
 });
 
@@ -126,17 +126,17 @@ test("each exact paid phase requires explicit consent, consumes it once and reje
   const view = environment(collection(run()));
   try {
     await view.host.settle(); click(view.host, "Generate selected scene images"); await view.host.settle(); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 0);
-    change(view.host, "I authorize this exact saved Gemini", true); const captured = button(view.host, "Generate selected scene images").props.onClick;
-    change(view.host, "I authorize this exact saved Gemini", false); captured(); view.host.render(); await view.host.settle(); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 0);
-    change(view.host, "I authorize this exact saved Gemini", true); const pending = deferred(); view.state.jsonOverride = call => call.path.endsWith("/execute") ? pending.promise : undefined;
+    change(view.host, "Use my video allowance for these exact saved scene images", true); const captured = button(view.host, "Generate selected scene images").props.onClick;
+    change(view.host, "Use my video allowance for these exact saved scene images", false); captured(); view.host.render(); await view.host.settle(); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 0);
+    change(view.host, "Use my video allowance for these exact saved scene images", true); const pending = deferred(); view.state.jsonOverride = call => call.path.endsWith("/execute") ? pending.promise : undefined;
     const paid = button(view.host, "Generate selected scene images").props.onClick; paid(); paid(); view.host.render(); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 1);
-    pending.reject(new Error("Unknown provider submission; refresh saved state")); await view.host.settle(); assert.equal(field(view.host, "I authorize this exact saved Gemini").props.checked, false); assert.equal(button(view.host, "Generate selected scene images").props.disabled, true);
+    pending.reject(new Error("Unknown provider submission; refresh saved state")); await view.host.settle(); assert.equal(field(view.host, "Use my video allowance for these exact saved scene images").props.checked, false); assert.equal(button(view.host, "Generate selected scene images").props.disabled, true);
   } finally { view.close(); }
 });
 
 test("free reference progress stops at motion submission and requires a separate paid opt-in", async () => {
   const view = environment(collection(run("IMAGE_APPROVED", "IMAGE_UPLOAD")));
-  try { await view.host.settle(); click(view.host, "Resume scene processing (no new generation)"); await view.host.settle(); assert.equal(view.calls.filter(call => call.path.endsWith("/resume-free")).length, 1); assert.equal(button(view.host, "Generate silent cutaway clip").props.disabled, true); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 0); change(view.host, "I authorize this exact saved Higgsfield", true); click(view.host, "Generate silent cutaway clip"); await view.host.settle(); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 1); }
+  try { await view.host.settle(); click(view.host, "Resume scene processing (no new generation)"); await view.host.settle(); assert.equal(view.calls.filter(call => call.path.endsWith("/resume-free")).length, 1); assert.equal(button(view.host, "Generate silent cutaway clip").props.disabled, true); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 0); change(view.host, "Use my video allowance for these exact saved scene clips", true); click(view.host, "Generate silent cutaway clip"); await view.host.settle(); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 1); }
   finally { view.close(); }
 });
 
@@ -162,7 +162,7 @@ test("an explicitly authorized submission arms the accepted cooldown without aut
       if (!call.path.endsWith("/execute")) return;
       const saved = run("IMAGE_APPROVED", "VIDEO_POLL"); saved.next_poll_at = new Date(clock.now() + 5000).toISOString(); return saved;
     };
-    change(view.host, "I authorize this exact saved Higgsfield", true); click(view.host, "Generate silent cutaway clip"); await view.host.settle();
+    change(view.host, "Use my video allowance for these exact saved scene clips", true); click(view.host, "Generate silent cutaway clip"); await view.host.settle();
     assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 1); assert.equal(clock.timers.size, 1);
     assert.equal(button(view.host, "Resume scene processing (no new generation)").props.disabled, true);
     const callCount = view.calls.length; clock.advance(5000); assert.equal(view.host.dirty, true); view.host.render();
@@ -253,7 +253,7 @@ test("source or account scope changes abort pending private bytes and clear prio
 
 test("late paid responses after a source change cannot update or approve the new parent", async () => {
   const view = environment(collection(run())); const pending = deferred();
-  try { await view.host.settle(); change(view.host, "I authorize this exact saved Gemini", true); view.state.jsonOverride = call => call.path.endsWith("/execute") ? pending.promise : undefined; click(view.host, "Generate selected scene images"); const call = view.calls.find(call => call.path.endsWith("/execute")); view.host.render({ ...view.host.props, current: false }); await view.host.settle(); assert.equal(call.signal.aborted, true); pending.resolve(run("IMAGE_REVIEW", null)); await view.host.settle(); assert.equal(view.updates.length, 0); assert.ok(!elements(view.host.tree).some(node => node.type === "button" && text(node).trim() === "Generate selected scene images")); }
+  try { await view.host.settle(); change(view.host, "Use my video allowance for these exact saved scene images", true); view.state.jsonOverride = call => call.path.endsWith("/execute") ? pending.promise : undefined; click(view.host, "Generate selected scene images"); const call = view.calls.find(call => call.path.endsWith("/execute")); view.host.render({ ...view.host.props, current: false }); await view.host.settle(); assert.equal(call.signal.aborted, true); pending.resolve(run("IMAGE_REVIEW", null)); await view.host.settle(); assert.equal(view.updates.length, 0); assert.ok(!elements(view.host.tree).some(node => node.type === "button" && text(node).trim() === "Generate selected scene images")); }
   finally { view.close(); }
 });
 
@@ -284,7 +284,7 @@ test("unavailable or malformed approved shot metadata offers no generated reques
 
 test("unknown submissions expose reconciliation without any resubmit or retry action", async () => {
   const saved = collection(run("UNKNOWN_OUTCOME", "VIDEO_SUBMIT")); saved.run.error_category = "UNKNOWN_POST_OUTCOME"; const view = environment(saved);
-  try { await view.host.settle(); assert.match(text(view.host.tree), /Administrative reconciliation is required/); assert.ok(!elements(view.host.tree).some(node => node.type === "button" && /Generate|Resume/.test(text(node)))); await view.refresh(); assert.ok(view.calls.every(call => call.method === "GET")); }
+  try { await view.host.settle(); assert.match(text(view.host.tree), /Contact support before starting another attempt/); assert.ok(!elements(view.host.tree).some(node => node.type === "button" && /Generate|Resume/.test(text(node)))); await view.refresh(); assert.ok(view.calls.every(call => call.method === "GET")); }
   finally { view.close(); }
 });
 
@@ -292,8 +292,8 @@ test("missing dependencies, stale prices and historical parents cannot start pai
   for (const kind of ["disabled", "gemini", "prices", "parent", "role"]) {
     const saved = collection(run()); const overrides = {};
     if (kind === "disabled") saved.dependencies.live_enabled = false;
-    if (kind === "gemini") saved.dependencies.gemini_configured = false;
-    if (kind === "prices") saved.profiles[0].payload.price_checked_at = "2000-01-01T00:00:00Z";
+    if (kind === "gemini") saved.dependencies.image_generation_ready = false;
+    if (kind === "prices") saved.profiles[0].reviewed = false;
     if (kind === "parent") overrides.current = false;
     if (kind === "role") overrides.operator = false;
     const view = environment(saved, overrides);
@@ -302,15 +302,23 @@ test("missing dependencies, stale prices and historical parents cannot start pai
   }
 });
 
-test("admin prices are blank until explicitly supplied, fresh, acknowledged and saved without generation", async () => {
-  const saved = collection(); saved.profiles = []; const view = environment(saved, { admin: true });
-  try { await view.host.settle(); assert.equal(field(view.host, "Image reservation ceiling").props.value, ""); assert.equal(field(view.host, "Silent clip reservation ceiling").props.value, ""); change(view.host, "Image reservation ceiling", "4.19"); change(view.host, "Silent clip reservation ceiling", "0.3"); change(view.host, "Scene price reference", "Verified offline fixture"); change(view.host, "Scene prices checked at", new Date(Date.now() - 60000).toISOString().slice(0, 16)); change(view.host, "I verified these exact scene ceilings", true); submit(view.host, 0); await view.host.settle(); assert.equal(view.calls.filter(call => call.method === "POST").length, 0); change(view.host, "Image reservation ceiling", "4.20"); assert.equal(field(view.host, "I verified these exact scene ceilings").props.checked, false); change(view.host, "I verified these exact scene ceilings", true); submit(view.host, 0); await view.host.settle(); const posted = view.calls.find(call => call.method === "POST"); assert.equal(posted.path, "influencers/creator/generated-visual-profiles"); assert.equal(posted.body.visual_config_version_id, "portrait"); assert.equal(posted.body.payload.image_usd_per_image, "4.20"); assert.equal(posted.body.payload.video_usd_per_second, "0.3"); assert.ok(posted.body.payload.price_checked_at.endsWith("Z")); assert.equal(view.calls.filter(call => call.path.endsWith("/execute")).length, 0); }
+test("tenant administrators cannot see or edit platform provider rates in the ordinary scene journey", async () => {
+  const saved = collection(); saved.profiles[0].payload = { image_usd_per_image: "4.20", video_usd_per_second: "0.3", image_model: "gemini-secret-model", video_model: "kling-secret-model" };
+  const view = environment(saved, { admin: true });
+  try { await view.host.settle(); assert.doesNotMatch(text(view.host.tree), /US\$|USD|reservation ceiling|Configure verified scene prices|gemini-secret|kling-secret|Gemini:|Higgsfield:/); assert.equal(elements(view.host.tree).some(node => node.type === "form"), false); assert.ok(view.calls.every(call => call.method === "GET")); }
   finally { view.close(); }
 });
 
-test("quota and attempt notices distinguish reserved ceilings, unknown charges and retained spending", async () => {
+test("customer scene progress shows allowance and attempts without raw provider amounts", async () => {
   const saved = collection(run()); saved.run.jobs = [{ id: "attempt", block_id: "fact_one", stage: "IMAGE_GENERATE", status: "FAILED", attempt: 1, provider: "gemini", expected_max_cost: "4.20", actual_cost: null, retryable: true, retry_at: null, error_category: "GENERATION_FAILED" }];
   const view = environment(saved, { allowance: { remaining: 1, blockers: [], reservation_status: null } });
-  try { await view.host.settle(); const shown = text(view.host.tree); assert.match(shown, /first paid image phase reserves this parent request’s video allowance/); assert.match(shown, /free trial/); assert.match(shown, /do not automatically refund quota or provider spend/); assert.match(shown, /Current video allowance remaining: 1/); assert.match(shown, /Image reservation maximum: US\$8.400000/); assert.match(shown, /silent-motion maximum: US\$3.000000/); assert.match(shown, /actual unknown/); assert.match(shown, /Configured \(access unverified\)/); }
+  try { await view.host.settle(); const shown = text(view.host.tree); assert.match(shown, /Scene images, narration and the finished video use the same video unit/); assert.match(shown, /does not automatically restore its allowance/); assert.match(shown, /Current video allowance remaining: 1/); assert.match(shown, /IMAGE_GENERATE.*FAILED.*attempt 1/); assert.doesNotMatch(shown, /US\$|4\.20|0\.3|reservation ceiling|provider spend|actual unknown|Configured \(access unverified\)/); }
   finally { view.close(); }
+});
+
+test("a server generation hold cannot start images while already submitted clip processing remains available", async () => {
+  const held = collection(run()); held.generation_ready = false;
+  const v = environment(held); await v.host.settle(); assert.equal(elements(v.host.tree).some(node => node.type === "button" && text(node) === "Generate selected scene images"), false); assert.ok(v.calls.every(call => call.method === "GET")); v.close();
+  const submitted = collection(run("IMAGE_APPROVED", "VIDEO_POLL")); submitted.generation_ready = false; submitted.dependencies.live_enabled = false;
+  const free = environment(submitted); try { await free.host.settle(); assert.equal(button(free.host, "Resume scene processing (no new generation)").props.disabled, false); click(free.host, "Resume scene processing (no new generation)"); await free.host.settle(); assert.equal(free.calls.filter(call => call.path.endsWith("/resume-free")).length, 1); assert.equal(free.calls.filter(call => call.path.endsWith("/execute")).length, 0); } finally { free.close(); }
 });

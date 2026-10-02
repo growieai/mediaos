@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Path, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.api.routes import Context, authenticated, body_as
+from app.billing import privacy
 from app.db.repository import transaction
 from app.media import service
 from app.media.schemas import MediaDecision, MediaInput, ProfileInput, SpendPolicy
@@ -15,14 +16,16 @@ router = APIRouter(prefix="/v1")
 
 @router.get("/media-dependencies")
 def dependencies(ctx: Annotated[Context, Depends(authenticated)]):
-    return service.dependencies()
+    return privacy.media_dependencies(service.dependencies())
 
 
 @router.get("/influencers/{influencer_id}/media-profiles")
 def profiles(influencer_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
         repo.one("influencers", id=influencer_id)
-        return label_profiles(repo, repo.all("media_profiles", influencer_id=influencer_id))
+        return privacy.profiles(
+            label_profiles(repo, repo.all("media_profiles", influencer_id=influencer_id))
+        )
 
 
 @router.post("/influencers/{influencer_id}/media-profiles")
@@ -30,6 +33,8 @@ async def create_profile(
     influencer_id: UUID, request: Request, ctx: Annotated[Context, Depends(authenticated)]
 ):
     data = await body_as(request, ProfileInput)
+    with transaction(ctx.tenant, ctx.token) as repo:
+        privacy.require_platform_operator(repo)
     return await run_in_threadpool(
         service.create_profile, ctx.tenant, ctx.token, influencer_id, data
     )
@@ -38,19 +43,22 @@ async def create_profile(
 @router.get("/media-spend-policy")
 def policies(ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
+        privacy.require_platform_operator(repo)
         return repo.all("media_spend_policies")
 
 
 @router.post("/media-spend-policy")
 async def set_policy(request: Request, ctx: Annotated[Context, Depends(authenticated)]):
     data = await body_as(request, SpendPolicy)
+    with transaction(ctx.tenant, ctx.token) as repo:
+        privacy.require_platform_operator(repo)
     return await run_in_threadpool(service.spend_policy, ctx.tenant, ctx.token, data)
 
 
 @router.get("/workflow-runs/{workflow_id}/media-runs")
 def workflow_media(workflow_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
-        return service.workflow_media(repo, workflow_id)
+        return privacy.media_collection(service.workflow_media(repo, workflow_id))
 
 
 @router.post("/workflow-runs/{workflow_id}/media-runs")
@@ -58,33 +66,35 @@ async def create(
     workflow_id: UUID, request: Request, ctx: Annotated[Context, Depends(authenticated)]
 ):
     data = await body_as(request, MediaInput)
-    return await run_in_threadpool(service.create, ctx.tenant, ctx.token, workflow_id, data)
+    return privacy.media_run(
+        await run_in_threadpool(service.create, ctx.tenant, ctx.token, workflow_id, data)
+    )
 
 
 @router.get("/media-runs/{media_id}")
 def detail(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
-        return service.details(repo, media_id)
+        return privacy.media_run(service.details(repo, media_id))
 
 
 @router.post("/media-runs/{media_id}/execute")
 def execute(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
-    return service.execute(ctx.tenant, ctx.token, media_id)
+    return privacy.media_run(service.execute(ctx.tenant, ctx.token, media_id))
 
 
 @router.post("/media-runs/{media_id}/audition")
 def audition(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
-    return service.execute(ctx.tenant, ctx.token, media_id, speech_only=True)
+    return privacy.media_run(service.execute(ctx.tenant, ctx.token, media_id, speech_only=True))
 
 
 @router.post("/media-runs/{media_id}/resume-free")
 def resume_free(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
-    return service.execute(ctx.tenant, ctx.token, media_id, free_only=True)
+    return privacy.media_run(service.execute(ctx.tenant, ctx.token, media_id, free_only=True))
 
 
 @router.post("/media-runs/{media_id}/check-layout")
 def check_layout(media_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
-    return service.execute(ctx.tenant, ctx.token, media_id, preflight_only=True)
+    return privacy.media_run(service.execute(ctx.tenant, ctx.token, media_id, preflight_only=True))
 
 
 @router.get("/media-runs/{media_id}/audio/{audio_hash}")
@@ -108,7 +118,9 @@ def audio(
 @router.post("/media-runs/{media_id}/review")
 async def review(media_id: UUID, request: Request, ctx: Annotated[Context, Depends(authenticated)]):
     data = await body_as(request, MediaDecision)
-    return await run_in_threadpool(service.review, ctx.tenant, ctx.token, media_id, data)
+    return privacy.media_run(
+        await run_in_threadpool(service.review, ctx.tenant, ctx.token, media_id, data)
+    )
 
 
 @router.get("/media-runs/{media_id}/video")

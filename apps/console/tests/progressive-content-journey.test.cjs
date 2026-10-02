@@ -23,12 +23,13 @@ function fixture(overrides = {}) {
   const request = async (...args) => {
     calls.push(args);
     const route = args[1];
-    if (route.endsWith("/audit")) return [];
+    if (route.endsWith("/audit")) return overrides.auditEvents ?? [];
     if (route.endsWith("/readiness")) return { score: 80, gate: "NOT_READY", current_ids: { asset_version_id: run.asset_version_id, research_version_id: run.research_version_id, qa_report_id: run.qa_report_id, render_run_id: null }, components: [], blockers: [], summary: "Saved checks", disclaimer: "Not a reach prediction" };
     if (route.endsWith("/artifacts")) return {
       source_snapshots: [{ id: "source", title: "Recorded source", raw_content: "Exact source", verification_status: "VERIFIED", is_fixture: false }],
       qa_reports: [{ id: run.qa_report_id, asset_version_id: run.asset_version_id, research_version_id: run.research_version_id, payload: { status: "PASS", findings: [] } }],
       content_asset_versions: [{ id: run.asset_version_id, payload: { slides: [{ headline: block("Opening"), body: block("Supported body") }], caption: block("Caption"), cta: block("Next step"), disclosure: "AI creator" } }],
+      ...(overrides.artifactExtras ?? {}),
     };
     return run;
   };
@@ -44,6 +45,11 @@ test("the main journey has four plain-language stages and hides engineering tabs
   assert.ok(tools); assert.ok(!tools.props.open);
   assert.ok(elements(tools).some(node => node.props["aria-label"] === "Content workspace"));
   assert.ok(calls.every(call => call[2] === "GET")); host.unmount();
+});
+
+test("customer activity preserves workflow history without rendering raw provider artifacts or audit amounts", async () => {
+  const { host, calls } = fixture({ roles: ["ADMIN"], artifactExtras: { cost_events: [{ provider: "private-vendor", cost: "4.20", model: "private-model" }], skill_runs: [{ skill_identifier: "content.carousel", status: "SUCCEEDED", workflow_run_id: "run", asset_version_id: "asset", actual_cost: "3.14", provider: "private-vendor", output: { secret_rate: "0.3" } }] }, auditEvents: [{ id: "event", event_type: "CONTENT_COMPLETE", created_at: "2026-10-02T00:00:00Z", details: { expected_max_cost: "4.20", provider: "private-vendor" } }] });
+  await host.settle(); button(host, "Activity").props.onClick(); await host.settle(); const copy = text(host.tree); assert.match(copy, /Every step, accounted for/); assert.match(copy, /Content complete/); assert.doesNotMatch(copy, /Exact artifacts & audit data|private-vendor|private-model|4\.20|3\.14|secret_rate|actual_cost|expected_max_cost/); assert.ok(calls.every(call => call[2] === "GET")); host.unmount();
 });
 
 test("content approval alone cannot unlock posting", async () => {

@@ -19,7 +19,7 @@ const title = "A thoughtful study routine";
 const paragraph = "Choose a topic that interests your audience. Keep each explanation focused on a single idea.";
 const raw = `Mock writing draft. Not verified source evidence.\n\n${paragraph}`;
 function draft(overrides = {}) {
-  return { schema_version: 1, provider: "mock", mode: "MOCK", cost: 0,
+  return { schema_version: 1, execution_mode: "MOCK", mode: "MOCK",
     notice: "Mock writing draft. No AI call or source verification. This generated material cannot be published.",
     influencer_id: creators[0].id, mission_id: creators[0].mission_id, language: "en", title,
     publisher: "Media OS draft assistant (mock)", raw_content: raw, source_type: "GENERATED",
@@ -256,6 +256,10 @@ test("a generated-source retry preserves its exact request key and provenance", 
 
 const invalid = [
   ["null", () => null], ["provider", () => draft({ provider: "openai" })],
+  ["missing execution mode", () => { const value = draft(); delete value.execution_mode; return value; }],
+  ["non-preview execution mode", () => draft({ execution_mode: "MODEL" })],
+  ["legacy provider details", () => draft({ provider: "mock" })],
+  ["legacy cost details", () => draft({ cost: 0 })],
   ["paid mode", () => draft({ mode: "LIVE", cost: 1 })], ["schema version", () => draft({ schema_version: 2 })],
   ["missing fixture", () => draft({ is_fixture: false })], ["manual source type", () => draft({ source_type: "MANUAL" })],
   ["primary authority", () => draft({ classification: "PRIMARY" })], ["real origin", () => draft({ origin: "https://example.invalid" })],
@@ -275,5 +279,5 @@ for (const [name, result] of invalid) {
 test("source draft parser validates immutable generated provenance", () => {
   const { checkedSourceDraft } = helperExports(); assert.equal(typeof checkedSourceDraft, "function");
   const value = draft(); assert.equal(checkedSourceDraft(value), value);
-  for (const result of invalid.slice(0, 11)) assert.throws(() => checkedSourceDraft(result[1]()));
+  for (const result of invalid.slice(0, 15)) assert.throws(() => checkedSourceDraft(result[1]()));
 });

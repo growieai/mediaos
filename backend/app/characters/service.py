@@ -5,6 +5,7 @@ import logging
 import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -17,6 +18,13 @@ from app.characters.schemas import (
     CharacterJobView,
     CharacterReview,
     CharacterRunView,
+    CustomerCharacterCollection,
+    CustomerCharacterDependencies,
+    CustomerCharacterInput,
+    CustomerCharacterJob,
+    CustomerCharacterOffer,
+    CustomerCharacterRun,
+    CustomerPortraitManifest,
     GenerationPolicy,
     PortraitManifest,
 )
@@ -108,6 +116,114 @@ def collection(repo: Repository, influencer_id: UUID) -> CharacterCollection:
     return CharacterCollection(
         runs=[detail(repo, row["id"]) for row in rows[:20]], dependencies=dependencies(repo)
     )
+
+
+def customer_run(run: CharacterRunView) -> CustomerCharacterRun:
+    """Allowlist the product contract; the original manifest hash still pins review."""
+    values = run.model_dump()
+    public = {
+        key: values[key]
+        for key in CustomerCharacterRun.model_fields
+        if key not in {"schema_version", "manifest", "jobs"}
+    }
+    manifest = run.manifest
+    return CustomerCharacterRun(
+        **public,
+        manifest=(
+            CustomerPortraitManifest(
+                **{key: getattr(manifest, key) for key in CustomerPortraitManifest.model_fields}
+            )
+            if manifest
+            else None
+        ),
+        jobs=[
+            CustomerCharacterJob(
+                **{key: getattr(job, key) for key in CustomerCharacterJob.model_fields}
+            )
+            for job in run.jobs
+        ],
+    )
+
+
+def customer_dependencies(repo: Repository) -> CustomerCharacterDependencies:
+    internal = dependencies(repo)
+    billing = repo.connection.execute(text("SELECT billing_summary()")).scalar_one()
+    included = billing["status"] == "OWNER_EXEMPT"
+    available = internal.generation_available and included
+    policies = repo.all("character_generation_policies")
+    current_policy = max(policies, key=lambda row: row["version"]) if policies else None
+    status: Literal["OWNER_INCLUDED", "UNAVAILABLE", "PRICING_NOT_CONFIGURED"] = (
+        "OWNER_INCLUDED" if available else "UNAVAILABLE" if included else "PRICING_NOT_CONFIGURED"
+    )
+    notice = (
+        "Generate an original portrait, then review and save it."
+        if available
+        else "Appearance generation is not available yet. You can import an authorized portrait."
+    )
+    return CustomerCharacterDependencies(
+        generation_available=available,
+        notice=notice,
+        offer=CustomerCharacterOffer(
+            status=status,
+            offer_id=current_policy["id"] if available and current_policy else None,
+            customer_price_cents=0 if available else None,
+            label="Included for platform administrator" if available else "Not available yet",
+        ),
+    )
+
+
+def customer_collection(repo: Repository, influencer_id: UUID) -> CustomerCharacterCollection:
+    internal = collection(repo, influencer_id)
+    return CustomerCharacterCollection(
+        runs=[customer_run(run) for run in internal.runs], dependencies=customer_dependencies(repo)
+    )
+
+
+def customer_create(
+    tenant: UUID, token: str, influencer_id: UUID, data: CustomerCharacterInput, correlation: UUID
+):
+    # Verify tenant and configuration ownership before storing any supplied image.
+    with transaction(tenant, token) as repo:
+        repo.require("OPERATOR")
+        repo.one("influencers", id=influencer_id)
+        repo.one(
+            "character_config_versions",
+            id=data.character_config_version_id,
+            influencer_id=influencer_id,
+        )
+        repo.one(
+            "visual_config_versions", id=data.visual_config_version_id, influencer_id=influencer_id
+        )
+    manifest = None
+    if data.mode == "UPLOAD":
+        content, width, height = files.decode(data.image_base64 or "")
+        digest = files.store(tenant, influencer_id, content)
+        manifest = PortraitManifest(
+            image_sha256=digest,
+            size_bytes=len(content),
+            width=width,
+            height=height,
+            provider="upload",
+            model="validated-upload-v1",
+        ).model_dump(mode="json")
+    with transaction(tenant, token) as repo:
+        result = repo.connection.execute(
+            text(
+                "SELECT start_customer_character_run(:i,:c,:v,:m,:d,:offer,CAST(:manifest AS jsonb),:k,:correlation)"
+            ),
+            {
+                "i": influencer_id,
+                "c": data.character_config_version_id,
+                "v": data.visual_config_version_id,
+                "m": data.mode,
+                "d": data.direction,
+                "offer": data.offer_id,
+                "manifest": json.dumps(manifest) if manifest else None,
+                "k": data.idempotency_key,
+                "correlation": correlation,
+            },
+        ).scalar_one()
+        return customer_run(detail(repo, result))
 
 
 def set_policy(tenant: UUID, token: str, data: GenerationPolicy):

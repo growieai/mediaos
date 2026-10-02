@@ -60,7 +60,8 @@ def test_all_directions_fit_creation_schema_at_maximum_input(category, language,
     )
     result = onboarding.build_onboarding_drafts(request)
     OnboardingDrafts.model_validate_json(result.model_dump_json(), strict=True)
-    assert result.provider == "mock" and result.mode == "MOCK" and result.cost == 0
+    assert result.execution_mode == "MOCK" and result.mode == "MOCK"
+    assert "provider" not in result.model_dump() and "cost" not in result.model_dump()
     assert len({suggestion.objective for suggestion in result.suggestions}) == 3
     for suggestion in result.suggestions:
         assert suggestion.name == name and suggestion.audience == audience
@@ -146,7 +147,7 @@ def test_character_style_previews_are_typed_contextual_intentions_not_generated_
         request_payload(target_country=country, language=language)
     )
     result = onboarding.build_onboarding_drafts(request)
-    assert result.provider == "mock" and result.cost == 0
+    assert result.execution_mode == "MOCK"
     assert result.character_directions is not None
     assert [item.id for item in result.character_directions] == ["everyday", "studio", "editorial"]
     assert len({item.character_direction for item in result.character_directions}) == 3

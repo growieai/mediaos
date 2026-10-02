@@ -76,7 +76,8 @@ def test_source_draft_uses_saved_context_with_explicit_nonfactual_provenance(
     for value in (request.title, item.name, item.objective, *item.audience):
         assert value in result.raw_content
     assert result.source_type == "GENERATED" and result.classification == "INTERNAL"
-    assert result.is_fixture is True and result.provider == "mock" and result.cost == 0
+    assert result.is_fixture is True and result.execution_mode == "MOCK"
+    assert "provider" not in result.model_dump() and "cost" not in result.model_dump()
     assert result.origin.endswith(hashlib.sha256(result.raw_content.encode()).hexdigest())
     assert result.metadata.source_draft_policy == "studio-source-draft-v1"
     assert (

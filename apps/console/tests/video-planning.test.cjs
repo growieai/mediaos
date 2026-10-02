@@ -55,7 +55,7 @@ test("brief draft, independent validation, exact script approval and media prepa
   const creation = calls.find(call => call.method === "POST");
   assert.equal(creation.path, "workflow-runs/workflow/video-plans");
   assert.equal(creation.body.audience, brief.audience); assert.equal(creation.body.target_duration_seconds, 30);
-  assert.equal(creation.body.allow_model_spend, false); assert.equal(creation.body.model_policy_id, null); assert.equal(creation.body.model_policy_limit_usd, null); assert.ok(!text(host.tree).includes("Authorize one script model call"));
+  assert.equal(creation.body.allow_model_spend, false); assert.equal(creation.body.model_policy_id, null); assert.equal(creation.body.model_policy_limit_usd, undefined); assert.ok(!text(host.tree).includes("Use AI to draft this exact video story"));
   assert.ok(creation.body.idempotency_key); assert.equal(creation.body.angle, "");
   assert.match(text(host.tree), /Independent validation: PASS/);
   assert.equal(button(host, "Approve exact script and shots").props.disabled, true);
@@ -64,7 +64,7 @@ test("brief draft, independent validation, exact script approval and media prepa
   const approval = calls.find(call => call.path.endsWith("/review"));
   assert.deepEqual(approval.body.checks, { evidence: true, story: true, shot_plan: true, disclosure: true, creative_is_non_factual: true });
   assert.equal(approval.body.plan_hash, "a".repeat(64));
-  assert.match(text(host.tree), /total: US\$2.736/);
+  assert.match(text(host.tree), /180 characters · estimated 26.3s/); assert.doesNotMatch(text(host.tree), /US\$|2\.736|speech_usd|presenter_usd/);
   click(host, "Prepare approved video (no paid calls)"); await host.settle();
   const preparation = calls.find(call => call.path.endsWith("/media-runs"));
   assert.equal(preparation.path, "video-plans/plan/media-runs");
@@ -185,69 +185,69 @@ test("refresh reloads cost eligibility even when the plan hash is unchanged", as
 }));
 
 const modelGeneration = { mode: "model-opt-in", notice: "A configured text model can draft an evidence-bound script after explicit authorization.", configured: true, policy_id: "11111111-1111-4111-8111-111111111111", policy_limit_usd: "0.20" };
-test("model drafting requires explicit one-call consent and displays a cap rather than a quote", async () => environment(async ({ host, calls }) => {
-  assert.match(text(host.tree), /caps one script model call at US\$0.20/); assert.match(text(host.tree), /spending cap, not an estimated price/);
+test("AI drafting needs exact consent and never shows or submits provider rates", async () => environment(async ({ host, calls }) => {
+  assert.doesNotMatch(text(host.tree), /US\$|spending cap|provider charge|0\.20|2\.736/);
   assert.equal(button(host, "Draft video plan").props.disabled, true);
   submit(host, 0); await host.settle(); assert.ok(calls.every(call => call.method === "GET"));
-  change(host, "Authorize one script model call", true); submit(host, 0); await host.settle();
+  change(host, "Use AI to draft this exact video story", true); submit(host, 0); await host.settle();
   assert.equal(calls.filter(call => call.method === "POST").length, 1);
   assert.equal(calls.find(call => call.method === "POST").body.allow_model_spend, true);
   assert.equal(calls.find(call => call.method === "POST").body.model_policy_id, modelGeneration.policy_id);
-  assert.equal(calls.find(call => call.method === "POST").body.model_policy_limit_usd, "0.20");
-  assert.equal(field(host, "Authorize one script model call").props.checked, false);
+  assert.equal(calls.find(call => call.method === "POST").body.model_policy_limit_usd, undefined);
+  assert.equal(field(host, "Use AI to draft this exact video story").props.checked, false);
   assert.equal(button(host, "Draft video plan").props.disabled, true);
 }, { generation: modelGeneration }));
 
-test("changed brief or spending cap invalidates captured model consent", async () => environment(async ({ host, calls, refresh }) => {
-  change(host, "Authorize one script model call", true);
+test("changed brief or reviewed generation policy invalidates captured AI consent", async () => environment(async ({ host, calls, refresh }) => {
+  change(host, "Use AI to draft this exact video story", true);
   const stale = elements(host.tree).find(node => node.type === "form").props.onSubmit;
   change(host, "Story angle", "A fresh question");
-  assert.equal(field(host, "Authorize one script model call").props.checked, false);
+  assert.equal(field(host, "Use AI to draft this exact video story").props.checked, false);
   change(host, "Story angle", "");
-  assert.equal(field(host, "Authorize one script model call").props.checked, false);
+  assert.equal(field(host, "Use AI to draft this exact video story").props.checked, false);
   stale({ preventDefault() {} }); await host.settle(); assert.ok(calls.every(call => call.method === "GET"));
-  change(host, "Authorize one script model call", true);
-  await refresh(undefined, undefined, { ...modelGeneration, policy_limit_usd: "0.30" });
-  assert.equal(field(host, "Authorize one script model call").props.checked, false);
+  change(host, "Use AI to draft this exact video story", true);
+  await refresh(undefined, undefined, { ...modelGeneration, policy_id: "33333333-3333-4333-8333-333333333333" });
+  assert.equal(field(host, "Use AI to draft this exact video story").props.checked, false);
   assert.equal(button(host, "Draft video plan").props.disabled, true);
 }, { generation: modelGeneration }));
 
-for (const generation of [{ ...modelGeneration, configured: false }, { ...modelGeneration, policy_limit_usd: null }, { ...modelGeneration, policy_id: null }]) {
+for (const generation of [{ ...modelGeneration, configured: false }, { ...modelGeneration, configured: false, policy_id: null }, { ...modelGeneration, policy_id: null }]) {
   test(`unavailable model configuration cannot be authorized: ${JSON.stringify(generation)}`, async () => environment(async ({ host, calls }) => {
-    assert.equal(field(host, "Authorize one script model call").props.disabled, true);
+    assert.equal(field(host, "Use AI to draft this exact video story").props.disabled, true);
     assert.equal(button(host, "Draft video plan").props.disabled, true);
     submit(host, 0); await host.settle(); assert.ok(calls.every(call => call.method === "GET"));
   }, { generation }));
 }
 
 test("a same-cap policy replacement revokes consent and pins fresh consent to its exact ID", async () => environment(async ({ host, calls, refresh }) => {
-  change(host, "Authorize one script model call", true);
+  change(host, "Use AI to draft this exact video story", true);
   const stale = elements(host.tree).find(node => node.type === "form").props.onSubmit;
   const replaced = { ...modelGeneration, policy_id: "22222222-2222-4222-8222-222222222222" };
   await refresh(undefined, undefined, replaced);
-  assert.equal(field(host, "Authorize one script model call").props.checked, false);
+  assert.equal(field(host, "Use AI to draft this exact video story").props.checked, false);
   stale({ preventDefault() {} }); await host.settle(); assert.ok(calls.every(call => call.method === "GET"));
-  change(host, "Authorize one script model call", true); submit(host, 0); await host.settle();
+  change(host, "Use AI to draft this exact video story", true); submit(host, 0); await host.settle();
   assert.equal(calls.find(call => call.method === "POST").body.model_policy_id, replaced.policy_id);
-  assert.equal(calls.find(call => call.method === "POST").body.model_policy_limit_usd, modelGeneration.policy_limit_usd);
+  assert.equal(calls.find(call => call.method === "POST").body.model_policy_limit_usd, undefined);
 }, { generation: modelGeneration }));
 
 test("a failed model draft needs new consent and reuses its request key", async () => environment(async ({ host, calls, intercept }) => {
   intercept((path, method) => method === "POST" && path.endsWith("/video-plans") ? Promise.reject(new Error("Provider outcome must be recovered")) : undefined);
-  change(host, "Authorize one script model call", true); submit(host, 0); await host.settle();
-  assert.equal(field(host, "Authorize one script model call").props.checked, false);
+  change(host, "Use AI to draft this exact video story", true); submit(host, 0); await host.settle();
+  assert.equal(field(host, "Use AI to draft this exact video story").props.checked, false);
   submit(host, 0); await host.settle(); assert.equal(calls.filter(call => call.method === "POST").length, 1);
-  intercept(null); change(host, "Authorize one script model call", true); submit(host, 0); await host.settle();
+  intercept(null); change(host, "Use AI to draft this exact video story", true); submit(host, 0); await host.settle();
   const writes = calls.filter(call => call.method === "POST"); assert.equal(writes.length, 2);
   assert.equal(writes[0].body.idempotency_key, writes[1].body.idempotency_key);
 }, { generation: modelGeneration }));
 
 test("a fresh draft attempt changes the recovery key only after explicit user action", async () => environment(async ({ host, calls }) => {
-  change(host, "Authorize one script model call", true); submit(host, 0); await host.settle();
-  change(host, "Authorize one script model call", true); click(host, "Start a fresh draft attempt");
-  assert.equal(field(host, "Authorize one script model call").props.checked, false);
+  change(host, "Use AI to draft this exact video story", true); submit(host, 0); await host.settle();
+  change(host, "Use AI to draft this exact video story", true); click(host, "Start a fresh draft attempt");
+  assert.equal(field(host, "Use AI to draft this exact video story").props.checked, false);
   assert.equal(calls.filter(call => call.method === "POST").length, 1);
-  change(host, "Authorize one script model call", true); submit(host, 0); await host.settle();
+  change(host, "Use AI to draft this exact video story", true); submit(host, 0); await host.settle();
   const writes = calls.filter(call => call.method === "POST"); assert.equal(writes.length, 2);
   assert.notEqual(writes[0].body.idempotency_key, writes[1].body.idempotency_key);
 }, { generation: modelGeneration }));
@@ -255,7 +255,7 @@ test("a fresh draft attempt changes the recovery key only after explicit user ac
 for (const status of ["CREATED", "FAILED"]) {
   test(`an incomplete ${status} plan remains inspectable without review or media actions`, async () => environment(async ({ host, calls }) => {
     assert.match(text(host.tree), /no complete, validated script/);
-    assert.match(text(host.tree), /Script model attempt: UNKNOWN_OUTCOME/);
+    assert.match(text(host.tree), /Script generation attempt: UNKNOWN_OUTCOME/);
     assert.ok(!button(host, "Approve exact script and shots")); assert.ok(!button(host, "Prepare approved video (no paid calls)"));
     assert.ok(calls.every(call => call.method === "GET" && !call.path.includes("/estimates/")));
   }, { plans: [saved(status, { payload: null, plan_hash: null, model_attempt: { status: "UNKNOWN_OUTCOME", error_category: "TIMEOUT", expected_max_cost: "0.20" } })] }));
@@ -285,7 +285,7 @@ test("approved planning integrates with saved media without starting paid execut
     } else if (url.endsWith("/renders")) payload = { configurations: [{ id: "visual", version: 1 }] };
     else if (url.endsWith("/video-plans")) payload = { schema_version: 1, defaults: brief, facts: [], plans: [plan], allowance, generation: { mode: "mock", notice: "No live writing model.", configured: false, policy_id: null, policy_limit_usd: null } };
     else if (url.includes("/estimates/") || url.endsWith("/estimate")) payload = { ...estimated, eligible: false, blockers: ["Paid execution is disabled"] };
-    else if (url.endsWith("/media-runs")) payload = { profiles: [{ id: "profile", version: 1, visual_config_version_id: "visual", payload: { voice_id: "voice", presenter_provider: "heygen" } }], spend_policies: [], dependencies: { live_enabled: false }, allowance, runs: media ? [media] : [] };
+    else if (url.endsWith("/media-runs")) payload = { profiles: [{ id: "profile", version: 1, visual_config_version_id: "visual", reviewed: true }], spend_policies: [], dependencies: { live_enabled: false }, allowance, runs: media ? [media] : [] };
     else throw new Error(`Unexpected flow request ${url}`);
     return new Response(JSON.stringify(payload), { headers: { "Content-Type": "application/json" } });
   };
@@ -332,19 +332,19 @@ test("planning follows the server boolean rather than inferring eligibility from
 }, { plans: [], allowance: { ...freeAllowance, remaining: 0, can_plan: true, can_generate: false } }));
 
 test("a sandbox paid-model prohibition remains binding even with a configured spend policy", async () => environment(async ({ host, calls }) => {
-  const consent = field(host, "Authorize one script model call"); assert.equal(consent.props.disabled, true);
+  const consent = field(host, "Use AI to draft this exact video story"); assert.equal(consent.props.disabled, true);
   consent.props.onChange({ target: { checked: true } }); host.render(); submit(host, 0); await host.settle();
-  assert.equal(button(host, "Draft video plan").props.disabled, true); assert.ok(calls.every(call => call.method === "GET")); assert.match(text(host.tree), /does not permit a paid script model call/);
+  assert.equal(button(host, "Draft video plan").props.disabled, true); assert.ok(calls.every(call => call.method === "GET")); assert.match(text(host.tree), /does not permit AI script drafting/);
 }, { plans: [], generation: modelGeneration, allowance: { ...freeAllowance, can_use_paid_model: false, can_generate: false, blockers: [{ code: "SANDBOX", message: "Sandbox billing cannot authorize paid generation." }] } }));
 
 test("an allowance change invalidates captured draft and paid-model consent", async () => environment(async ({ host, calls, refresh }) => {
-  change(host, "Authorize one script model call", true); const stale = elements(host.tree).find(node => node.type === "form").props.onSubmit;
+  change(host, "Use AI to draft this exact video story", true); const stale = elements(host.tree).find(node => node.type === "form").props.onSubmit;
   await refresh([], estimated, modelGeneration, { ...freeAllowance, can_plan: false, can_use_paid_model: false, blockers: [{ code: "EXHAUSTED", message: "No video units remain." }] });
-  stale({ preventDefault() {} }); await host.settle(); assert.ok(calls.every(call => call.method === "GET")); assert.equal(field(host, "Authorize one script model call").props.checked, false);
+  stale({ preventDefault() {} }); await host.settle(); assert.ok(calls.every(call => call.method === "GET")); assert.equal(field(host, "Use AI to draft this exact video story").props.checked, false);
 }, { plans: [], generation: modelGeneration, allowance: freeAllowance }));
 
 test("an unverifiable allowance refresh clears old permissions and cannot keep stale consent", async () => environment(async ({ host, calls, refresh }) => {
-  change(host, "Authorize one script model call", true); const stale = elements(host.tree).find(node => node.type === "form").props.onSubmit;
+  change(host, "Use AI to draft this exact video story", true); const stale = elements(host.tree).find(node => node.type === "form").props.onSubmit;
   await refresh([], estimated, modelGeneration, { ...freeAllowance, can_use_paid_model: "yes" }); stale({ preventDefault() {} }); await host.settle();
   assert.match(text(host.tree), /allowance could not be verified/); assert.equal(button(host, "Draft video plan").props.disabled, true); assert.ok(calls.every(call => call.method === "GET"));
 }, { plans: [], generation: modelGeneration, allowance: freeAllowance }));

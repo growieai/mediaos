@@ -29,7 +29,7 @@ test("guide distinguishes persisted identities, practice source text and paid me
   assert.equal(host.tree.props.title, "Test your first creation");
   assert.equal(elements(host.tree).filter(row => row.type === "li").length, 5);
   assert.match(text(host.tree), /Text drafting: mock mode/);
-  assert.match(text(host.tree), /Paid voice and video have separate controls/);
+  assert.match(text(host.tree), /Voice and video each require your confirmation/);
   assert.match(text(host.tree), /It does not generate a face, voice or video/);
   assert.match(text(host.tree), /Creator A: identity saved\. No portrait reference configured/);
   assert.match(text(host.tree), /cannot become verified evidence or pass publication approval/);
@@ -100,9 +100,9 @@ test("guide describes audition before video spend and exact output review before
   assert.ok(copy.indexOf("Draft video plan") < copy.indexOf("approve the exact script and shots"));
   assert.ok(copy.indexOf("Prepare approved video (no paid calls)") < copy.indexOf("Generate voice preview"));
   assert.ok(copy.indexOf("Generate voice preview") < copy.indexOf("Load exact voice preview"));
-  assert.ok(copy.indexOf("Load exact voice preview") < copy.indexOf("Continue to paid video"));
+  assert.ok(copy.indexOf("Load exact voice preview") < copy.indexOf("Continue to video"));
   assert.match(copy, /source facts, disclosure, shot plan and independent validation findings/);
-  assert.match(copy, /provider access and an authorized budget/);
+  assert.match(copy, /saved speaking voice and an available video unit/);
   assert.match(copy, /Load exact video preview/);
   assert.match(copy, /face, voice, lip sync, captions and AI disclosure/);
 });

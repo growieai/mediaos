@@ -98,7 +98,7 @@ def influencer_setup(repo: Repository, influencer_id: UUID) -> InfluencerSetup:
             f"creator target ({creator.target_country})."
         )
     settings = get_settings()
-    from app.characters.service import dependencies as character_dependencies
+    from app.characters.service import customer_dependencies as character_dependencies
 
     appearance = character_dependencies(repo)
     return InfluencerSetup(

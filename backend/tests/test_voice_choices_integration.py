@@ -13,6 +13,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.billing.admin import enroll
 from app.db.repository import transaction
+from app.economics.routes import observation_snapshot
 from app.media.schemas import MediaProfile
 from app.voices import service
 from app.voices.admin import publish
@@ -196,11 +197,10 @@ def test_observations_include_prior_timestamp_event_of_current_paid_attempt(
             {"skill": UUID(attempt["skill_run_id"]), "cost": recorded_cost},
         )
         conn.execute(text("ALTER TABLE cost_events ENABLE TRIGGER immutable"))
-    response = client.get(
-        "/v1/billing/unit-economics/observations", headers=headers(identity, "ADMIN")
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
+    # Internal accounting verification is distinct from the customer-facing route,
+    # which intentionally denies an ordinary tenant ADMIN access to provider costs.
+    with transaction(UUID(identity["tenant_id"]), identity["tokens"]["ADMIN"]) as repo:
+        body = observation_snapshot(repo, UUID(identity["tenant_id"]))
     assert body["unaccounted_paid_attempts"] == 0
     if recorded_cost is None:
         assert body["unknown_cost_events"] == 1 and body["total_actual_usd"] is None
@@ -338,7 +338,7 @@ def test_commercial_customer_selects_maintenance_prices(database, client, media_
     assert result.status_code == 200, result.text
 
 
-def test_reference_economics_requires_admin(client, identities):
+def test_reference_economics_requires_platform_operator(client, identities):
     identity = identities[0]
     for suffix in ("", "/observations"):
         assert (
@@ -348,7 +348,7 @@ def test_reference_economics_requires_admin(client, identities):
         result = client.get(
             "/v1/billing/unit-economics" + suffix, headers=headers(identity, "ADMIN")
         )
-        assert result.status_code == 200, result.text
+        assert result.status_code == 403, result.text
 
 
 def test_no_catalog_does_not_send_customer_to_provider(client, media_identities):

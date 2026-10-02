@@ -17,6 +17,7 @@ from app.models.schemas import CarouselDraft, ResearchPack
 from app.services.workflows import ConflictError, blocks, config_for, typed
 from app.video import skills
 from app.video.schemas import (
+    CustomerPlanRequest,
     PlanDecision,
     PlanPayload,
     PlanRequest,
@@ -177,6 +178,51 @@ def _step(conn, tenant, token, plan, stage, inputs, schema, operation):
         },
     )
     return result
+
+
+def create_for_customer(tenant: UUID, token: str, workflow_id: UUID, data: CustomerPlanRequest):
+    """Pin operating budgets on the server without turning them into a retail price."""
+    existing_id = None
+    with transaction(tenant, token) as repo:
+        repo.require("OPERATOR")
+        repo.one("workflow_runs", id=workflow_id)
+        existing = repo.all("video_plans", idempotency_key=data.idempotency_key)
+        if existing:
+            row = existing[0]
+            saved = typed(
+                PlanRequest, {**row["request"], "idempotency_key": row["idempotency_key"]}
+            )
+            public_saved = saved.model_dump(mode="json", exclude={"model_policy_limit_usd"})
+            if row["workflow_run_id"] != workflow_id or public_saved != data.model_dump(
+                mode="json"
+            ):
+                raise ConflictError("Video idempotency conflict")
+            # The existing request already pins its original budget. An explicit replay
+            # resumes that request; it cannot create another model attempt or accept a
+            # replacement policy. Current SQL allowance/policy guards still apply.
+            existing_id = row["id"]
+            private_request = saved
+        else:
+            maximum = None
+            if data.allow_model_spend:
+                policies = repo.all("text_ai_policies")
+                row = max(policies, key=lambda p: p["version"]) if policies else None
+                policy = typed(TextAIPolicy, row["payload"]) if row else None
+                if (
+                    not row
+                    or row["id"] != data.model_policy_id
+                    or not policy
+                    or not policy.enabled
+                    or policy.expires_at <= datetime.now(UTC)
+                ):
+                    raise ConflictError("Refresh the current drafting option before continuing")
+                maximum = policy.per_run_usd
+            private_request = typed(
+                PlanRequest, {**data.model_dump(mode="json"), "model_policy_limit_usd": maximum}
+            )
+    if existing_id is not None:
+        return execute(tenant, token, existing_id)
+    return create(tenant, token, workflow_id, private_request)
 
 
 def create(tenant: UUID, token: str, workflow_id: UUID, data: PlanRequest):

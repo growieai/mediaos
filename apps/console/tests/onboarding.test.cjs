@@ -16,7 +16,7 @@ const modal = { default: () => null };
 const saved = { id: "saved-creator", mission_id: "saved-mission", name: "Edited creator" };
 function drafts() {
   return {
-    schema_version: 1, provider: "mock", mode: "MOCK", cost: 0,
+    schema_version: 1, execution_mode: "MOCK", mode: "MOCK",
     notice: "Mock mode: template-based drafts. No AI model was called and nothing was saved.",
     suggestions: ["practical", "explainer", "community"].map((id, n) => ({
       id, label: ["Practical guide", "Clear explanations", "Useful conversations"][n],
@@ -164,6 +164,10 @@ test("a pending helper cannot silently replace a submitted reviewed mission", as
 
 const invalidResponses = [
   ["null", () => null], ["schema version", value => ({ ...value, schema_version: 2 })],
+  ["missing execution mode", value => { delete value.execution_mode; return value; }],
+  ["non-preview execution mode", value => ({ ...value, execution_mode: "MODEL" })],
+  ["legacy provider details", value => ({ ...value, provider: "mock" })],
+  ["legacy cost details", value => ({ ...value, cost: 0 })],
   ["provider", value => ({ ...value, provider: "openai" })], ["paid mode", value => ({ ...value, mode: "REAL", cost: 1 })],
   ["missing suggestion", value => ({ ...value, suggestions: value.suggestions.slice(1) })],
   ["duplicate direction", value => { value.suggestions[1].id = "practical"; return value; }],

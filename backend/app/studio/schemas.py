@@ -75,9 +75,8 @@ class OnboardingCharacterDirection(StrictModel):
 
 class OnboardingDrafts(StrictModel):
     schema_version: Literal[1] = 1
-    provider: Literal["mock"] = "mock"
+    execution_mode: Literal["MOCK"] = "MOCK"
     mode: Literal["MOCK"] = "MOCK"
-    cost: Literal[0] = 0
     notice: Annotated[str, StringConstraints(min_length=1, max_length=500)]
     suggestions: list[OnboardingSuggestion] = Field(min_length=3, max_length=3)
     character_directions: list[OnboardingCharacterDirection] | None = Field(
@@ -129,9 +128,8 @@ class SourceDraftMetadata(StrictModel):
 
 class SourceDraft(StrictModel):
     schema_version: Literal[1] = 1
-    provider: Literal["mock"] = "mock"
+    execution_mode: Literal["MOCK"] = "MOCK"
     mode: Literal["MOCK"] = "MOCK"
-    cost: Literal[0] = 0
     notice: Annotated[str, StringConstraints(min_length=1, max_length=500)]
     influencer_id: UUID
     mission_id: UUID

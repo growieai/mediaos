@@ -31,7 +31,7 @@ export default function TestingGuide({ creators, runs, operator, creationEnabled
       <p>Follow one influencer and one story. These shortcuts open your workspace; they never generate, approve or post anything automatically.</p>
     </div>
     <p className="notice" role="status">{textMode === "mock"
-      ? "Text drafting: mock mode. Drafts use templates, not a live text model. Paid voice and video have separate controls."
+      ? "Text drafting: mock mode. Drafts use templates, not a live text model. Voice and video each require your confirmation."
       : textMode === "configured"
         ? "Text drafting: model configured. That alone does not confirm a successful model call, voice or video."
         : "Text drafting mode is unavailable. Refresh your workspace to check it."}</p>
@@ -63,7 +63,7 @@ export default function TestingGuide({ creators, runs, operator, creationEnabled
       <li>
         <div className={styles.stepHeading}><span className={styles.number}>03</span><h3>Plan and approve a short video</h3></div>
         <p>In an approved story’s <strong>Video</strong> tab, choose the audience, takeaway and angle. Aim for 20–30 seconds, then <strong>Draft video plan</strong>. Review the exact spoken lines, source facts, disclosure, shot plan and independent validation findings.</p>
-        <p className={styles.status}>Template drafting makes no model call. Model drafting requires explicit consent tied to the current script spending policy. An authorized reviewer must approve the exact script and shots before <strong>Prepare approved video (no paid calls)</strong>.</p>
+        <p className={styles.status}>Template drafting makes no live AI call. Confirm AI drafting when it is available. An authorized reviewer must approve the exact script and shots before <strong>Prepare approved video (no paid calls)</strong>.</p>
         <label className={styles.selector}>Saved story to test<select value={story?.id ?? ""} disabled={!stories.length} onChange={event => setStoryId(event.target.value)}>
           <option value="">{stories.length ? "Choose a saved story" : "No recent saved story for this influencer"}</option>
           {stories.map(row => <option key={row.id} value={row.id}>{row.title || "Untitled source story"} · {label(row.state)}</option>)}
@@ -73,8 +73,8 @@ export default function TestingGuide({ creators, runs, operator, creationEnabled
       </li>
       <li>
         <div className={styles.stepHeading}><span className={styles.number}>04</span><h3>Hear the voice, then make the presenter video</h3></div>
-        <p>Check the saved duration and provider cost estimate. Authorize <strong>Generate voice preview</strong>, then <strong>Load exact voice preview</strong> and listen through it. Check pronunciation, pacing and the measured duration before authorizing <strong>Continue to paid video</strong>.</p>
-        <p className={styles.status}>Real audio and video require a current character reference, voice profile, provider access and an authorized budget. Estimates are provisional; prior attempts can retain charges and quota. Changing the plan or voice requires fresh review and a new media request.</p>
+        <p>Check your video allowance and the saved duration. Choose <strong>Generate voice preview</strong>, then <strong>Load exact voice preview</strong> and listen through it. Check pronunciation, pacing and the measured duration before choosing <strong>Continue to video</strong>.</p>
+        <p className={styles.status}>Real audio and video require a current character reference, saved speaking voice and an available video unit. The voice preview and finished video use the same unit for this request. Changing the plan or voice requires fresh review and a new media request.</p>
       </li>
       <li>
         <div className={styles.stepHeading}><span className={styles.number}>05</span><h3>Review the actual result</h3></div>

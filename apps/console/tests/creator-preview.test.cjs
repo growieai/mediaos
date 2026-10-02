@@ -4,7 +4,7 @@ const test = require("node:test");
 const { load, mount, elements, text, field, change, form, submit, deferred } = require("./component-harness.cjs");
 const session = { tenant: "preview-tenant", token: "offline-token" };
 const categories = ["education", "technology"].map(id => ({ id, name: id, description: `Explore ${id}`, accent: "blue" }));
-function drafts() { return { schema_version: 1, provider: "mock", mode: "MOCK", cost: 0, notice: "Template preview. No model calls or saved identity.", suggestions: ["community", "practical", "explainer"].map(id => ({ id, label: id, name: `Creator ${id}`, audience: ["Curious learners"], objective: `Help curious learners explore ${id} topics with sources and human review.` })) }; }
+function drafts() { return { schema_version: 1, execution_mode: "MOCK", mode: "MOCK", notice: "Template preview. No model calls or saved identity.", suggestions: ["community", "practical", "explainer"].map(id => ({ id, label: id, name: `Creator ${id}`, audience: ["Curious learners"], objective: `Help curious learners explore ${id} topics with sources and human review.` })) }; }
 function setup(handler, extra = {}) {
   const calls = [], created = [];
   const props = { session, categories, initialCategory: "education", mockMode: true, onClose() {}, onCreated: async value => { created.push(value); }, ...extra };

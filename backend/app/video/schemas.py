@@ -106,7 +106,7 @@ class PlanPayload(StrictModel):
     validation: VideoValidation
 
 
-class PlanRequest(StrictModel):
+class CustomerPlanRequest(StrictModel):
     idempotency_key: str = Field(min_length=1, max_length=128)
     audience: PlainText
     objective: PlainText
@@ -114,7 +114,6 @@ class PlanRequest(StrictModel):
     target_duration_seconds: int = Field(default=30, ge=5, le=60)
     allow_model_spend: bool = False
     model_policy_id: UUID | None = None
-    model_policy_limit_usd: Money | None = None
     proposal: VideoScriptProposal | None = None
 
     @model_validator(mode="after")
@@ -123,6 +122,11 @@ class PlanRequest(StrictModel):
             if value != value.strip() or any(ord(c) < 32 for c in value):
                 raise ValueError("Brief values must be trimmed plain text")
         return self
+
+
+class PlanRequest(CustomerPlanRequest):
+    # Private execution receipt; the customer API never accepts this budget.
+    model_policy_limit_usd: Money | None = None
 
 
 class ScriptChecks(StrictModel):

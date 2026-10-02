@@ -1,7 +1,7 @@
 """Pure Decimal projections. No provider I/O, persistence, or billing mutation."""
 
 from datetime import date
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, localcontext
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal, localcontext
 from typing import Literal
 
 from .schemas import (
@@ -9,6 +9,7 @@ from .schemas import (
     CostLine,
     EconomicsResult,
     EconomicsScenario,
+    PricingRecommendation,
     Rate,
     Rates,
 )
@@ -16,6 +17,7 @@ from .schemas import (
 ZERO = Decimal(0)
 MILLION = Decimal(1000000)
 PRECISION = Decimal("0.000001")
+CENT = Decimal("0.01")
 CHECKED_ON = "2026-10-01"
 GOOGLE_PRICE = "https://ai.google.dev/gemini-api/docs/pricing"
 HEYGEN_PRICE = "https://help.heygen.com/en/articles/10060327-heygen-api-pricing-explained"
@@ -55,6 +57,9 @@ def rounded(value: Decimal) -> Decimal:
 
 def calculate_scenario(scenario: EconomicsScenario) -> EconomicsResult:
     """Expected billed work including explicit extra-attempt factors, never actual cost."""
+    # Pydantic models are mutable. Recheck any constructed/edited scenario rather
+    # than let a non-finite rate become a supposedly usable price recommendation.
+    scenario = EconomicsScenario.model_validate(scenario.model_dump())
     with localcontext() as context:
         context.prec = 40
         return _calculate(scenario)
@@ -153,6 +158,7 @@ def _calculate(s: EconomicsScenario) -> EconomicsResult:
         "Scenario projections and supplied provenance are not provider invoices or verified account quotes.",
         "Expected token usage and retry factors are assumptions; reservations are retained separately.",
         "Contribution includes supplied allocated overhead, not a claim of net profit or paid output quality.",
+        "The default 70% contribution target includes payment fees, modeled losses and allocated operations; it is stricter than a provider-only gross-margin target.",
         "Text tokens must include research, brief/script, QA and revisions across all calls and providers.",
         "Rates reference existing multilingual v2/v3 voice, Photo Avatar IV and Gemini 2.5 Flash text; using another model needs matching reviewed rates.",
         "Break-even allowances are sensitivity analysis, not changes to the billed 10-video/10-carousel plan.",
@@ -296,7 +302,89 @@ def _calculate(s: EconomicsScenario) -> EconomicsResult:
         observed=s.observed,
         lines=lines,
         allowance_sensitivity=sensitivity,
+        pricing_recommendation=_pricing(s, unrounded, missing, review_required),
         warnings=warnings,
+    )
+
+
+def _pricing(
+    s: EconomicsScenario,
+    costs: dict[str, Decimal | None],
+    missing: list[str],
+    review_required: bool,
+) -> PricingRecommendation:
+    revenue = s.monthly_price_usd * s.additional_influencers
+    fee_base_ratio = (
+        Decimal(1) if s.payment_fee_base_usd is None else s.payment_fee_base_usd / revenue
+    )
+    notice = (
+        "Modeled price per additional influencer for the exact workload, retry and cost "
+        "assumptions. Payment fees retain the supplied fee-base/revenue ratio and "
+        "transaction count. This is not a billable price, invoice, verified profit "
+        "or entitlement change. Reservations and observed charges are excluded."
+    )
+
+    def unavailable(
+        status: Literal["INCOMPLETE_RATES", "REVIEW_REQUIRED", "INFEASIBLE_TARGET"],
+    ) -> PricingRecommendation:
+        return PricingRecommendation(
+            status=status,
+            target_contribution_margin=s.target_margin,
+            payment_fee_base_ratio=fee_base_ratio,
+            minimum_monthly_price_usd=None,
+            minimum_total_monthly_revenue_usd=None,
+            estimated_cost_at_recommended_price_usd=None,
+            increase_over_current_usd=None,
+            increase_over_current_fraction=None,
+            markup_over_modeled_cost=None,
+            notice=notice,
+        )
+
+    if missing:
+        return unavailable("INCOMPLETE_RATES")
+    if review_required:
+        return unavailable("REVIEW_REQUIRED")
+    payment = ZERO if fee_base_ratio == 0 else s.rates.payment_fraction.amount
+    loss = s.rates.refund_loss_fraction.amount
+    if payment is None or loss is None:
+        return unavailable("INCOMPLETE_RATES")
+    variable_fraction = payment * fee_base_ratio + loss
+    denominator = Decimal(1) - s.target_margin - variable_fraction
+    fixed = sum(
+        (
+            cost
+            for code, cost in costs.items()
+            if code not in {"payment_percentage", "refund_loss"} and cost is not None
+        ),
+        ZERO,
+    )
+    if denominator < 0 or denominator == 0 and fixed > 0:
+        return unavailable("INFEASIBLE_TARGET")
+    minimum = (
+        CENT if fixed == 0 else max(CENT, fixed / (s.additional_influencers * denominator))
+    ).quantize(CENT, rounding=ROUND_CEILING)
+    minimum_revenue = minimum * s.additional_influencers
+    minimum_cost = fixed + minimum_revenue * variable_fraction
+    # Check the inequality with unrounded amounts. A display rounding must never
+    # make a below-target cent look like an acceptable minimum retail price.
+    if minimum_revenue * (Decimal(1) - s.target_margin) < minimum_cost:
+        minimum += CENT
+        minimum_revenue = minimum * s.additional_influencers
+        minimum_cost = fixed + minimum_revenue * variable_fraction
+    increase = max(ZERO, minimum - s.monthly_price_usd)
+    return PricingRecommendation(
+        status="MODELED",
+        target_contribution_margin=s.target_margin,
+        payment_fee_base_ratio=fee_base_ratio,
+        minimum_monthly_price_usd=minimum,
+        minimum_total_monthly_revenue_usd=minimum_revenue,
+        estimated_cost_at_recommended_price_usd=rounded(minimum_cost),
+        increase_over_current_usd=increase,
+        increase_over_current_fraction=rounded(increase / s.monthly_price_usd),
+        markup_over_modeled_cost=None
+        if minimum_cost == 0
+        else rounded((minimum_revenue - minimum_cost) / minimum_cost),
+        notice=notice,
     )
 
 

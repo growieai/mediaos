@@ -5,7 +5,8 @@ import io
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from decimal import Decimal
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 from conftest import headers
@@ -13,7 +14,9 @@ from PIL import Image
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from test_community_unit import character_config
 
+from app.billing.admin import enroll
 from app.characters import files, service
 from app.config import get_settings
 from app.db.repository import transaction
@@ -30,6 +33,41 @@ def raster(color=(52, 84, 132)):
     result = io.BytesIO()
     Image.new("RGB", (768, 1376), color).save(result, "PNG")
     return result.getvalue()
+
+
+@pytest.fixture
+def identities(database):
+    """Isolate platform-owner tests from session customer and unenrolled fixtures."""
+    result = []
+    for index in range(2):
+        tokens = {role: secrets.token_urlsafe(32) for role in ("OPERATOR", "APPROVER", "ADMIN")}
+        ids = seed(
+            database,
+            f"portrait-test-{uuid4()}",
+            "Portrait test",
+            "Creator",
+            "Mission",
+            character_config(),
+            tokens,
+        )
+        identity = {**ids, "tokens": tokens}
+        if index == 0:
+            with database.begin() as conn:
+                enroll(
+                    conn,
+                    tenant_id=UUID(ids["tenant_id"]),
+                    owner_principal_id=uuid5(UUID(ids["tenant_id"]), "ADMIN"),
+                    owner_exempt=True,
+                    environment="live",
+                    reason="Offline platform owner test fixture",
+                )
+        result.append(identity)
+    return result
+
+
+def internal_job(identity, run):
+    with transaction(identity["tenant_id"], identity["tokens"]["ADMIN"]) as repo:
+        return repo.one("character_jobs", character_run_id=run["id"])
 
 
 @pytest.fixture
@@ -102,8 +140,9 @@ def test_import_persists_review_required_then_exact_private_visual(client, ident
     assert candidate.status_code == 200, candidate.text
     run = candidate.json()
     assert run["status"] == "AWAITING_APPROVAL"
-    assert run["jobs"][0]["provider"] == "deterministic"
-    assert run["jobs"][0]["actual_cost"] == "0"
+    assert internal_job(identity, run)["provider"] == "deterministic"
+    assert internal_job(identity, run)["actual_cost"] == 0
+    assert "actual_cost" not in run["jobs"][0]
     assert run["manifest"]["angle"] == "PORTRAIT"
     setup = client.get(
         f"/v1/studio/influencers/{creator['id']}/setup", headers=headers(identity)
@@ -376,6 +415,9 @@ def activate_fake_generation(
 
 
 def generate(client, identity, creator, **overrides):
+    collection = client.get(
+        f"/v1/studio/influencers/{creator['id']}/character-runs", headers=headers(identity)
+    ).json()
     return client.post(
         f"/v1/studio/influencers/{creator['id']}/character-runs",
         headers=headers(identity),
@@ -384,7 +426,7 @@ def generate(client, identity, creator, **overrides):
             "visual_config_version_id": creator["visual_config_version_id"],
             "idempotency_key": str(uuid4()),
             "mode": "GENERATE",
-            "maximum_cost_usd": "4.20",
+            "offer_id": collection["dependencies"]["offer"]["offer_id"],
             **overrides,
         },
     )
@@ -404,10 +446,10 @@ def test_generation_persists_reserved_typed_attempt_and_unknown_actual_cost(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["status"] == "AWAITING_APPROVAL"
-    job = body["jobs"][0]
-    assert job["expected_max_cost"] == "4.20"
+    job = internal_job(identities[0], body)
+    assert job["expected_max_cost"] == Decimal("4.20")
     assert job["actual_cost"] is None
-    assert job["provider_usage"]["totalTokenCount"] == 1194
+    assert GeminiUsage.model_validate(job["provider_usage"]).total_token_count == 1194
     assert len(calls) == 1
     assert (
         client.post(
@@ -431,7 +473,7 @@ def test_budget_and_disabled_gate_fail_before_paid_execution(
     client, identities, creator, monkeypatch
 ):
     calls = activate_fake_generation(client, identities[0], monkeypatch, maximum="1", day="1")
-    assert generate(client, identities[0], creator, maximum_cost_usd="1").status_code == 409
+    assert generate(client, identities[0], creator, maximum_cost_usd="1").status_code == 422
     run = generate(client, identities[0], creator).json()
     response = client.post(
         f"/v1/studio/character-runs/{run['id']}/execute", headers=headers(identities[0])
@@ -465,8 +507,9 @@ def test_uncertain_paid_submission_retains_reservation_blocks_replay_and_replace
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["status"] == "UNKNOWN_OUTCOME" and body["jobs"][0]["expected_max_cost"] == "4.20"
-    assert body["jobs"][0]["actual_cost"] is None
+    assert body["status"] == "UNKNOWN_OUTCOME"
+    assert internal_job(identities[0], body)["expected_max_cost"] == Decimal("4.20")
+    assert internal_job(identities[0], body)["actual_cost"] is None
     assert (
         client.post(
             f"/v1/studio/character-runs/{run['id']}/execute", headers=headers(identities[0])
@@ -519,8 +562,9 @@ def test_stale_identity_during_generation_preserves_success_usage_but_blocks_ref
     body = result.json()
     assert body["status"] == "BLOCKED" and body["error_category"] == "STALE_IDENTITY"
     assert body["current"] is False and body["jobs"][0]["status"] == "SUCCEEDED"
-    assert body["jobs"][0]["provider_usage"]["totalTokenCount"] == 1194
-    assert body["jobs"][0]["actual_cost"] is None and body["manifest"] is not None
+    job = internal_job(identities[0], body)
+    assert GeminiUsage.model_validate(job["provider_usage"]).total_token_count == 1194
+    assert job["actual_cost"] is None and body["manifest"] is not None
     assert review(client, identities[0], body).status_code == 404
     assert len(calls) == 1
 

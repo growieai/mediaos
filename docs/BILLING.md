@@ -49,6 +49,34 @@ unit is atomically re-reserved against the current allowance and audited before 
 Unknown outcomes cannot use that repair path. Once a passing draft has already consumed its
 unit, later text revisions and their QA do not consume another unit.
 
+## Customer price and private cost boundary (0038)
+
+The approved customer subscription remains USD 49 per additional influencer per month.
+Customer product APIs and screens expose plan allowances, status and customer prices,
+not provider rates, reservations, budgets, model usage receipts or actual generation costs.
+Financial facts in research and content, such as a grant amount, remain intact.
+These are response projections; full operational records remain persisted for reconciliation.
+
+Internal policy and economics APIs require `billing_platform_operator()`: the current
+tenant must map to an explicitly exempt account, the authenticated principal must be
+that account's stable owner, and that principal must have tenant ADMIN permission.
+An ordinary customer ADMIN or another administrator in the owner's workspace cannot
+access these controls. No email string confers this permission.
+
+Generation consent pins an offer/policy identifier. The server derives internal limits;
+the browser cannot choose a cheaper reservation, and identical request keys preserve
+the original pinned reservation. Character generation is currently included only for
+the maintenance-enrolled owner workspace. Customer portrait retail pricing/allowance
+is not configured, so customer generation fails closed at both API and database boundaries.
+This does not disable authorized portrait import or alter the subscribed video/carousel units.
+
+The internal economics planner targets 70% contribution margin by default, including
+modeled fees, losses and operations as well as generation. This is stricter than the
+requested 70% provider-only gross-margin floor. It calculates proposed retail minimums
+only for complete current assumptions; it neither changes the USD 49 catalog nor charges
+a customer. Real provider invoices, quality acceptance and merchant setup remain required
+before declaring the paid package profitable or enabling live checkout.
+
 ## Paddle lifecycle
 
 Checkout requires the explicit feature flag, matching environment API key, public client

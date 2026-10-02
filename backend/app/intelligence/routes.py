@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 
 from app.api.routes import Context, authenticated, body_as, run_response
+from app.billing import privacy
 from app.db.repository import transaction
 from app.intelligence.editorial import evaluate, start_opportunity_workflow
 from app.intelligence.ingestion import IngestionRunner, create_ingestion
@@ -32,16 +33,20 @@ def audiences(ctx: Annotated[Context, Depends(authenticated)]):
 @router.post("/ingestions")
 async def ingest(request: Request, ctx: Annotated[Context, Depends(authenticated)]):
     data = await body_as(request, DiscoveryRequest)
-    return create_ingestion(ctx.tenant, ctx.token, data, request.state.correlation_id)
+    return privacy.ingestion_run(
+        create_ingestion(ctx.tenant, ctx.token, data, request.state.correlation_id)
+    )
 
 
 @router.get("/ingestions/{run_id}")
 def ingestion(run_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
-        return {
-            "run": repo.one("ingestion_runs", id=run_id),
-            "attempts": repo.all("ingestion_attempts", ingestion_run_id=run_id),
-        }
+        return privacy.ingestion_detail(
+            {
+                "run": repo.one("ingestion_runs", id=run_id),
+                "attempts": repo.all("ingestion_attempts", ingestion_run_id=run_id),
+            }
+        )
 
 
 @router.post("/ingestions/{run_id}/execute")
@@ -49,7 +54,7 @@ def execute(run_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
         repo.require("OPERATOR")
         repo.one("ingestion_runs", id=run_id)
-    return IngestionRunner(ctx.tenant).execute(run_id)
+    return privacy.ingestion_run(IngestionRunner(ctx.tenant).execute(run_id))
 
 
 @router.get("/opportunities")
