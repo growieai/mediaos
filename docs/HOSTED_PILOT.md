@@ -9,9 +9,38 @@ private deployment notes. The hosted internal pilot is ready for invited-user te
 reachable from ordinary networks; workspace data still requires authentication and tenant
 membership. Raw `/v1/*` operator APIs retain their direct-peer allowlist. There is no public signup.
 
+## Customer pricing and workspace recovery verified on 2026-10-02
+
+The deployed application source is **1d8a3a0**, schema **0038**. Customer APIs and views omit
+provider rates, budgets, receipts and costs. The internal pricing model targets 70% modeled
+contribution; the USD 49 subscription and its ten-video/ten-carousel allowance are unchanged.
+The unavailable-workspace screen now supports confirmed server sign-out and retry.
+
+All 3,198 backend tests passed, with three Windows filesystem skips covered by 120 isolated
+Linux checks. All 842 frontend tests, lint/format/type checks and production builds passed.
+The full database suite migrated the separate disposable database from zero through 0038.
+Hosted CI has not run for these new commits and no public Git push was performed for this slice.
+
+Rollout used a validated quiesced database/assets backup and preserved checked record counts.
+Only Media OS API/console changed; all other containers, runtime settings, credentials,
+provider flags and exposed ports were verified unchanged. All seven saved influencer setup
+contracts passed; their owner portrait offers are included with USD 0 customer price and
+generation available. These GET checks did not generate images, charge a customer or publish.
+
+All six authenticated workspace bootstrap endpoints returned 200 before and after rollout,
+including through public HTTPS. Public TLS/pages, anonymous login redirection and API 401
+boundaries passed. The original owner browser-cookie restoration error was not reproduced
+with the internal token. The owner has been asked to refresh their existing workspace;
+browser-session visual acceptance remains pending. This is an internal pilot, not proof
+of full public launch readiness or profitable real media generation.
+
+See [customer pricing implementation](CUSTOMER_PRICING_IMPLEMENTATION_REPORT.md) for the
+exact release, private backup/receipt locations and remaining commercial dependencies.
+Earlier records below describe historical release checkpoints.
+
 ## Agent organization release verified on 2026-09-29
 
-The current application release is **147f26e**, schema **0023**. It adds the story team,
+The application release at this checkpoint was **147f26e**, schema **0023**. It adds the story team,
 versioned skills and KPI dashboard, platform media profiles, and gated billing/usage. The API
 image is `sha256:dfa63113013ea06cea9d1706295c89c0828744a1978aa0be4d0ada16c884f076`; the console
 image is `sha256:b0e4dfb802ed23559b7a35ad4afdaa7b07e7024da4652e043cf81dbcfc6558a9`.

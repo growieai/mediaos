@@ -37,7 +37,9 @@ does not add public signup or enable paid AI, video or social dispatch. Speech/v
 story-image generation and social execution flags remain fixed off. First-portrait generation
 has a separate explicit `CHARACTER_GENERATION_LIVE_ENABLED=false` default. Opting in also
 requires the private Gemini connection, current platform price policy, unexpired tenant spend
-policy and the user's displayed maximum on each manual generation. Startup submits no job.
+policy and the user's explicit consent to the current customer offer on each manual
+generation. Provider spending ceilings remain private and enforced server-side. Startup
+submits no job.
 The source/onboarding draft helpers remain mock templates; live drafting requires its own
 adapter and separately reviewed execution policy.
 

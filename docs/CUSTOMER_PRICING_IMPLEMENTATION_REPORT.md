@@ -1,7 +1,8 @@
 # Customer pricing and private generation costs
 
-Implementation snapshot: local regression verification complete; authenticated hosted
-diagnosis and rollout verification pending. This status is not launch acceptance.
+Implementation snapshot: local regression and authenticated hosted API rollout verification
+complete. Confirmation in the owner's browser session is pending; this is not public launch
+or real paid-generation acceptance.
 
 ## Behavior
 
@@ -71,11 +72,12 @@ No real provider generation, customer payment or social publishing is performed 
 
 ## Workspace recovery and rollout status
 
-The user reported a protected workspace bootstrap failure on the existing hosted release.
-Credential-free checks found healthy public routing and console-to-API connectivity; they
-do not establish that all authenticated workspace requests succeed. The root cause remains
-unconfirmed. The diagnostic using the existing server-side admin token requires explicit
-permission after automatic approval review rejected reading/reusing that credential.
+The user reported a protected workspace bootstrap failure on the previous hosted release.
+After explicit permission to use the saved server-side admin token for read-only diagnosis,
+all six bootstrap endpoints returned HTTP 200 directly, through the console proxy, and
+through the public HTTPS console routes. No server error event was found. These checks use
+the internal token; they do not prove restoration of the owner's browser cookie session.
+The original browser/session failure's root cause remains unconfirmed.
 
 The unavailable-workspace screen now offers Sign out as well as Retry workspace. A failed
 bootstrap cannot trap an authenticated account in a login redirect loop. Sign-out clears
@@ -85,14 +87,30 @@ restore data. Five new regression cases and the focused 117-test frontend group 
 This recovery improvement is not represented as a fix for the unconfirmed server request.
 An independent read-only review found no material issue in the recovery transition.
 
-The last verified hosted service uses schema 0037. Candidate Docker builds are preparation
-only; migration 0038, activation and signed-in customer verification have not been performed.
-The final candidate API and console images built successfully from committed source
+The hosted service now runs schema 0038. The API and console images built successfully from
+committed source
 `1d8a3a0ef58fdc537f9a698f380f087a7117e90c`, including workspace sign-out recovery.
 The source archive SHA-256 is
 `ef293a4a6ba5e93781c777372020fd50cf34640df056402381788c63cdc371a9`.
-Building these private images did not change running services. Hosted CI has not been
-verified for these new commits; no public Git push was performed for this slice.
+Rollout completed on October 2, 2026 at 20:20 IST. Active-work checks were zero before
+quiescing; only the Media OS console/API stopped. A validated quiesced database dump and
+checksummed private-assets backup were created at `/srv/mediaos/backups/before-1d8a3a0`.
+Migration preserved all checked workflow, character, approval and media record counts.
+All other container identities, images and start times stayed unchanged, including Growie
+services and the Media OS database/ingress. Runtime environment, credentials, provider flags
+and exposed ports remained byte-identical. The deployment receipt is retained privately at
+`/srv/mediaos/artifacts/release-1d8a3a0.json`.
+
+Hosted post-deployment checks validated seven exact saved influencer setups and their typed
+customer portrait collections. All seven expose an included USD 0 owner offer and available
+portrait generation, with no provider cost fields. All six authenticated HTTPS bootstrap
+routes returned 200. Public pages, trusted TLS, anonymous workspace redirection and API 401
+boundaries passed. No provider generation, identity mutation, payment or publishing was
+performed by these checks. The owner was asked to refresh their existing browser workspace;
+that session's visual acceptance remains pending.
+
+Hosted CI has not been verified for these new commits; no public Git push was performed for
+this slice. The new backup has not been restored or copied off-host by this rollout.
 
 ## Remaining commercial dependencies
 

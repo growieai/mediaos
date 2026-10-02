@@ -307,7 +307,9 @@ before restarting the API. This still requires a platform-reviewed generation pr
 policy and an unexpired tenant media spend policy through the existing guarded
 administrator functions. Do not copy other provider keys into that runtime file.
 Defaults and mock text remain credential-free. Startup and appearance refresh create
-no jobs; the displayed maximum on **Generate portrait** is an explicit paid action.
+no jobs. **Generate portrait** requires explicit consent to the current customer offer;
+private provider reservations and budgets remain server-side. The enrolled platform-owner
+workspace has an included offer; ordinary customer portrait pricing is not configured yet.
 
 In the influencer setup, users listen to private existing samples and save a reviewed voice.
 Portrait-free browsing is supported; saving requires the current real reference. Successful
