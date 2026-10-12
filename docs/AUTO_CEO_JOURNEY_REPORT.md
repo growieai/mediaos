@@ -1,7 +1,8 @@
 # Auto / CEO creator journey
 
-Implementation date: 12 October 2026. This report concerns this checkout; it is
-not evidence that the new journey has been deployed to mediaos.growie.ai.
+Implementation and activation date: 12 October 2026. The code in commit
+`328b51a63f1fd74b1c7f4bd30287f1d9b5b7293c` is deployed to mediaos.growie.ai.
+Deployment does not establish complete automatic video production or live posting.
 
 The primary journey is **Create influencer → Create content → Publish → Analytics**.
 An influencer's category, country, language, appearance and selected voice carry
@@ -78,11 +79,66 @@ containers, including nine outside Media OS. Its private receipt was verified
 against the digest printed in the administrator terminal. Existing unknown
 provider outcomes remain preserved; they must not be retried by deployment.
 
-The earlier user-approved ADMIN-token check kept the token on the server and
-never displayed it. Direct readiness/workspace requests returned 404, so that
-check did not establish hosted readiness. Backup, activation, migration and
-authenticated acceptance for this release remain pending. No provider generation,
-payment or publishing is claimed for this release.
+Both Docker images were built on the server from a Git archive of that exact
+commit, with pinned image IDs and matching revision labels. Before activation,
+a quiesced standalone PostgreSQL custom dump and the renders/media/social asset
+roots were backed up, checksummed and checked with the existing schema-2 backup
+validator. Files and directories were flushed before migration. The reviewed
+activation command applied 0039 and 0040, then replaced only API and console.
+Nine other Growie containers, including intentionally stopped containers, and
+the Media OS PostgreSQL and ingress containers retained their identities, image
+IDs, running states and start times. Historical row counts, workflow states,
+asset hashes and the unresolved character attempt remained unchanged.
+
+The existing approved ADMIN token stayed on the server and was used only for
+authenticated GET checks. Readiness reports schema 0040; workspace/catalog
+contracts validate and the runtime mode, capabilities and integration flags
+match their pre-deployment values. Runtime environments, mounts, networks,
+resource limits and security options also match their previous configurations.
+The public sign-in page loads and an anonymous workspace visit redirects there.
+Typed server responses confirm the owner portrait availability after the allowance
+renewal described below. Signed-in customer browser clicks and actual paid portrait
+or finished-video generation have not been demonstrated in this activation.
+
+The root-private activation receipt is
+`/etc/mediaos/activation-auto-ceo-328b51a/activation.json`, with SHA256
+`dacdbb4bbdae6d65d16105388e2bc58ef5b0313947bc4bc8865c1198d1bb1e66`.
+The backup manifest SHA256 is
+`1dfe73c26d515b5be51c72328f5562ee27db20bb42625b297bf68510a06a3f81`.
+An initial activation attempt stopped before changing services or schema because
+the previous isolated Docker configuration directory existed. A reviewed repair
+used a fresh root-protected path; no directory was deleted or permission expanded.
+No provider generation, payment or publishing occurred during this activation.
+Hosted CI for this new commit has not been verified.
+
+## Appearance availability diagnosis
+
+The live read-only checks found that all nine saved influencers lacked generation
+availability because the enabled test-spending policy expired on 8 October.
+The portrait flag, Gemini configuration, current price review and registered
+owner's ADMIN membership and billing exemption were already valid. One historical
+portrait has an UNKNOWN_OUTCOME, which separately prevents another attempt for
+that influencer. Funded provider accounts do not renew an expired platform policy.
+
+After explicit owner approval, a reviewed one-time maintenance transaction appended
+spending-policy version 2 in the same standalone tenant. Its $10 UTC-day test ceiling
+expires at 23:59 UTC on 12 October (05:29 IST on 13 October), before the next counter
+reset. The original combined reservation checks still count usage across policy
+revisions. The original expired policy, uncertain job and guarded historical counts
+were preserved. The operation changed no runtime permissions or execution flags and
+started no provider job. Its private receipt SHA256 is
+`0ec9b82a8d47efa7f434cd49d395ccc5e0b1bd2549cf2281fbed5f5b820890de`.
+Two additional disposable PostgreSQL tests passed: actual typed policy validation,
+successful policy append/replay without duplicates, wrong-baseline rollback and
+unchanged uncertain-job/history checks. This operational timebox is not a recurring
+customer generation allowance or evidence of a finished generated portrait/video.
+
+The follow-up authenticated read-only check at 17:36 UTC returned
+`generation_available=true` and `OWNER_INCLUDED` offers for all nine influencers.
+Eight have no unresolved appearance attempt. The ninth still has UNKNOWN_OUTCOME;
+the client correctly keeps that influencer's new-generation button disabled until
+the existing attempt is resolved. Refresh Appearance to load the new allowance.
+No paid generation was initiated during diagnosis, renewal or verification.
 
 ## Verification
 
@@ -95,6 +151,8 @@ each migrating the disposable PostgreSQL database from zero through 0040. This
 kept local memory pressure bounded without dropping tests or changing security
 timeouts. The original single-process run hit a password-verification timeout;
 all 36 unchanged authentication tests passed in isolation and in the grouped run.
+The three skipped filesystem/permission cases also passed in an isolated Linux
+container using the actual built API image, without network or database access.
 Normal tests use recorded sources, synthetic provider receipts and only disposable
 `mediaos_test`; they do not prove real output quality, paid provider access or
 hosted signed-in acceptance.
