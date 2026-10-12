@@ -126,3 +126,34 @@ Back up the private files and database together. A host-local synchronous worker
 manual reconciliation are operating limitations, not a multi-host durable asset service.
 Recorded HTTP/synthetic image tests verify contracts; they do not demonstrate a real
 paid portrait, consistent character angles, finished video quality or publication.
+
+## Preview and failed-output behavior
+
+Appearance setup reports the persisted outcome rather than assuming an execute request
+produced an image. `UNKNOWN_OUTCOME / INVALID_OUTPUT` means no validated portrait is
+available for review; it cannot show success, enable approval or start a replacement
+paid call. The original attempt and reserved allowance remain preserved for reconciliation.
+
+For a saved candidate or approved appearance, the console reads the existing private
+PNG through the authenticated tenant proxy, verifies its size and content hash, and
+waits for browser image decoding and the exact saved dimensions. Only the current
+decoded candidate can enable the human review controls. Preview retrieval and decoding
+have a bounded deadline with a visible error. **Retry saved portrait preview** repeats
+only that read; it never executes generation or approval. Obsolete callbacks from a
+different run, identity revision, workspace or permission scope cannot enable review.
+
+On 12 October 2026 a read-only production investigation found Ananya's latest attempt
+in `UNKNOWN_OUTCOME / INVALID_OUTPUT`, with no manifest, result or usage receipt. This
+was a failed validation outcome, not an image hidden by the UI. The historical response
+was not retained, so its exact rejection stage cannot be reconstructed. Fixing the
+screen or a provider contract cannot manufacture a missing artifact or justify replaying
+that uncertain paid attempt.
+
+Gemini's bounded opaque response metadata is validated separately from internal routing
+identifiers. Its response ID may contain encoded-ID characters, and its pinned model
+version may include a version suffix; neither value becomes a URL, path, identity or
+permission. The [official response contract](https://ai.google.dev/api/generate-content)
+defines these as metadata strings. Routing identifiers, the requested model, typed
+usage accounting, moderation, completion, image count, raster decoding and byte limits
+retain their existing checks. New failures include a fixed rejection-stage category in
+the secret-safe structured log. Historical failed requests do not gain a stage retroactively.

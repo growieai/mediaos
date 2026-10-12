@@ -8,14 +8,15 @@ import base64
 import binascii
 import io
 import json
+import re
 import warnings
-from typing import Any, Literal, NoReturn
+from typing import Annotated, Any, Literal, NoReturn
 
 import httpx
 from PIL import Image
 from pydantic import ConfigDict, Field, SecretStr, ValidationError, model_validator
 
-from .http import ProviderError, Transport, _safe_request_id, credential
+from .http import ProviderError, Transport, credential
 from .schemas import Identifier, StrictModel, WireModel
 
 GEMINI_IMAGE_MODEL: Literal["gemini-3.1-flash-image"] = "gemini-3.1-flash-image"
@@ -29,6 +30,27 @@ MAX_MODEL_OUTPUT_TOKENS = 65536
 MAX_USAGE_TOKENS = 262144
 ImageMime = Literal["image/png", "image/jpeg", "image/webp"]
 GeminiModel = Literal["gemini-3.1-flash-image"]
+# Provider metadata is never a path, URL, credential or permission decision.
+# Gemini defines responseId as an opaque encoded event ID, not our routing identifier.
+GeminiResponseID = Annotated[
+    str, Field(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9_.:+/=-]+$")
+]
+GeminiModelVersion = Annotated[
+    str,
+    Field(min_length=1, max_length=255, pattern=r"^gemini-3\.1-flash-image[A-Za-z0-9_.:@-]*$"),
+]
+GeminiRejectionStage = Literal[
+    "RESPONSE_SCHEMA",
+    "USAGE_SCHEMA",
+    "USAGE_MISSING",
+    "USAGE_INCOMPLETE",
+    "RESPONSE_IDENTITY",
+    "RESPONSE_COMPLETION",
+    "OUTPUT_TOKENS",
+    "FINAL_IMAGE_COUNT",
+    "IMAGE_BASE64",
+    "IMAGE_RASTER",
+]
 Modality = Literal["TEXT", "IMAGE", "AUDIO", "VIDEO", "DOCUMENT"]
 FinishReason = Literal[
     "FINISH_REASON_UNSPECIFIED",
@@ -208,10 +230,11 @@ class GeminiUsage(StrictModel):
 
 class GeminiFailureMetadata(StrictModel):
     usage: GeminiUsage | None = None
-    model_version: Identifier | None = None
-    response_id: Identifier | None = None
+    model_version: GeminiModelVersion | None = None
+    response_id: GeminiResponseID | None = None
     finish_reason: FinishReason | None = None
     block_reason: BlockReason | None = None
+    rejection_stage: GeminiRejectionStage | None = None
 
 
 class GeminiProviderFailure(ProviderError):
@@ -238,8 +261,8 @@ class GeminiImageResult(StrictModel):
     width: int = Field(gt=0, le=MAX_IMAGE_DIMENSION)
     height: int = Field(gt=0, le=MAX_IMAGE_DIMENSION)
     usage: GeminiUsage
-    model_version: Identifier
-    response_id: Identifier
+    model_version: GeminiModelVersion
+    response_id: GeminiResponseID
     request_id: Identifier | None = None
 
 
@@ -301,8 +324,8 @@ class _Response(WireModel):
     candidates: list[_Candidate] = Field(default_factory=list, max_length=1, repr=False)
     prompt_feedback: _PromptFeedback | None = Field(default=None, alias="promptFeedback")
     usage: GeminiUsage | None = Field(default=None, alias="usageMetadata")
-    model_version: Identifier | None = Field(default=None, alias="modelVersion")
-    response_id: Identifier | None = Field(default=None, alias="responseId")
+    model_version: GeminiModelVersion | None = Field(default=None, alias="modelVersion")
+    response_id: GeminiResponseID | None = Field(default=None, alias="responseId")
 
 
 class _Model(WireModel):
@@ -378,18 +401,32 @@ class Gemini:
 
     def _metadata(self, body: dict[str, Any]) -> GeminiFailureMetadata:
         usage = None
+        rejection_stage: GeminiRejectionStage | None = None
         try:
             if isinstance(body.get("usageMetadata"), dict):
                 usage = GeminiUsage.model_validate(body["usageMetadata"])
+            elif body.get("usageMetadata") is not None:
+                rejection_stage = "USAGE_SCHEMA"
         except (ValidationError, ValueError, TypeError):
-            pass
-        values: dict[str, Any] = {"usage": usage}
+            rejection_stage = "USAGE_SCHEMA"
+        values: dict[str, Any] = {"usage": usage, "rejection_stage": rejection_stage}
         for source, target in (("modelVersion", "model_version"), ("responseId", "response_id")):
             raw = body.get(source)
             if isinstance(raw, str):
-                safe = _safe_request_id(raw, self.headers())
-                if safe and (source != "modelVersion" or safe.startswith(GEMINI_IMAGE_MODEL)):
-                    values[target] = safe
+                # Bound and screen opaque body metadata separately from HTTP/routing IDs.
+                if (
+                    len(raw) <= 255
+                    and re.fullmatch(r"[A-Za-z0-9_.:+/=@-]+", raw)
+                    and not any(
+                        secret and (raw in secret or secret in raw)
+                        for secret in self.headers().values()
+                    )
+                ):
+                    try:
+                        checked = GeminiFailureMetadata.model_validate({target: raw})
+                        values[target] = getattr(checked, target)
+                    except (ValidationError, ValueError, TypeError):
+                        pass
         candidates = body.get("candidates")
         if (
             isinstance(candidates, list)
@@ -493,8 +530,14 @@ class Gemini:
             ) from None
         metadata = self._metadata(body)
 
-        def fail(category: str) -> NoReturn:
-            raise GeminiProviderFailure(category, metadata=metadata, request_id=rid)
+        def fail(category: str, stage: GeminiRejectionStage | None = None) -> NoReturn:
+            failure_metadata = GeminiFailureMetadata.model_validate(
+                {
+                    **metadata.model_dump(),
+                    "rejection_stage": stage or metadata.rejection_stage,
+                }
+            )
+            raise GeminiProviderFailure(category, metadata=failure_metadata, request_id=rid)
 
         # Preserve a validated block even if other fields of the failed response are malformed.
         if metadata.finish_reason in MODERATION_REASONS or metadata.block_reason not in (
@@ -505,7 +548,7 @@ class Gemini:
         try:
             response = _Response.model_validate(body)
         except (ValidationError, ValueError, TypeError):
-            fail("INVALID_OUTPUT")
+            fail("INVALID_OUTPUT", metadata.rejection_stage or "RESPONSE_SCHEMA")
         feedback = response.prompt_feedback
         if feedback and (
             feedback.block_reason not in (None, "BLOCK_REASON_UNSPECIFIED")
@@ -513,41 +556,43 @@ class Gemini:
         ):
             fail("MODERATION_BLOCKED")
         if not response.candidates:
-            fail("GENERATION_FAILED")
+            fail("GENERATION_FAILED", "RESPONSE_COMPLETION")
         candidate = response.candidates[0]
         if candidate.finish_reason in MODERATION_REASONS or any(
             rating.blocked for rating in candidate.safety_ratings
         ):
             fail("MODERATION_BLOCKED")
         if candidate.finish_reason != "STOP" or candidate.content is None:
-            fail("GENERATION_FAILED")
+            fail("GENERATION_FAILED", "RESPONSE_COMPLETION")
         images = [
             part.inline_data
             for part in candidate.content.parts
             if not part.thought and part.inline_data is not None
         ]
         if len(images) != 1:
-            fail("GENERATION_FAILED" if not images else "INVALID_OUTPUT")
-        if (
-            metadata.usage is None
-            or not metadata.usage.complete
-            or metadata.model_version is None
-            or metadata.response_id is None
-        ):
-            fail("INVALID_OUTPUT")
+            fail("GENERATION_FAILED" if not images else "INVALID_OUTPUT", "FINAL_IMAGE_COUNT")
+        if metadata.usage is None:
+            fail("INVALID_OUTPUT", metadata.rejection_stage or "USAGE_MISSING")
+        if not metadata.usage.complete:
+            fail("INVALID_OUTPUT", "USAGE_INCOMPLETE")
+        if metadata.model_version is None or metadata.response_id is None:
+            fail("INVALID_OUTPUT", "RESPONSE_IDENTITY")
         if (
             metadata.usage.candidates_token_count is None
             or metadata.usage.candidates_token_count > parameters.max_output_tokens
         ):
-            fail("INVALID_OUTPUT")
+            fail("INVALID_OUTPUT", "OUTPUT_TOKENS")
         image = images[0]
         try:
             data = base64.b64decode(image.data, validate=True)
             if base64.b64encode(data).decode("ascii") != image.data:
-                fail("INVALID_OUTPUT")
-            width, height = _image_dimensions(data, image.mime_type)
+                fail("INVALID_OUTPUT", "IMAGE_BASE64")
         except (binascii.Error, ValueError, UnicodeError):
-            fail("INVALID_OUTPUT")
+            fail("INVALID_OUTPUT", "IMAGE_BASE64")
+        try:
+            width, height = _image_dimensions(data, image.mime_type)
+        except ValueError:
+            fail("INVALID_OUTPUT", "IMAGE_RASTER")
         return GeminiImageResult(
             image=data,
             mime_type=image.mime_type,

@@ -31,7 +31,7 @@ from app.characters.schemas import (
 from app.config import get_settings
 from app.db.repository import Repository, canonical_hash, engine, transaction
 from app.media.files import MediaFileError, _check
-from app.media_providers.gemini import Gemini, GeminiPortraitInput
+from app.media_providers.gemini import Gemini, GeminiFailureMetadata, GeminiPortraitInput
 from app.media_providers.http import ProviderError
 from app.models.schemas import CharacterConfig
 from app.services.workflows import ConflictError, typed
@@ -368,7 +368,7 @@ def _finish(conn, tenant, token, job, result):
         )
 
 
-def _fail(conn, tenant, token, job, category, usage=None):
+def _fail(conn, tenant, token, job, category, usage=None, rejection_stage=None):
     with conn.begin():
         Repository(conn, tenant, token)
         conn.execute(
@@ -382,8 +382,19 @@ def _fail(conn, tenant, token, job, category, usage=None):
             "skill_run_id": str(job["id"]),
             "attempt": 1,
             "error_category": category,
+            "rejection_stage": rejection_stage,
         },
     )
+
+
+def _provider_rejection_stage(error: ProviderError):
+    metadata = getattr(error, "metadata", None)
+    if not isinstance(metadata, GeminiFailureMetadata):
+        return None
+    try:
+        return GeminiFailureMetadata.model_validate(metadata.model_dump()).rejection_stage
+    except (ValueError, TypeError):
+        return None
 
 
 def execute(tenant: UUID, token: str, run_id: UUID, free_only: bool = False):
@@ -462,7 +473,7 @@ def execute(tenant: UUID, token: str, run_id: UUID, free_only: bool = False):
             except ProviderError as exc:
                 metadata = getattr(exc, "usage", None)
                 usage = metadata.model_dump(mode="json") if metadata else usage
-                _fail(conn, tenant, token, job, exc.category, usage)
+                _fail(conn, tenant, token, job, exc.category, usage, _provider_rejection_stage(exc))
             except (OSError, ValueError):
                 _fail(conn, tenant, token, job, "LOCAL_EXECUTION_FAILED", usage)
             else:

@@ -30,16 +30,32 @@ export function checkedCharacterCollection(value: unknown, creator: Influencer):
 }
 const reviewChecks = { original_or_authorized: "This is an original fictional character, or I hold permission to use this likeness.", identity_matches: "The appearance matches this influencer’s intended identity and presentation.", adult: "The character is clearly an adult.", no_text_or_logos: "The reference has no generated text, logos or distracting marks." };
 const emptyChecks = () => ({ original_or_authorized: false, identity_matches: false, adult: false, no_text_or_logos: false });
+function appearanceNotice(run: CharacterRun): string {
+  switch (run.status) {
+    case "AWAITING_APPROVAL": return "Review this exact portrait before using it. It does not approve any content or start a video.";
+    case "APPROVED": return "This appearance is saved. Content and video still require their own review.";
+    case "CREATED": return "Your appearance request is saved. Start the saved portrait when creation is available.";
+    case "GENERATING": return "Your saved portrait is being prepared. Recover its saved result before starting another attempt.";
+    case "UNKNOWN_OUTCOME": return run.error_category === "INVALID_OUTPUT" ? "The generation result could not be validated, so there is no portrait to review. The outcome is uncertain; support must review the saved attempt. No new generation will start automatically." : "The appearance result is uncertain. Recover the saved attempt; a new generation will not start automatically.";
+    case "FAILED": return "Portrait creation failed. No new appearance has been saved.";
+    case "BLOCKED": return "This appearance is blocked. It cannot be approved or used.";
+    case "REJECTED": return "Appearance rejected. Your previously approved reference remains unchanged.";
+  }
+}
 
 export default function CharacterStudio({ session, creator, direction, canCreate, canApprove, onApproved }: { session: Session; creator: Influencer; direction: string | null; canCreate: boolean; canApprove: boolean; onApproved: (visualVersionId: string) => Promise<void> }) {
   const scope = JSON.stringify([session.tenant, session.token, session.email, session.expiresAt, creator.id, creator.character_config_version_id, creator.visual_config_version_id, canCreate, canApprove]);
   const current = useRef(scope); current.current = scope;
   const lifetime = useRef<AbortController | null>(null); const lock = useRef(false); const keys = useRef(new Map<string, string>());
   const [collection, setCollection] = useState<CharacterCollection | null>(null); const [selected, setSelected] = useState<CharacterRun | null>(null);
-  const [image, setImage] = useState<{ run: string; hash: string; url: string } | null>(null); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [reload, setReload] = useState(0);
+  const [image, setImage] = useState<{ scope: string; run: string; hash: string; url: string; loaded: boolean } | null>(null); const [previewError, setPreviewError] = useState(""); const [previewReload, setPreviewReload] = useState(0); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [reload, setReload] = useState(0);
   const [checks, setChecks] = useState(emptyChecks); const [appearance, setAppearance] = useState(direction ?? "");
   const ready = useRef<{ scope: string; data: CharacterCollection; controller: AbortController } | null>(null);
-  const view = JSON.stringify([scope, selected?.id, selected?.manifest_hash, appearance, checks]); const currentView = useRef(view); currentView.current = view;
+  const preview = JSON.stringify([scope, reload, previewReload, selected?.id, selected?.manifest_hash, selected?.status]); const currentPreview = useRef(preview); currentPreview.current = preview;
+  const currentImage = useRef(image); currentImage.current = image;
+  const previewDeadline = useRef<{ preview: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const view = JSON.stringify([scope, selected?.id, selected?.manifest_hash, selected?.status, appearance, checks]); const currentView = useRef(view); currentView.current = view;
+  const approvalView = JSON.stringify([view, preview, image?.url, image?.loaded, previewError]); const currentApprovalView = useRef(approvalView); currentApprovalView.current = approvalView;
   useEffect(() => {
     const controller = new AbortController(); lifetime.current = controller; ready.current = null; lock.current = false; keys.current.clear();
     setCollection(null); setSelected(null); setChecks(emptyChecks()); setAppearance(direction ?? ""); setLoading(true); setBusy(false); setError(""); setNotice("");
@@ -47,14 +63,15 @@ export default function CharacterStudio({ session, creator, direction, canCreate
     void request<unknown>(session, `studio/influencers/${creator.id}/character-runs`, "GET", undefined, controller.signal).then(value => {
       if (current.current !== scope || controller.signal.aborted) return;
       const data = checkedCharacterCollection(value, creator); ready.current = { scope, data, controller }; setCollection(data);
-      const latest = data.runs.filter(row => row.character_config_version_id === creator.character_config_version_id && row.visual_config_version_id === creator.visual_config_version_id && row.current).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]; setSelected(latest ?? null);
+      const latest = data.runs.filter(row => row.character_config_version_id === creator.character_config_version_id && (row.status === "APPROVED" ? row.resulting_visual_config_version_id : row.visual_config_version_id) === creator.visual_config_version_id && row.current).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]; setSelected(latest ?? null); setNotice(latest ? appearanceNotice(latest) : "");
     }).catch(cause => { if (current.current === scope && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Appearance setup is unavailable."); }).finally(() => { clearTimeout(deadline); if (current.current === scope && !controller.signal.aborted) setLoading(false); });
     return () => { clearTimeout(deadline); controller.abort(); if (ready.current?.controller === controller) ready.current = null; };
   }, [scope, reload]);
   useEffect(() => {
-    setImage(null); if (!selected?.manifest || !selected.manifest_hash || !["AWAITING_APPROVAL", "APPROVED"].includes(selected.status)) return;
+    setImage(null); setPreviewError(""); if (!selected?.manifest || !selected.manifest_hash || !["AWAITING_APPROVAL", "APPROVED"].includes(selected.status)) return;
     const controller = new AbortController(); let url: string | undefined; const run = selected;
-    const deadline = setTimeout(() => controller.abort(), 30000);
+    const deadline = setTimeout(() => { if (!controller.signal.aborted && current.current === scope && currentPreview.current === preview) { controller.abort(); if (url) URL.revokeObjectURL(url); setImage(null); setPreviewError("The saved portrait preview took too long to load. Retry its preview; no new generation is needed."); } }, 30000);
+    previewDeadline.current = { preview, timer: deadline };
     void (async () => {
       const response = await fetch(`/api/internal/studio/character-runs/${run.id}/portrait`, { cache: "no-store", credentials: "same-origin", signal: controller.signal, headers: { ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}), "X-Tenant-ID": session.tenant } });
       if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/png") throw new Error("This portrait preview is unavailable. Refresh before reviewing it.");
@@ -66,11 +83,23 @@ export default function CharacterStudio({ session, creator, direction, canCreate
       const bytes = new Uint8Array(length); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
       const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).map(byte => byte.toString(16).padStart(2, "0")).join("");
       if (digest !== run.manifest!.image_sha256) throw new Error("The preview does not match this image revision.");
-      if (controller.signal.aborted || current.current !== scope) return;
-      url = URL.createObjectURL(new Blob([bytes], { type: "image/png" })); setImage({ run: run.id, hash: run.manifest_hash!, url });
-    })().catch(cause => { if (!controller.signal.aborted && current.current === scope) setError(cause instanceof Error ? cause.message : "Could not preview this portrait."); }).finally(() => clearTimeout(deadline));
-    return () => { clearTimeout(deadline); controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [scope, selected?.id, selected?.manifest_hash, selected?.status]);
+      if (controller.signal.aborted || current.current !== scope || currentPreview.current !== preview) return;
+      url = URL.createObjectURL(new Blob([bytes], { type: "image/png" })); setImage({ scope, run: run.id, hash: run.manifest_hash!, url, loaded: false });
+    })().catch(cause => { if (!controller.signal.aborted && current.current === scope && currentPreview.current === preview) setPreviewError(cause instanceof Error ? cause.message : "Could not preview this portrait."); }).finally(() => { if (!url) clearTimeout(deadline); });
+    return () => { clearTimeout(deadline); if (previewDeadline.current?.preview === preview) previewDeadline.current = null; controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [preview]);
+  function loadedPortrait(url: string, width: number, height: number) {
+    if (current.current !== scope || currentPreview.current !== preview || currentImage.current?.url !== url || currentImage.current.scope !== scope || !selected?.manifest || ready.current?.scope !== scope || ready.current.controller.signal.aborted) return;
+    if (width !== selected.manifest.width || height !== selected.manifest.height) { failedPortrait(url); return; }
+    if (previewDeadline.current?.preview === preview) { clearTimeout(previewDeadline.current.timer); previewDeadline.current = null; }
+    setImage(old => old?.scope === scope && old.url === url && old.run === selected.id && old.hash === selected.manifest_hash ? { ...old, loaded: true } : old);
+  }
+  function failedPortrait(url: string) {
+    if (current.current !== scope || currentPreview.current !== preview || currentImage.current?.url !== url || currentImage.current.scope !== scope) return;
+    if (previewDeadline.current?.preview === preview) { clearTimeout(previewDeadline.current.timer); previewDeadline.current = null; }
+    URL.revokeObjectURL(url); setImage(null); setPreviewError("Your portrait is saved, but its image could not be displayed. Retry the saved preview before reviewing it.");
+  }
+  function retryPreview() { if (active() && currentPreview.current === preview && !lock.current && !busy && selected?.manifest_hash && ["AWAITING_APPROVAL", "APPROVED"].includes(selected.status)) setPreviewReload(value => value + 1); }
   function active() { return current.current === scope && currentView.current === view && ready.current?.scope === scope && ready.current.data === collection && ready.current.controller === lifetime.current && !ready.current.controller.signal.aborted; }
   async function action(work: (controller: AbortController) => Promise<void>) {
     if (!active() || lock.current) return; lock.current = true; setBusy(true); setError(""); setNotice(""); const controller = lifetime.current!;
@@ -90,18 +119,19 @@ export default function CharacterStudio({ session, creator, direction, canCreate
       }
       const payload = { character_config_version_id: creator.character_config_version_id, visual_config_version_id: creator.visual_config_version_id, mode, ...(appearance.trim() ? { direction: appearance.trim() } : {}), ...(mode === "GENERATE" ? { offer_id: collection!.dependencies.offer.offer_id } : { image_base64 }) };
       const signature = JSON.stringify(payload); if (!keys.current.has(signature)) keys.current.set(signature, crypto.randomUUID());
-      const created = checkedCharacterRun(await request(session, `studio/influencers/${creator.id}/character-runs`, "POST", { ...payload, idempotency_key: keys.current.get(signature) }, controller.signal), creator);
+      const created = checkedCharacterRun(await request(session, `studio/influencers/${creator.id}/character-runs`, "POST", { ...payload, idempotency_key: keys.current.get(signature) }, controller.signal), creator); let saved = created;
       if (current.current !== scope || controller.signal.aborted) return; setSelected(created); setChecks(emptyChecks());
       if (mode === "GENERATE" && created.status === "CREATED" && created.current) {
         const result = checkedCharacterRun(await request(session, `studio/character-runs/${created.id}/execute`, "POST", {}, controller.signal), creator);
-        if (current.current !== scope || controller.signal.aborted) return; setSelected(result);
+        if (current.current !== scope || controller.signal.aborted) return; setSelected(result); saved = result;
       }
-      setNotice("Review this exact portrait before using it. It does not approve any content or start a video.");
+      setNotice(appearanceNotice(saved));
     });
   }
   async function review(decision: "APPROVE" | "REJECT") {
+    if (currentApprovalView.current !== approvalView) return;
     await action(async controller => {
-      if (!canApprove || !selected?.current || selected.status !== "AWAITING_APPROVAL" || !selected.manifest_hash || decision === "APPROVE" && (!Object.values(checks).every(Boolean) || image?.run !== selected.id || image.hash !== selected.manifest_hash)) return;
+      if (!canApprove || !selected?.current || selected.status !== "AWAITING_APPROVAL" || !selected.manifest_hash || decision === "APPROVE" && (!Object.values(checks).every(Boolean) || image?.scope !== scope || !image.loaded || image.run !== selected.id || image.hash !== selected.manifest_hash || previewError)) return;
       const reviewed = checkedCharacterRun(await request(session, `studio/character-runs/${selected.id}/review`, "POST", { manifest_hash: selected.manifest_hash, decision, checks }, controller.signal), creator);
       if (current.current !== scope || controller.signal.aborted) return; setSelected(reviewed); setChecks(emptyChecks());
       if (decision === "APPROVE" && reviewed.status === "APPROVED" && reviewed.resulting_visual_config_version_id) await onApproved(reviewed.resulting_visual_config_version_id);
@@ -113,18 +143,19 @@ export default function CharacterStudio({ session, creator, direction, canCreate
       if (!canCreate || !selected || !["CREATED", "GENERATING", "UNKNOWN_OUTCOME"].includes(selected.status)) return;
       const value = checkedCharacterRun(await request(session, `studio/character-runs/${selected.id}/resume-free`, "POST", {}, controller.signal), creator);
       if (current.current !== scope || controller.signal.aborted) return; setSelected(value); setChecks(emptyChecks());
-      setNotice("Recovered the saved attempt without making a new generation request. An uncertain outcome still needs support review.");
+      setNotice("Loaded the saved attempt without starting a new generation. " + appearanceNotice(value));
     });
   }
   async function startSaved() {
     await action(async controller => {
       if (!canCreate || !selected?.current || selected.mode !== "GENERATE" || selected.status !== "CREATED" || selected.jobs.length || !collection?.dependencies.generation_available) return;
       const value = checkedCharacterRun(await request(session, `studio/character-runs/${selected.id}/execute`, "POST", {}, controller.signal), creator);
-      if (current.current !== scope || controller.signal.aborted) return; setSelected(value); setChecks(emptyChecks());
+      if (current.current !== scope || controller.signal.aborted) return; setSelected(value); setChecks(emptyChecks()); setNotice(appearanceNotice(value));
     });
   }
   const uncertain = !!selected && ["CREATED", "GENERATING", "UNKNOWN_OUTCOME"].includes(selected.status);
-  const seen = image && selected && image.run === selected.id && image.hash === selected.manifest_hash;
+  const displayedImage = image && selected && image.scope === scope && image.run === selected.id && image.hash === selected.manifest_hash ? image : null;
+  const seen = !!displayedImage?.loaded && !previewError;
   const generationHelpId = `character-generation-help-${creator.id}`;
   const importAlternative = collection?.dependencies.import_available ? " You can import a portrait below." : "";
   const generationUnavailable = !canCreate ? "An operator or administrator can create this influencer’s portrait. Ask your workspace administrator for access."
@@ -145,7 +176,7 @@ export default function CharacterStudio({ session, creator, direction, canCreate
       {selected?.current && selected.mode === "GENERATE" && selected.status === "CREATED" && !selected.jobs.length && collection.dependencies.generation_available && <button type="button" className="button primary" disabled={busy || !canCreate} onClick={() => void startSaved()}>Start saved portrait</button>}
       {selected?.status === "BLOCKED" && <p className="notice warning">This appearance is blocked because its saved identity or policy changed. It cannot be approved or used; its attempt history is retained.</p>}
       {selected && ["FAILED", "REJECTED"].includes(selected.status) && <p className="notice warning">This portrait was {selected.status.toLowerCase()}. It is not your saved character reference.</p>}
-      {selected?.status === "AWAITING_APPROVAL" && <div className="character-candidate surface">{seen ? <img src={image.url} alt={`Candidate appearance for ${creator.name}; review before use`} style={{ width: "100%", maxWidth: 360, maxHeight: 480, objectFit: "contain" }} /> : <p role="status">Loading the exact portrait for review…</p>}<fieldset className="plain-fieldset" disabled={!canApprove || busy || !selected.current || !seen}><legend>Review before saving this appearance</legend>{Object.entries(reviewChecks).map(([key, label]) => <label className="review-check" key={key}><input type="checkbox" checked={checks[key as keyof typeof checks]} onChange={event => { if (active() && !lock.current) setChecks(old => ({ ...old, [key]: event.target.checked })); }}/>{label}</label>)}</fieldset>{!canApprove && <p className="notice">An authorized approver must review this portrait before it can be used.</p>}<div className="wizard-actions"><button type="button" className="button secondary" disabled={busy || !canApprove || !selected.current} onClick={() => void review("REJECT")}>Reject portrait</button><button type="button" className="button primary" disabled={busy || !canApprove || !selected.current || !seen || !Object.values(checks).every(Boolean)} onClick={() => void review("APPROVE")}>Use this appearance & continue</button></div></div>}
+      {selected && ["AWAITING_APPROVAL", "APPROVED"].includes(selected.status) && <div className="character-candidate surface">{displayedImage && <img src={displayedImage.url} alt={selected.status === "APPROVED" ? `Saved appearance for ${creator.name}` : `Candidate appearance for ${creator.name}; review before use`} onLoad={event => { if (event.currentTarget.src === displayedImage.url) loadedPortrait(displayedImage.url, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight); }} onError={event => { if (event.currentTarget.src === displayedImage.url) failedPortrait(displayedImage.url); }} style={{ width: "100%", maxWidth: 360, maxHeight: 480, objectFit: "contain" }} />}{!seen && !previewError && <p role="status">{selected.status === "APPROVED" ? "Loading your saved appearance…" : "Loading the exact portrait for review…"}</p>}{previewError && <><p className="notice error" role="alert">{previewError}</p><button type="button" className="button secondary" disabled={busy || loading} onClick={retryPreview}>Retry saved portrait preview</button></>}{selected.status === "AWAITING_APPROVAL" && <><fieldset className="plain-fieldset" disabled={!canApprove || busy || !selected.current || !seen}><legend>Review before saving this appearance</legend>{Object.entries(reviewChecks).map(([key, label]) => <label className="review-check" key={key}><input type="checkbox" checked={checks[key as keyof typeof checks]} onChange={event => { if (seen && canApprove && selected.current && currentApprovalView.current === approvalView && active() && !lock.current) setChecks(old => ({ ...old, [key]: event.target.checked })); }}/>{label}</label>)}</fieldset>{!canApprove && <p className="notice">An authorized approver must review this portrait before it can be used.</p>}<div className="wizard-actions"><button type="button" className="button secondary" disabled={busy || !canApprove || !selected.current} onClick={() => void review("REJECT")}>Reject portrait</button><button type="button" className="button primary" disabled={busy || !canApprove || !selected.current || !seen || !Object.values(checks).every(Boolean)} onClick={() => void review("APPROVE")}>Use this appearance & continue</button></div></>}</div>}
     </>}
   </section>;
 }

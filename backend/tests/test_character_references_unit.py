@@ -4,6 +4,8 @@ import base64
 import hashlib
 import io
 import json
+import logging
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import PureWindowsPath
 from types import SimpleNamespace
@@ -19,10 +21,13 @@ from app.characters.schemas import CharacterInput, CharacterReview, GenerationPo
 from app.media.files import MediaFileError
 from app.media_providers.gemini import (
     Gemini,
+    GeminiFailureMetadata,
     GeminiImageInput,
     GeminiPortraitInput,
     GeminiProviderFailure,
 )
+from app.media_providers.http import ProviderError
+from app.observability import SafeJsonFormatter
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -45,6 +50,50 @@ def input_data(**overrides):
         "maximum_cost_usd": "4.20",
         **overrides,
     }
+
+
+def test_character_failure_logs_only_fixed_stage_and_keeps_usage_payload_unchanged(monkeypatch):
+    commands = []
+    records = []
+    conn = SimpleNamespace(
+        begin=lambda: nullcontext(),
+        execute=lambda statement, parameters: commands.append((str(statement), parameters)),
+    )
+    monkeypatch.setattr(service, "Repository", lambda *_args: None)
+    monkeypatch.setattr(
+        service.log, "warning", lambda event, *, extra: records.append((event, extra))
+    )
+    metadata = GeminiFailureMetadata(rejection_stage="USAGE_SCHEMA")
+    failure = GeminiProviderFailure("INVALID_OUTPUT", metadata=metadata)
+    job = {"id": uuid4()}
+    service._fail(
+        conn,
+        uuid4(),
+        "fixture-token-never-display",
+        job,
+        failure.category,
+        None,
+        service._provider_rejection_stage(failure),
+    )
+    assert len(commands) == 1
+    assert commands[0][0] == "SELECT fail_character_job(:j,:category,CAST(:u AS jsonb))"
+    assert commands[0][1] == {"j": job["id"], "category": "INVALID_OUTPUT", "u": None}
+    event, extra = records[0]
+    record = logging.LogRecord("mediaos", logging.WARNING, __file__, 1, event, (), None)
+    record.__dict__.update(extra)
+    rendered = SafeJsonFormatter().format(record)
+    assert json.loads(rendered)["rejection_stage"] == "USAGE_SCHEMA"
+    assert "fixture-token-never-display" not in rendered
+    assert "provider_usage" not in extra and "metadata" not in extra
+
+
+def test_character_failure_rejects_untyped_or_constructed_diagnostic_stage():
+    assert service._provider_rejection_stage(ProviderError("INVALID_OUTPUT")) is None
+    unsafe = GeminiFailureMetadata.model_construct(rejection_stage="never-log-this-secret")
+    assert (
+        service._provider_rejection_stage(GeminiProviderFailure("INVALID_OUTPUT", metadata=unsafe))
+        is None
+    )
 
 
 @pytest.mark.parametrize(

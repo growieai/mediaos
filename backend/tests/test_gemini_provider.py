@@ -3,7 +3,9 @@
 import base64
 import io
 import json
+import logging
 from copy import deepcopy
+from typing import get_args
 
 import httpx
 import pytest
@@ -14,9 +16,13 @@ from app.media_providers import gemini
 from app.media_providers.gemini import (
     GEMINI_IMAGE_MODEL,
     Gemini,
+    GeminiFailureMetadata,
     GeminiImageInput,
+    GeminiPortraitInput,
     GeminiProviderFailure,
+    GeminiRejectionStage,
 )
+from app.observability import PROVIDER_REJECTION_STAGES, SafeJsonFormatter
 
 SECRET = "fixture-gemini-key-never-display"
 
@@ -149,6 +155,133 @@ def test_generate_exact_request_reference_and_native_output(fmt):
     assert inline["data"] not in safe
     assert "image=" not in repr(result)
     assert "reference_image=" not in repr(approved)
+
+
+@pytest.mark.parametrize("portrait", [False, True])
+@pytest.mark.parametrize(
+    "response_id", ["encoded+event/id==", "encoded-event_id", "opaque.123:456"]
+)
+@pytest.mark.parametrize("model_version", [GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODEL + "@default"])
+def test_encoded_provider_metadata_is_exact_and_never_used_as_routing_input(
+    portrait, response_id, model_version
+):
+    body = success_body()
+    body.update(responseId=response_id, modelVersion=model_version)
+    adapter, requests = mock_adapter(body, headers={"request-id": "header+/=not-routing-safe"})
+    if portrait:
+        result = adapter.generate_portrait(
+            GeminiPortraitInput(prompt="A fictional adult portrait.")
+        )
+    else:
+        result = adapter.generate(image_input())
+    assert (result.response_id, result.model_version) == (response_id, model_version)
+    assert result.request_id is None
+    assert result.width == 768 and result.height == 1376
+    assert len(requests) == 1
+    assert requests[0].url.path == "/v1beta/models/" + GEMINI_IMAGE_MODEL + ":generateContent"
+    assert requests[0].url.query == b""
+    assert response_id not in requests[0].content.decode()
+    assert "inlineData" not in json.loads(requests[0].content)["contents"][0]["parts"][0]
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("responseId", "unsafe value"),
+        ("responseId", "unsafe\nvalue"),
+        ("responseId", "évent"),
+        ("responseId", "x" * 256),
+        ("responseId", 123),
+        ("responseId", ""),
+        ("responseId", SECRET),
+        ("responseId", "encoded+" + SECRET + "/id="),
+        ("modelVersion", "gemini-3-pro-image@default"),
+        ("modelVersion", GEMINI_IMAGE_MODEL + "\ndefault"),
+        ("modelVersion", GEMINI_IMAGE_MODEL + "@" + "x" * 256),
+    ],
+)
+def test_opaque_metadata_still_rejects_unsafe_or_unrelated_values(field, value):
+    body = success_body()
+    body[field] = value
+    adapter, requests = mock_adapter(body)
+    with pytest.raises(GeminiProviderFailure, match="INVALID_OUTPUT") as failure:
+        adapter.generate_portrait(GeminiPortraitInput(prompt="A fictional adult portrait."))
+    assert failure.value.retryable is False
+    assert failure.value.usage.total_token_count == 1194
+    assert SECRET not in str(failure.value) + failure.value.metadata.model_dump_json()
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "mutation,stage,has_usage",
+    [
+        (lambda body: body["candidates"][0].pop("finishReason"), "RESPONSE_SCHEMA", True),
+        (lambda body: body.update(usageMetadata={"promptTokenCount": True}), "USAGE_SCHEMA", False),
+        (lambda body: body.update(usageMetadata=SECRET), "USAGE_SCHEMA", False),
+        (lambda body: body.pop("usageMetadata"), "USAGE_MISSING", False),
+        (
+            lambda body: body.update(usageMetadata={"promptTokenCount": 60, "totalTokenCount": 60}),
+            "USAGE_INCOMPLETE",
+            True,
+        ),
+        (lambda body: body.update(responseId=SECRET), "RESPONSE_IDENTITY", True),
+        (
+            lambda body: body["candidates"][0]["content"]["parts"].append(
+                deepcopy(body["candidates"][0]["content"]["parts"][1])
+            ),
+            "FINAL_IMAGE_COUNT",
+            True,
+        ),
+        (
+            lambda body: body["candidates"][0]["content"]["parts"][1]["inlineData"].update(
+                data="!!!"
+            ),
+            "IMAGE_BASE64",
+            True,
+        ),
+        (
+            lambda body: body["candidates"][0]["content"]["parts"][1]["inlineData"].update(
+                data=base64.b64encode(b"not an image").decode()
+            ),
+            "IMAGE_RASTER",
+            True,
+        ),
+    ],
+)
+def test_fixed_rejection_stage_is_retained_without_raw_content_or_retry(mutation, stage, has_usage):
+    body = success_body()
+    mutation(body)
+    adapter, requests = mock_adapter(body)
+    with pytest.raises(GeminiProviderFailure) as failure:
+        adapter.generate_portrait(GeminiPortraitInput(prompt="A fictional adult portrait."))
+    error = failure.value
+    assert error.category == "INVALID_OUTPUT" and not error.retryable
+    assert error.metadata.rejection_stage == stage
+    assert (error.usage is not None) == has_usage
+    safe = error.metadata.model_dump_json() + str(error)
+    assert SECRET not in safe and "inlineData" not in safe and "Created" not in safe
+    assert "rejection_stage" not in (error.usage.model_dump() if error.usage else {})
+    assert len(requests) == 1
+
+
+def test_rejection_stage_logging_is_fixed_allowlisted_and_counters_remain_separate():
+    assert PROVIDER_REJECTION_STAGES == set(get_args(GeminiRejectionStage))
+    formatter = SafeJsonFormatter()
+    for stage in (*get_args(GeminiRejectionStage), SECRET, ["USAGE_SCHEMA"], None):
+        record = logging.LogRecord(
+            "mediaos", logging.WARNING, __file__, 1, "character_generation_failed", (), None
+        )
+        record.rejection_stage = stage
+        record.raw_provider_body = {"secret": SECRET, "inlineData": "never logged"}
+        rendered = formatter.format(record)
+        payload = json.loads(rendered)
+        assert payload.get("rejection_stage") == (
+            stage if isinstance(stage, str) and stage in PROVIDER_REJECTION_STAGES else None
+        )
+        assert SECRET not in rendered and "inlineData" not in rendered
+        assert "raw_provider_body" not in payload
+    with pytest.raises(ValidationError):
+        GeminiFailureMetadata(rejection_stage=SECRET)
 
 
 def test_generate_preserves_large_exact_pinned_context_without_truncation():
@@ -355,7 +488,7 @@ def test_non_stop_completion_never_delivers_image_or_retries(reason):
         lambda body: body.update(modelVersion="unapproved-model"),
         lambda body: body.pop("responseId"),
         lambda body: body.update(responseId=SECRET),
-        lambda body: body.update(responseId="unsafe/id"),
+        lambda body: body.update(responseId="unsafe id"),
     ],
 )
 def test_malformed_wire_retains_independently_validated_usage(mutation):

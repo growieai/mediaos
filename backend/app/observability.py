@@ -16,6 +16,18 @@ FIELDS = (
 )
 ACCESS_LOGGERS = ("uvicorn.access", "gunicorn.access")
 HTTP_METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"}
+PROVIDER_REJECTION_STAGES = {
+    "RESPONSE_SCHEMA",
+    "USAGE_SCHEMA",
+    "USAGE_MISSING",
+    "USAGE_INCOMPLETE",
+    "RESPONSE_IDENTITY",
+    "RESPONSE_COMPLETION",
+    "OUTPUT_TOKENS",
+    "FINAL_IMAGE_COUNT",
+    "IMAGE_BASE64",
+    "IMAGE_RASTER",
+}
 
 
 def safe_access_fields(record: logging.LogRecord) -> dict:
@@ -49,6 +61,9 @@ class SafeJsonFormatter(logging.Formatter):
             "correlation_id": request_id.get(),
         }
         payload.update({field: getattr(record, field, None) for field in FIELDS})
+        stage = getattr(record, "rejection_stage", None)
+        if type(stage) is str and stage in PROVIDER_REJECTION_STAGES:
+            payload["rejection_stage"] = stage
         payload.update(safe_access_fields(record))
         return json.dumps(payload)
 
