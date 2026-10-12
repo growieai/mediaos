@@ -411,3 +411,45 @@ no generation offer; owner-included generation still respects operating limits a
 identity review. Unconfigured customer portrait pricing blocks generation without inventing
 a fee. Script, scene, media and publishing reviews keep their exact independent hashes even
 when operational cost/usage fields are removed from the displayed response.
+
+## Auto and CEO creation modes (0039)
+
+Create/select influencer and category → save appearance and voice → choose a creation mode
+→ prepare a sourced story → **1. Review story → 2. Final video/carousel → 3. Post → 4. Results**.
+Advanced source submission and research preferences remain optional tools; unsupported
+coverage presents a setup dependency rather than inventing a factual topic.
+
+In **Auto mode**, an explicit request uses saved preferences to select one qualified topic
+and prepare the existing story workflow. It does not require a topic field. In **CEO mode**,
+the user enters a topic or requests suggestions and chooses an exact proposal. Selecting a
+proposal retains its saved ID; its title is not resubmitted as a different search. A typed
+explicit CEO generation request requires a nonempty topic, while topic discovery itself can
+use the existing research request before the user chooses.
+
+The mode and preferred output are saved together with an expected editorial profile version.
+Explicit cycle requests retain those fields and `execution_mode=DETERMINISTIC`; a changed
+mode/format with the same idempotency key conflicts. A matching retry resumes its original
+cycle, even after preferences change. Proposal drafting and evidence checks still reject
+stale upstream revisions. Existing requests with omitted intent keep their original hashes;
+newly saved intent is resolved only from their exact pinned profile. Genuine historical
+profiles without intent remain unknown.
+
+`ProductionIntent` follows the exact cycle/profile binding through workflow retrieval and
+return visits. Selecting VIDEO keeps the journey on video; the saved story draft remains
+distinct from a completed script or MP4. Automatic finished-video production is not part of
+this implementation. Existing content approval, script approval, explicit generation consent,
+final media QA/review and exact publishing authorization still apply. Results require a
+confirmed saved publication and actual linked observations. Neither selecting a mode nor
+opening a stage starts paid generation, a payment or a social post.
+## Prospective video-first accounting
+
+An explicit VIDEO request creates a VIDEO_OUTLINE purpose only while its exact new
+workflow is SOURCE_CAPTURED and has no committed artifact/usage. CEO blank-topic
+suggestions use the typed SUGGESTIONS request discriminator before exact proposal
+selection; entering a topic and selecting a saved proposal remain distinct paths.
+
+Video allowance is checked before research and again at the database boundary.
+Planning reserves no video unit; the eventual existing media execution reserves
+one VIDEO operation across its stages. Outlines cannot render/export as carousels.
+To choose carousel later, create a new carousel story with fresh QA/approval and its
+normal allowance. Legacy omitted requests retain their old accounting behavior.

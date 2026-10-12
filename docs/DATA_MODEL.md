@@ -401,3 +401,21 @@ the original offer and limit; a new request against an old offer fails. Commerci
 also reject enrolled customer paid portrait creation/reservation through internal SQL until
 a retail offer is configured. Existing tenant RLS, revisions and guarded approvals persist.
 Public schema-2 character views omit operational fields and retain original approval hashes.
+## Creator mode and output accounting (0039 / 0040)
+
+An organization profile may save paired `creation_mode` (AUTO/CEO) and
+`preferred_output_format` (VIDEO/CAROUSEL). A new explicit cycle pins that profile
+and expected version. Its API `ProductionIntent` contains the mode, format and
+exact profile ID/version. Historical omitted payloads and hashes remain unchanged.
+Request intent is not a produced asset or an approval.
+
+`workflow_output_purposes` records only prospective VIDEO_OUTLINE assignments.
+Its tenant/WorkflowRun key, exact proposal binding, cycle and creator are enforced
+relationally. The immutable assignment is made before research/usage through a
+guarded organization binding. It is never inferred from a later profile edit.
+
+`output_purpose` is a separate optional response field. A private video outline
+reuses typed, evidence-backed upstream content without spending a carousel unit.
+It cannot become a carousel render/export; creating a carousel requires a new
+ordinary carousel workflow. The eventual media-run VIDEO reservation, provider
+cost ledger and all exact approvals retain their existing semantics.

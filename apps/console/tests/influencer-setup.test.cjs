@@ -30,7 +30,7 @@ test("setup shows three progressive steps and keeps optional technical and futur
   const v = setup(); await v.host.settle();
   const progress = elements(v.host.tree).find(node => node.props["aria-label"] === "Influencer setup progress");
   const steps = elements(progress).filter(node => node.type === "li");
-  assert.deepEqual(steps.map(node => text(node)), ["1. Appearance", "2. Voice", "3. First story"]);
+  assert.deepEqual(steps.map(node => text(node)), ["1. Appearance", "2. Voice", "3. Create content"]);
   assert.equal(steps[0].props["aria-current"], "step");
   const details = elements(v.host.tree).filter(node => node.type === "details");
   assert.ok(details.every(node => !node.props.open));
@@ -75,10 +75,10 @@ test("a saved portrait resumes at the voice step and a current saved voice resum
 
 test("an explicitly requested step still waits for a validated current setup before showing actions", async () => {
   const pending = deferred(); const v = setup(() => pending.promise, { initialStage: "Topics" });
-  assert.ok(!elements(v.host.tree).some(node => node.type === "button" && text(node).startsWith("Find topics")));
+  assert.ok(!elements(v.host.tree).some(node => node.type === "button" && text(node).startsWith("Create content with")));
   pending.resolve(saved()); await v.host.settle();
   assert.match(text(v.host.tree), /create their first story/);
-  click(v.host, "Find topics for Creator"); assert.deepEqual(v.topics, [creator.id]); v.host.unmount();
+  click(v.host, "Create content with Creator"); assert.deepEqual(v.topics, [creator.id]); v.host.unmount();
 });
 
 test("a captured text-story shortcut cannot cross a changed tenant or a refresh", async () => {
@@ -125,8 +125,8 @@ test("a hung setup times out, offers refresh, and ignores its late response", as
 test("progressive setup connects saved identity to topics, channels and insights without executing anything", async () => {
   const v = setup(); await v.host.settle(); click(v.host, "Continue to voice");
   const chooser = elements(v.host.tree).find(node => node.type === VoiceChoices); assert.ok(chooser); assert.equal(chooser.props.influencerId, creator.id); assert.equal(chooser.props.characterConfigVersionId, creator.character_config_version_id); assert.equal(chooser.props.visualConfigVersionId, creator.visual_config_version_id);
-  assert.ok(!elements(v.host.tree).some(node => node.type === "button" && text(node) === "Continue to topics")); continueTopics(v.host); assert.match(text(v.host.tree), /up to five qualified topics/); assert.match(text(v.host.tree), /Reviewed sources/);
-  click(v.host, "Find topics for Creator"); click(v.host, "Connect social media"); click(v.host, "View insights");
+  assert.ok(!elements(v.host.tree).some(node => node.type === "button" && text(node) === "Continue to topics")); continueTopics(v.host); assert.match(text(v.host.tree), /Choose Auto mode/); assert.match(text(v.host.tree), /CEO mode/); assert.match(text(v.host.tree), /Reviewed sources/);
+  click(v.host, "Create content with Creator"); click(v.host, "Connect social media"); click(v.host, "View insights");
   assert.deepEqual(v.topics, [creator.id]); assert.deepEqual(v.channels, [creator.id]); assert.deepEqual(v.insights, [creator.id]); assert.equal(v.calls.length, 1);
   assert.match(text(v.host.tree), /cannot guarantee zero revisions/); v.host.unmount();
 });
@@ -158,7 +158,7 @@ for (const [name, mutate] of [
   ["missing dependency", s => delete s.dependencies.live_media_enabled],
 ]) test(`invalid setup fails closed: ${name}`, async () => {
   const s = saved(); mutate(s); const v = setup(() => s); await v.host.settle();
-  assert.ok(elements(v.host.tree).some(node => node.props.role === "alert")); assert.ok(!elements(v.host.tree).some(node => node.type === "button" && text(node).startsWith("Find topics"))); assert.deepEqual(v.topics, []); v.host.unmount();
+  assert.ok(elements(v.host.tree).some(node => node.props.role === "alert")); assert.ok(!elements(v.host.tree).some(node => node.type === "button" && text(node).startsWith("Create content with"))); assert.deepEqual(v.topics, []); v.host.unmount();
 });
 
 test("failed load offers refresh without losing or inventing configuration", async () => {
@@ -169,18 +169,18 @@ test("failed load offers refresh without losing or inventing configuration", asy
 test("late old-tenant data and captured topic action cannot open a new identity", async () => {
   const pending = deferred(); const v = setup(() => pending.promise); v.host.render({ ...v.props, session: { tenant: id(20), token: "new-test" }, creator: { ...creator, id: id(21) } });
   pending.resolve(saved()); await v.host.settle(); assert.ok(!text(v.host.tree).includes("Indian presenter")); assert.deepEqual(v.topics, []); v.host.unmount();
-  const w = setup(); await w.host.settle(); click(w.host, "Continue to voice"); continueTopics(w.host); const old = button(w.host, "Find topics for Creator").props.onClick;
+  const w = setup(); await w.host.settle(); click(w.host, "Continue to voice"); continueTopics(w.host); const old = button(w.host, "Create content with Creator").props.onClick;
   w.host.render({ ...w.props, session: { tenant: id(30), token: "new-test" } }); old(); await w.host.settle(); assert.deepEqual(w.topics, []); w.host.unmount();
 });
 
 test("an unmounted setup cannot open downstream actions", async () => {
-  const v = setup(); await v.host.settle(); click(v.host, "Continue to voice"); continueTopics(v.host); const action = button(v.host, "Find topics for Creator").props.onClick;
+  const v = setup(); await v.host.settle(); click(v.host, "Continue to voice"); continueTopics(v.host); const action = button(v.host, "Create content with Creator").props.onClick;
   v.host.unmount(); action(); assert.deepEqual(v.topics, []);
 });
 
 test("refresh invalidates captured actions even when identity and tenant remain the same", async () => {
   const pending = deferred(); let first = true; const v = setup(() => { if (first) { first = false; return saved(); } return pending.promise; });
-  await v.host.settle(); click(v.host, "Continue to voice"); continueTopics(v.host); const prior = button(v.host, "Find topics for Creator").props.onClick;
+  await v.host.settle(); click(v.host, "Continue to voice"); continueTopics(v.host); const prior = button(v.host, "Create content with Creator").props.onClick;
   click(v.host, "Refresh setup"); prior(); await v.host.settle(); assert.deepEqual(v.topics, []);
   pending.resolve(saved()); await v.host.settle(); prior(); assert.deepEqual(v.topics, []); v.host.unmount();
 });

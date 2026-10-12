@@ -12,12 +12,12 @@ import SourceComposer from "./SourceComposer";
 import ContentDetail from "./ContentDetail";
 import Channels from "./Channels";
 import Discovery from "./Discovery";
-import AgentWorkspace from "./AgentWorkspace";
+import AgentWorkspace, { type CreationIntent } from "./AgentWorkspace";
 import AgentTeam from "./AgentTeam";
 import Billing from "./Billing";
 import PlatformProfiles from "./PlatformProfiles";
 import TestingGuide, { type TestingGuideAction } from "./TestingGuide";
-import { accountRequest, accountSession, SignInRequired, currentConnections, label, request, stateTone, type AccountIdentity, type Accounts, type Category, type Identity, type Influencer, type Overview, type Session, type StudioData, type Workflow } from "./types";
+import { accountRequest, accountSession, SignInRequired, currentConnections, label, request, stateTone, workflowOutputFormat, type AccountIdentity, type Accounts, type Category, type Identity, type Influencer, type Overview, type Session, type StudioData, type Workflow } from "./types";
 
 const navigation = [{ name: "Overview", label: "Home", icon: "grid" }, { name: "Influencers", label: "Influencers", icon: "people" }, { name: "Content studio", label: "Content", icon: "layers" }, { name: "Insights", label: "Analytics", icon: "chart" }];
 const settingsNavigation = [{ name: "Channels", label: "Social accounts", icon: "link" }, { name: "Plan & usage", label: "Plan & usage", icon: "business" }, { name: "AI team", label: "AI team details", icon: "spark" }];
@@ -42,6 +42,7 @@ export async function loadStudio(session: Session, signal: AbortSignal): Promise
     request<Record<string, boolean>>(session, "social/dependencies", "GET", undefined, signal),
   ]);
   if (identity.tenant_id.toLowerCase() !== session.tenant.toLowerCase() || overview.tenant_id.toLowerCase() !== session.tenant.toLowerCase()) throw new Error("Workspace identity did not match this access. Reopen the correct workspace.");
+  overview.workflows.forEach(workflowOutputFormat);
   return { identity, overview, influencers: catalog.influencers, creationEnabled: catalog.creation_enabled, categories: categories.categories, accounts, dependencies };
 }
 
@@ -259,7 +260,7 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
     if (!replacementContext.current.creators.some(row => row.id === target)) return;
     setActiveCreatorId(target); setAgentCreator(target);
   }
-  async function createdRun(run: Workflow) { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted) return; setComposer(null); setDiscovery(false); setAgentCreator(null); setPage("Content studio"); setSelectedView("Content"); setSelected(run); await refresh(); }
+  async function createdRun(run: Workflow, intent?: CreationIntent) { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted || !replacementContext.current.creators.some(creator => creator.id === run.influencer_id)) return; setComposer(null); setDiscovery(false); setAgentCreator(null); setPage("Content studio"); setSelectedView("Content"); setSelectedFormat(intent?.preferred_output_format ?? workflowOutputFormat(run)); setSelected(run); await refresh(); }
   async function createdInfluencer(creator: Influencer) { if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted) return; setWizard(null); setPage("Overview"); setActiveCreatorId(creator.id); setSetupStage(undefined); setMessageIsError(false); setMessage(`${creator.name} is saved. Continue with their appearance, voice and first story.`); await refresh(); if (scope.current === renderedScope && !renderedScope.controller.signal.aborted) setCreatorDetail(creator); }
   function journeyActive(id?: string) {
     const current = journeyContext.current;
@@ -288,18 +289,25 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
     if (saved.id !== original.id || saved.character_config_version_id !== original.character_config_version_id || saved.visual_config_version_id !== visualVersionId || !saved.portrait_available) throw new Error("The approved portrait is not the current usable reference. Refresh the library before continuing.");
     await identityChanged(saved, "Voice");
   }
-  function journeyStory(run: Workflow) {
-    if (!journeyActive(run.influencer_id)) return;
-    const current = journeyContext.current.runs.find(row => row.id === run.id && row.influencer_id === run.influencer_id);
-    if (!current || current.asset_version_id !== run.asset_version_id || current.research_version_id !== run.research_version_id || current.qa_report_id !== run.qa_report_id || current.state !== run.state) return;
-    setSelectedView("Content"); setSelectedFormat("CAROUSEL"); setSelected(current);
+  function openSavedWorkflow(run: Workflow) {
+    const context = journeyContext.current;
+    if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted || context.session !== session) return;
+    const current = context.runs.find(row => row.id === run.id && row.influencer_id === run.influencer_id);
+    if (!current || !context.creators.some(creator => creator.id === current.influencer_id) ||
+      current.mission_id !== run.mission_id || current.source_snapshot_id !== run.source_snapshot_id || current.state !== run.state ||
+      current.asset_version_id !== run.asset_version_id || current.research_version_id !== run.research_version_id || current.qa_report_id !== run.qa_report_id ||
+      current.production_intent?.creation_mode !== run.production_intent?.creation_mode ||
+      current.production_intent?.preferred_output_format !== run.production_intent?.preferred_output_format ||
+      current.production_intent?.profile_id !== run.production_intent?.profile_id || current.production_intent?.profile_version !== run.production_intent?.profile_version) return;
+    setSelectedView("Content"); setSelectedFormat(workflowOutputFormat(current)); setSelected(current);
   }
+  function journeyStory(run: Workflow) { if (journeyActive(run.influencer_id)) openSavedWorkflow(run); }
   function journeyNavigate(id: string, next: "Channels" | "Insights") { if (journeyActive(id)) { setActiveCreatorId(id); changePage(next); } }
   function journeySelect(id: string) { if (journeyActive() && journeyContext.current.creators.some(row => row.id === id)) setActiveCreatorId(id); }
   function replaceSelectedStory() {
     const current = replacementContext.current;
     if (!session || !operator || !current.operator || current.session !== session || !selected || current.selected?.id !== selected.id || !renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted || !current.creators.some(creator => creator.id === selected.influencer_id)) return;
-    setSelected(null); setComposer(selected.influencer_id); setPage("Content studio"); setMessage("");
+    setSelected(null); setAgentCreator(selected.influencer_id); setPage("Content studio"); setMessage("");
   }
   async function openPublishedStory(workflowId: string) {
     if (!renderedScope || scope.current !== renderedScope || renderedScope.controller.signal.aborted || openingPost.current || currentPage.current !== "Insights") return;
@@ -308,7 +316,10 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
       const run = await request<Workflow & { tenant_id: string }>(captured.session, `workflow-runs/${workflowId}`, "GET", undefined, captured.controller.signal);
       if (scope.current !== captured || captured.controller.signal.aborted || currentPage.current !== "Insights" || navigationGeneration.current !== generation || openingPost.current !== operation) return;
       if (run.id !== workflowId || run.tenant_id !== captured.session.tenant) throw new Error("The post does not belong to this workspace.");
-      setSelectedView("Publish"); setSelected(run);
+      workflowOutputFormat(run);
+      // Confirmed connected posts currently contain carousels. A future video
+      // connector must pass the actual publication format, not its original preference.
+      setSelectedView("Publish"); setSelectedFormat("CAROUSEL"); setSelected(run);
     } catch (cause) { if (scope.current === captured && !captured.controller.signal.aborted && currentPage.current === "Insights" && navigationGeneration.current === generation && openingPost.current === operation) { setMessageIsError(true); setMessage(cause instanceof Error ? cause.message : "Could not open this post."); } }
     finally { if (openingPost.current === operation) openingPost.current = null; }
   }
@@ -327,13 +338,13 @@ export default function CreatorStudio({ protectedAccount }: { protectedAccount?:
     } else if (action.type === "story") {
       const story = current.runs.find(row => row.id === action.workflowId);
       if (!story) return;
-      setTestingGuide(false); changePage("Content studio"); setSelectedView("Content"); setSelected(story);
+      setTestingGuide(false); changePage("Content studio"); setSelectedView("Content"); setSelectedFormat(workflowOutputFormat(story)); setSelected(story);
     } else {
       setTestingGuide(false); changePage(action.page);
     }
   }
   function workflowCards(rows: Workflow[]) {
-    return <div className="content-grid">{rows.map((run, index) => { const creator = creators.find(row => row.id === run.influencer_id); return <button className="content-card" key={run.id} onClick={() => { setSelectedView("Content"); setSelected(run); }}><div className={`content-thumbnail category-${creator?.category_id ?? "business"} variant-${index % 3}`}><div className="thumbnail-meta"><span>{creator?.name ?? "AI CREATOR"}</span><Icon name="layers" size={16}/></div><h3>{run.title || "Untitled source story"}</h3><span className="thumbnail-foot">STRUCTURED CAROUSEL DRAFT <Icon name="arrow" size={17}/></span></div><div className="content-card-info"><span className={`pill ${stateTone(run.state)}`}>{label(run.state)}</span><p>{creator?.name ?? "Workspace influencer"}<span>{new Date(run.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></p></div></button>; })}</div>;
+    return <div className="content-grid">{rows.map((run, index) => { const creator = creators.find(row => row.id === run.influencer_id); return <button className="content-card" key={run.id} onClick={() => openSavedWorkflow(run)}><div className={`content-thumbnail category-${creator?.category_id ?? "business"} variant-${index % 3}`}><div className="thumbnail-meta"><span>{creator?.name ?? "AI CREATOR"}</span><Icon name="layers" size={16}/></div><h3>{run.title || "Untitled source story"}</h3><span className="thumbnail-foot">{workflowOutputFormat(run) === "VIDEO" ? "VIDEO STORY DRAFT" : "STRUCTURED CAROUSEL DRAFT"} <Icon name="arrow" size={17}/></span></div><div className="content-card-info"><span className={`pill ${stateTone(run.state)}`}>{label(run.state)}</span><p>{creator?.name ?? "Workspace influencer"}<span>{new Date(run.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></p></div></button>; })}</div>;
   }
   const needsLogin = !session && page !== "Overview";
   if (protectedAccount && (!session || !data)) return <main className="workspace-main" style={{ maxWidth: 600, margin: "12vh auto", padding: 32 }}><a className="wordmark" href="/">mediaos</a><h1>{signingOut ? "Signing out securely…" : checkingSession ? "Opening your workspace…" : "Workspace temporarily unavailable."}</h1>{message && <p className="notice" role="alert">{message}</p>}{signOutError ? <button className="button primary" disabled={signingOut} onClick={() => void logout()}>Retry sign out</button> : !checkingSession && !signingOut && !logoutAccount.current && <div className="topbar-actions"><button type="button" className="button primary" onClick={() => void retryWorkspace()}>Retry workspace</button><button type="button" className="button secondary" onClick={() => void logout()}>Sign out</button></div>}</main>;

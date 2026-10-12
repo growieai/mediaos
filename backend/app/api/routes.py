@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.billing import privacy
+from app.billing.purposes import workflow_output_purposes
 from app.config import SCHEMA_REVISION, get_settings
 from app.db.repository import transaction
 from app.models.schemas import (
@@ -59,9 +60,18 @@ async def body_as(request: Request, schema):
         raise HTTPException(422, "Request does not satisfy the typed schema") from None
 
 
-def run_response(run):
+def run_response(run, repo=None):
+    if repo is not None:
+        from app.organization.service import workflow_intents
+
+        run = {
+            **run,
+            "production_intent": workflow_intents(repo, [run["id"]]).get(run["id"]),
+            "output_purpose": workflow_output_purposes(repo, [run["id"]]).get(run["id"]),
+        }
     return RunResponse.model_validate_json(
-        json.dumps({key: run[key] for key in RunResponse.model_fields}, default=str), strict=True
+        json.dumps({key: run[key] for key in RunResponse.model_fields if key in run}, default=str),
+        strict=True,
     )
 
 
@@ -117,14 +127,28 @@ async def submit(request: Request, ctx: Annotated[Context, Depends(authenticated
 
 @router.get("/workflow-runs", response_model=list[RunResponse])
 def list_runs(ctx: Annotated[Context, Depends(authenticated)]):
+    from app.organization.service import workflow_intents
+
     with transaction(ctx.tenant, ctx.token) as repo:
-        return [run_response(r) for r in repo.all("workflow_runs")]
+        runs = repo.all("workflow_runs")
+        intents = workflow_intents(repo, [row["id"] for row in runs])
+        purposes = workflow_output_purposes(repo, [row["id"] for row in runs])
+        return [
+            run_response(
+                {
+                    **r,
+                    "production_intent": intents.get(r["id"]),
+                    "output_purpose": purposes.get(r["id"]),
+                }
+            )
+            for r in runs
+        ]
 
 
 @router.get("/workflow-runs/{run_id}", response_model=RunResponse)
 def get_run(run_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     with transaction(ctx.tenant, ctx.token) as repo:
-        return run_response(repo.one("workflow_runs", id=run_id))
+        return run_response(repo.one("workflow_runs", id=run_id), repo)
 
 
 @router.get("/workflow-runs/{run_id}/artifacts")

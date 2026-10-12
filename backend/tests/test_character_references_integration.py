@@ -285,7 +285,25 @@ def test_import_same_key_same_bytes_replays_even_after_approval_and_changed_byte
     assert changed.status_code == 409
 
 
-def test_concurrent_same_key_import_commits_one_candidate(client, identities, creator):
+@pytest.mark.parametrize("_attempt", range(5))
+def test_concurrent_same_key_import_commits_one_candidate(
+    client, identities, creator, _attempt, monkeypatch
+):
+    failures = []
+
+    def observe(stage, function):
+        def call(*args, **kwargs):
+            try:
+                return function(*args, **kwargs)
+            except MediaFileError as error:
+                # These exceptions contain fixed categories, never raw paths/keys.
+                failures.append((stage, str(error)))
+                raise
+
+        return call
+
+    for stage in ("decode", "store", "load"):
+        monkeypatch.setattr(files, stage, observe(stage, getattr(files, stage)))
     key = str(uuid4())
     with ThreadPoolExecutor(max_workers=3) as pool:
         responses = list(
@@ -293,7 +311,10 @@ def test_concurrent_same_key_import_commits_one_candidate(client, identities, cr
                 lambda _: upload(client, identities[0], creator, idempotency_key=key), range(3)
             )
         )
-    assert all(response.status_code == 200 for response in responses)
+    assert all(response.status_code == 200 for response in responses), {
+        "status_codes": [response.status_code for response in responses],
+        "fixed_categories": failures,
+    }
     assert len({response.json()["id"] for response in responses}) == 1
 
 

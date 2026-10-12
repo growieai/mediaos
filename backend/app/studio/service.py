@@ -5,12 +5,13 @@ from uuid import UUID
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import text
 
+from app.billing.purposes import workflow_output_purposes
 from app.config import get_settings
 from app.db.repository import Repository, transaction
-from app.models.schemas import CharacterConfig
+from app.models.schemas import CharacterConfig, ProductionIntent
 from app.rendering.schemas import VisualConfig
 from app.rendering.service import catalog_path, checked_bytes, reference_path
-from app.services.workflows import ConflictError
+from app.services.workflows import ConflictError, typed
 from app.studio.schemas import (
     CategoryCatalog,
     ContentCategory,
@@ -127,6 +128,8 @@ def configured_influencer_ids(repo: Repository) -> list[UUID]:
 
 
 def overview(repo: Repository) -> StudioOverview:
+    from app.organization.service import workflow_intents
+
     settings = get_settings()
     tenant = repo.one("tenants", id=repo.tenant_id)
     counts = (
@@ -141,17 +144,23 @@ def overview(repo: Repository) -> StudioOverview:
         .mappings()
         .one()
     )
-    workflows = repo.connection.execute(
-        text(
-            "SELECT w.id,w.influencer_id,w.mission_id,w.state,"
-            "coalesce(s.title,'Untitled source') AS title,w.created_at,w.updated_at,"
-            "w.asset_version_id,w.research_version_id,w.qa_report_id,w.source_snapshot_id "
-            "FROM workflow_runs w LEFT JOIN source_snapshots s "
-            "ON s.tenant_id=w.tenant_id AND s.id=w.source_snapshot_id "
-            "WHERE w.tenant_id=:tenant ORDER BY w.created_at DESC,w.id DESC LIMIT 50"
-        ),
-        {"tenant": repo.tenant_id},
-    ).mappings()
+    workflows = (
+        repo.connection.execute(
+            text(
+                "SELECT w.id,w.influencer_id,w.mission_id,w.state,"
+                "coalesce(s.title,'Untitled source') AS title,w.created_at,w.updated_at,"
+                "w.asset_version_id,w.research_version_id,w.qa_report_id,w.source_snapshot_id "
+                "FROM workflow_runs w LEFT JOIN source_snapshots s "
+                "ON s.tenant_id=w.tenant_id AND s.id=w.source_snapshot_id "
+                "WHERE w.tenant_id=:tenant ORDER BY w.created_at DESC,w.id DESC LIMIT 50"
+            ),
+            {"tenant": repo.tenant_id},
+        )
+        .mappings()
+        .all()
+    )
+    intents = workflow_intents(repo, [row["id"] for row in workflows])
+    purposes = workflow_output_purposes(repo, [row["id"] for row in workflows])
     return StudioOverview(
         tenant_id=repo.tenant_id,
         tenant_name=tenant["name"],
@@ -162,7 +171,18 @@ def overview(repo: Repository) -> StudioOverview:
             social_publish_enabled=settings.social_publish_enabled,
             ai_mode="mock" if settings.ai_mock_mode else "configured",
         ),
-        workflows=[StudioWorkflow.model_validate(dict(row)) for row in workflows],
+        workflows=[
+            StudioWorkflow.model_validate(
+                {
+                    **dict(row),
+                    "production_intent": typed(ProductionIntent, intents[row["id"]])
+                    if row["id"] in intents
+                    else None,
+                    "output_purpose": purposes.get(row["id"]),
+                }
+            )
+            for row in workflows
+        ],
     )
 
 

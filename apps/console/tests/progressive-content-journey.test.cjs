@@ -47,6 +47,15 @@ test("the main journey has four plain-language stages and hides engineering tabs
   assert.ok(calls.every(call => call[2] === "GET")); host.unmount();
 });
 
+test("video intent reviews a story outline instead of returning to carousel pagination", async () => {
+  const { host } = fixture({ initialFormat: "VIDEO" }); await host.settle();
+  assert.ok(elements(host.tree).some(node => node.props["aria-label"] === "Video story outline"));
+  assert.match(text(host.tree), /not a finished video/);
+  assert.ok(!elements(host.tree).some(node => node.type === "button" && text(node) === "Preview carousel design"));
+  assert.ok(!elements(host.tree).some(node => node.props["aria-label"] === "Next slide"));
+  host.unmount();
+});
+
 test("customer activity preserves workflow history without rendering raw provider artifacts or audit amounts", async () => {
   const { host, calls } = fixture({ roles: ["ADMIN"], artifactExtras: { cost_events: [{ provider: "private-vendor", cost: "4.20", model: "private-model" }], skill_runs: [{ skill_identifier: "content.carousel", status: "SUCCEEDED", workflow_run_id: "run", asset_version_id: "asset", actual_cost: "3.14", provider: "private-vendor", output: { secret_rate: "0.3" } }] }, auditEvents: [{ id: "event", event_type: "CONTENT_COMPLETE", created_at: "2026-10-02T00:00:00Z", details: { expected_max_cost: "4.20", provider: "private-vendor" } }] });
   await host.settle(); button(host, "Activity").props.onClick(); await host.settle(); const copy = text(host.tree); assert.match(copy, /Every step, accounted for/); assert.match(copy, /Content complete/); assert.doesNotMatch(copy, /Exact artifacts & audit data|private-vendor|private-model|4\.20|3\.14|secret_rate|actual_cost|expected_max_cost/); assert.ok(calls.every(call => call[2] === "GET")); host.unmount();
@@ -166,4 +175,29 @@ test("changing format revokes an old publication callback and its results action
   button(host, "Speaking video").props.onClick(); await host.settle(); callback({ ...progress(), artifact_id: "confirmed-post", published: true }); host.render(); old();
   assert.equal(results.length, 0); assert.equal(button(host, "4. Results").props.disabled, true); assert.equal(panel(host, "SocialPanel"), undefined);
   host.unmount();
+});
+
+test("a persisted private video outline cannot switch to carousel or open its render and post tools", async () => {
+  const { host, calls, updateRun } = fixture(); await host.settle();
+  const oldPreview = button(host, "Preview carousel design").props.onClick;
+  const oldCarousel = button(host, "Carousel").props.onClick;
+  updateRun({ output_purpose: "VIDEO_OUTLINE", production_intent: { creation_mode: "AUTO", preferred_output_format: "VIDEO", profile_id: "00000000-0000-0000-0000-000000000012", profile_version: 1 } });
+  button(host, "Refresh").props.onClick(); await host.settle();
+  assert.match(text(host.tree), /Video story|STORY FOR YOUR VIDEO/);
+  assert.match(text(host.tree), /start a new story and choose Carousel/);
+  assert.equal(button(host, "Carousel").props.disabled, true);
+  assert.equal(button(host, "Design").props.disabled, true);
+  button(host, "Carousel").props.onClick(); button(host, "Design").props.onClick(); oldCarousel(); oldPreview(); await host.settle();
+  assert.equal(panel(host, "VisualReview"), undefined); assert.equal(panel(host, "SocialPanel"), undefined);
+  assert.equal(button(host, "2. Final video").props.disabled, false);
+  assert.ok(calls.every(call => call[2] === "GET")); host.unmount();
+});
+
+test("workflow output restoration rejects unsupported or inconsistent accounting purpose", () => {
+  const intent = { creation_mode: "AUTO", preferred_output_format: "VIDEO", profile_id: "00000000-0000-0000-0000-000000000012", profile_version: 1 };
+  assert.equal(types.exports.workflowOutputFormat({ production_intent: intent, output_purpose: "VIDEO_OUTLINE" }), "VIDEO");
+  assert.equal(types.exports.workflowOutputFormat({ output_purpose: null }), "CAROUSEL");
+  for (const purpose of ["AUDIO", ["VIDEO_OUTLINE"], {}, 1, false]) assert.throws(() => types.exports.workflowOutputFormat({ production_intent: intent, output_purpose: purpose }), /output purpose/);
+  assert.throws(() => types.exports.workflowOutputFormat({ output_purpose: "VIDEO_OUTLINE" }), /missing its saved creation mode/);
+  assert.throws(() => types.exports.workflowOutputFormat({ production_intent: { ...intent, preferred_output_format: "CAROUSEL" }, output_purpose: "VIDEO_OUTLINE" }), /does not match/);
 });

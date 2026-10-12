@@ -248,12 +248,13 @@ function openSavedStory(host) {
   assert.ok(card); card.props.onClick(); host.render(); return child(host, "ContentDetail");
 }
 
-test("replacement opens a fresh source composer for the exact same saved influencer without writes", () => {
+test("replacement opens a fresh AI creation journey for the exact same saved influencer without writes", () => {
   const { host, calls } = workspace(); connect(host);
   const detail = openSavedStory(host); assert.equal(detail.props.initialRun.id, workflow.id);
   detail.props.onReplace(); host.render();
   assert.equal(child(host, "ContentDetail"), undefined);
-  assert.equal(child(host, "SourceComposer").props.initialCreatorId, creator.id);
+  assert.equal(child(host, "AgentWorkspace").props.initialCreatorId, creator.id);
+  assert.equal(child(host, "SourceComposer"), undefined);
   assert.equal(calls.length, 0, "replacement is a new form, not mutation or approval of the old story");
 });
 
@@ -261,6 +262,7 @@ test("a captured replacement callback cannot reopen a source form after logout",
   const { host } = workspace(); connect(host); const replace = openSavedStory(host).props.onReplace;
   click(host, "Sign out / switch access"); connect(host, secondSession); replace(); host.render();
   assert.equal(child(host, "SourceComposer"), undefined);
+  assert.equal(child(host, "AgentWorkspace"), undefined);
 });
 
 test("a captured replacement callback is revoked when operator permission is removed", async () => {
@@ -270,11 +272,78 @@ test("a captured replacement callback is revoked when operator permission is rem
   click(host, "Refresh workspace"); await host.settle();
   assert.equal(child(host, "ContentDetail").props.onReplace, undefined);
   replace(); host.render(); assert.equal(child(host, "SourceComposer"), undefined);
+  assert.equal(child(host, "AgentWorkspace"), undefined);
 });
 
-test("replacement is unavailable when the saved influencer is no longer in the workspace", () => {
+test("a saved VIDEO intent survives the content card and home return journey without generation", () => {
+  const intent = { creation_mode: "AUTO", preferred_output_format: "VIDEO", profile_id: id(12), profile_version: 2 };
+  const saved = { ...workflow, production_intent: intent };
+  const data = dataset(); data.overview.workflows = [saved];
+  const { host, calls } = workspace(); connect(host, session, data);
+  assert.equal(openSavedStory(host).props.initialFormat, "VIDEO");
+  child(host, "ContentDetail").props.onClose(); host.render(); navigate(host, "Overview");
+  child(host, "CreatorHome").props.onStory(saved); host.render();
+  assert.equal(child(host, "ContentDetail").props.initialFormat, "VIDEO");
+  assert.equal(calls.length, 0);
+});
+
+test("new explicit video preparation opens video while legacy drafts keep their actual default", async () => {
+  const { host } = workspace(); connect(host); click(host, "Generate stories");
+  await child(host, "AgentWorkspace").props.onCreated(workflow, { creation_mode: "CEO", preferred_output_format: "VIDEO" }); await host.settle();
+  assert.equal(child(host, "ContentDetail").props.initialFormat, "VIDEO");
+  child(host, "ContentDetail").props.onClose(); host.render();
+  assert.equal(openSavedStory(host).props.initialFormat, "CAROUSEL");
+});
+
+test("invalid saved creation intent fails workspace restoration rather than selecting another mode", async () => {
+  const data = dataset(); data.overview.workflows = [{ ...workflow, production_intent: { creation_mode: "AUTO", preferred_output_format: "AUDIO", profile_id: id(12), profile_version: 1 } }];
+  const { loadStudio } = exported("CreatorStudio.tsx", { "./types": { ...types, request: async (_scope, endpoint) => endpointData(data, endpoint) } });
+  await assert.rejects(() => loadStudio(session, new AbortController().signal), /creation mode could not be verified/);
+});
+
+test("a saved story cannot open from the library when its influencer is no longer in the workspace", () => {
   const { host } = workspace(); connect(host, session, dataset(session, { influencers: [] }));
-  assert.equal(openSavedStory(host).props.onReplace, undefined);
+  assert.equal(openSavedStory(host), undefined);
+});
+
+test("a captured workflow card cannot reveal a previous tenant's saved story after sign-out", () => {
+  const { host, calls } = workspace(); connect(host); navigate(host, "Content studio");
+  const prior = elements(host.tree).find(node => node.type === "button" && node.props.className === "content-card").props.onClick;
+  click(host, "Sign out / switch access");
+  const secondData = dataset(secondSession); secondData.influencers = []; secondData.overview.workflows = [];
+  connect(host, secondSession, secondData); prior(); host.render();
+  assert.equal(child(host, "ContentDetail"), undefined); assert.ok(!text(host.tree).includes(workflow.title)); assert.equal(calls.length, 0);
+});
+
+for (const changed of [
+  { asset_version_id: id(80) }, { research_version_id: id(81) }, { qa_report_id: id(82) },
+  { state: "BLOCKED" }, { source_snapshot_id: id(83) }, { mission_id: id(84) },
+  { influencer_id: id(85) },
+]) test(`a captured workflow card rejects a refreshed saved revision ${JSON.stringify(changed)}`, async () => {
+  const fresh = dataset(); fresh.overview.workflows = [{ ...workflow, ...changed }];
+  const { host, calls } = workspace(async (_current, endpoint) => endpointData(fresh, endpoint));
+  connect(host); navigate(host, "Content studio");
+  const prior = elements(host.tree).find(node => node.type === "button" && node.props.className === "content-card").props.onClick;
+  click(host, "Refresh workspace"); await host.settle(); const count = calls.length; prior(); host.render();
+  assert.equal(child(host, "ContentDetail"), undefined); assert.equal(calls.length, count, "stale navigation never reads or mutates the old workflow");
+});
+
+test("library cards may open another current influencer without changing the active Home selection", () => {
+  const other = { ...creator, id: id(90), name: "Another saved influencer" };
+  const otherStory = { ...workflow, id: id(91), influencer_id: other.id, title: "Another saved story" };
+  const data = dataset(); data.influencers = [creator, other]; data.overview.workflows = [otherStory];
+  const { host, calls } = workspace(); connect(host, session, data);
+  assert.equal(child(host, "CreatorHome").props.creatorId, creator.id);
+  assert.equal(openSavedStory(host).props.initialRun.id, otherStory.id); assert.equal(calls.length, 0);
+});
+
+test("a confirmed carousel opens its actual posting view despite an original VIDEO preference", async () => {
+  const saved = { ...workflow, production_intent: { creation_mode: "AUTO", preferred_output_format: "VIDEO", profile_id: id(12), profile_version: 2 } };
+  const { host, calls } = workspace(async (_scope, endpoint) => endpoint === `workflow-runs/${workflow.id}` ? { ...saved, tenant_id: session.tenant } : endpointData(dataset(), endpoint));
+  connect(host); navigate(host, "Insights"); await child(host, "PostInsights").props.onOpenStory(workflow.id); await host.settle();
+  const detail = child(host, "ContentDetail"); assert.equal(detail.props.initialView, "Publish"); assert.equal(detail.props.initialFormat, "CAROUSEL");
+  assert.equal(detail.props.initialRun.production_intent.preferred_output_format, "VIDEO", "showing actual publication does not rewrite the original intent");
+  assert.ok(calls.every(call => call[2] === "GET"));
 });
 
 test("insights distinguish illustrative guidance from actual observed performance", () => {

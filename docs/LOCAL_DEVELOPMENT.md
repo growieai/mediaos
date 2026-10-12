@@ -7,11 +7,12 @@ page fails closed if the backend cannot validate the session. See [public site](
 
 For the source-draft helper, run `python scripts/dev.py migrate` (migration `0020`), rebuild the
 console and restart the API/console. No package, external service or credential is added. Keep
-`AI_MOCK_MODE=true` to use **Create content → story title → Generate draft → Use draft**. The
+`AI_MOCK_MODE=true` to use the optional **Create content → Customize → I have my own source**
+draft helper. Enter a story title, then choose **Generate draft → Use draft**. The
 preview uses local templates. Its saved source is always test material and cannot be approved;
 paste real source evidence into a new story for the normal publication workflow.
 
-The current schema head is 0034. Run migrate and seed after updating this branch, then rebuild
+The current schema head is 0040. Run migrate and seed after updating this branch, then rebuild
 and restart the API/console. Seed creates `.local/media` and `.local/social` for private bind mounts; no paid
 profile or budget is seeded. On this prepared Windows host the standalone PostgreSQL service
 uses port 55432 and `mediaos_dev`; the Docker example uses port 55433 and database `mediaos`.
@@ -20,7 +21,8 @@ chosen one and never substitute an existing Growie production URL.
 
 The default creator journey is category + explicit country/language → complete preview and
 optional appearance direction → **Create influencer** → **Character library / Speaking voice**
-→ **Suggest topics** → select an exact sourced topic → **Create story**. The manual source form
+→ **Auto mode → Prepare my next story**, or **CEO mode → Your topic → Prepare this topic**.
+CEO also offers **Suggest topics** followed by exact topic selection. The manual source form
 is an explicit optional research path, not a requirement during identity creation. Mock character
 suggestions are saved text directions, not generated face/angle assets. English and Spanish are
 currently supported creation languages. Automatic factual topics still require reviewed
@@ -32,6 +34,20 @@ See [identity setup](CREATOR_IDENTITY_SETUP.md) for the typed readiness contract
 self-service angle-library capabilities. [Speaking voice choices](VOICE_SELECTION.md) now use
 maintenance-reviewed samples inside the application. Insights reads saved observations;
 refreshing this view does not contact Meta.
+
+Migration 0039 persists mode and preferred format in immutable editorial profiles and pins
+them to research requests. Save an explicit choice before starting a new mode-aware request.
+The console's four stages are **Review story → Final video/carousel → Post → Results**; reopening
+a saved workflow restores the format from its original cycle/profile. Legacy requests remain
+replayable with their original hashes and have no invented historical mode. Mode is separate
+from the deterministic execution policy and never enables spending or approval.
+
+To check this slice locally, run the existing migrate/test/check commands below. Focused
+backend coverage is in `test_creation_intent_unit.py` and `test_creation_intent_integration.py`;
+the latter uses only the configured disposable `mediaos_test` database and recorded source
+transport. These checks do not fund providers, deploy a release or establish live video quality.
+The source-backed draft remains separate from paid script/media generation and the exact human
+review gates. A continuous automatic finished-video loop is not implemented.
 
 `python scripts/dev.py check` includes the offline console behavior tests. In **Speaking voice**,
 listen to the small shortlist and choose **Save voice & continue**. Customers do not supply provider

@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import PureWindowsPath
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -95,6 +96,62 @@ def test_import_rejects_non_raster_or_noncanonical_encoding(value):
 def test_portrait_bounds_fail_before_provider_or_storage(size):
     with pytest.raises(MediaFileError):
         files.normalized(raster(size))
+
+
+@pytest.mark.parametrize("storage", [r"C:\media-assets", r"\\storage\media-assets"])
+@pytest.mark.parametrize("root_extended", [False, True])
+@pytest.mark.parametrize("child_extended", [False, True])
+def test_windows_character_containment_handles_mixed_resolved_spellings(
+    monkeypatch, storage, root_extended, child_extended
+):
+    # Model resolve() before/after long UUID directories exist, independently of the host OS.
+    monkeypatch.setattr(files, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(files, "Path", PureWindowsPath)
+    storage_path = PureWindowsPath(storage)
+    monkeypatch.setattr(
+        files, "get_settings", lambda: SimpleNamespace(media_storage_path=storage_path)
+    )
+    tenant, creator = uuid4(), uuid4()
+    root = storage_path / "characters"
+    child = root / str(tenant) / str(creator) / f"{'a' * 64}.png"
+    checked = []
+
+    def resolve_spelling(value):
+        checked.append(value)
+        if len(checked) == 1:
+            return files._native(root) if root_extended else root
+        return files._native(child) if child_extended else child
+
+    monkeypatch.setattr(files, "_check", resolve_spelling)
+    assert files.path(tenant, creator, "a" * 64) == files._native(child)
+    assert checked == [root, files._native(child)]
+
+
+@pytest.mark.parametrize("storage", [r"C:\media-assets", r"\\storage\media-assets"])
+def test_windows_native_spelling_still_rejects_resolved_character_escape(monkeypatch, storage):
+    monkeypatch.setattr(files, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(files, "Path", PureWindowsPath)
+    storage_path = PureWindowsPath(storage)
+    monkeypatch.setattr(
+        files, "get_settings", lambda: SimpleNamespace(media_storage_path=storage_path)
+    )
+    root = storage_path / "characters"
+    escaped = storage_path / "characters-other" / f"{'a' * 64}.png"
+    checks = iter([root, files._native(escaped)])
+    monkeypatch.setattr(files, "_check", lambda _: next(checks))
+    with pytest.raises(MediaFileError, match="^UNSAFE_CHARACTER_PATH$"):
+        files.path(uuid4(), uuid4(), "a" * 64)
+
+
+def test_character_containment_retains_symlink_and_junction_rejection(monkeypatch, tmp_path):
+    monkeypatch.setattr(files, "get_settings", lambda: SimpleNamespace(media_storage_path=tmp_path))
+
+    def unsafe_path(_):
+        raise MediaFileError("UNSAFE_MEDIA_PATH")
+
+    monkeypatch.setattr(files, "_check", unsafe_path)
+    with pytest.raises(MediaFileError, match="^UNSAFE_MEDIA_PATH$"):
+        files.path(uuid4(), uuid4(), "a" * 64)
 
 
 def test_private_storage_is_immutable_owned_and_hash_checked(monkeypatch, tmp_path):

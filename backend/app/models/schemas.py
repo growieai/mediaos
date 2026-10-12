@@ -258,6 +258,13 @@ class VerificationInput(StrictModel):
     comment: ShortText
 
 
+class ProductionIntent(StrictModel):
+    creation_mode: Literal["AUTO", "CEO"]
+    preferred_output_format: Literal["VIDEO", "CAROUSEL"]
+    profile_id: UUID
+    profile_version: int = Field(ge=1)
+
+
 class RunResponse(StrictModel):
     id: UUID
     tenant_id: UUID
@@ -271,3 +278,5 @@ class RunResponse(StrictModel):
     qa_report_id: UUID | None
     created_at: datetime
     updated_at: datetime
+    production_intent: ProductionIntent | None = None
+    output_purpose: Literal["VIDEO_OUTLINE"] | None = None

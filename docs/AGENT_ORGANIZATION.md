@@ -41,6 +41,29 @@ Unsupported categories present an explicit next action. Manually supplying a
 trusted source remains available. Generating creative source text does not make
 that text authoritative factual evidence.
 
+### Auto and CEO choices
+
+The simple customer journey is influencer/category setup, then **Auto** or **CEO**, then
+**Review story → Final content → Post → Results**. Auto chooses a qualified topic from
+supported source coverage; CEO uses an entered topic or the exact proposal the user chooses.
+The optional preference form holds advanced categories, audience and research configuration.
+Neither mode promises that a topic will go viral.
+
+Migration 0039 saves `creation_mode` and `preferred_output_format` together in an immutable
+editorial profile. An explicit generation request includes the expected profile version;
+the persisted cycle pins its exact request and original profile. Its `ProductionIntent`
+contains mode, output preference, profile ID and profile version. Workflow detail/list and
+studio overview use that original binding when a user returns. Existing omitted payloads
+and hashes remain unchanged, and old profiles without a mode retain unknown intent.
+
+`AUTO`/`CEO` describes who chooses the topic. It is distinct from the independent
+`execution_mode=DETERMINISTIC` policy on the coordinated request. That policy retains
+the free writer and exact proposal selection safeguards. Mode selection cannot grant
+paid execution, allowances, QA exceptions, approvals, scheduling or posting permission.
+VIDEO is a requested output, not a finished-video receipt. The existing source-backed
+story, script, media QA and human review gates remain intact; continuously creating
+finished videos automatically is not implemented in this slice.
+
 ## Skill responsibilities and accountable outcomes
 
 The authenticated registry is stored in `organization_skills`. Its metadata is
@@ -147,6 +170,7 @@ All organization endpoints authenticate tenant membership. Mutations require
 | `GET /v1/organization/influencers/{id}/profile` | Current profile, audiences and real coverage |
 | `PUT /v1/organization/influencers/{id}/profile` | Save a new profile with `expected_version` |
 | `POST /v1/organization/research-cycles` | Persist a bounded idempotent research request |
+| `POST /v1/organization/story-generations` | Prepare/resume one story with pinned mode/format intent |
 | `GET /v1/organization/research-cycles/{id}` | Cycle, proposals, attempts, ingestions and audit |
 | `POST /v1/organization/research-cycles/{id}/execute` | Execute or resume checkpoints |
 | `POST /v1/organization/proposals/{id}/workflow` | Create/resume the proposal's guarded draft workflow |

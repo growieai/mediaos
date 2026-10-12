@@ -9,9 +9,11 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from app.billing.allowances import video_allowance
+from app.billing.purposes import workflow_output_purposes
 from app.billing.schemas import BillingSummary
 from app.db.repository import Repository, engine, transaction
-from app.models.schemas import RunResponse
+from app.models.schemas import ProductionIntent, RunResponse
 from app.organization.schemas import (
     ResearchCycleDetail,
     StoryBlocker,
@@ -26,7 +28,7 @@ from app.organization.service import (
     cycle_detail,
     profile,
 )
-from app.services.workflows import ConflictError, SkillFailed
+from app.services.workflows import ConflictError, SkillFailed, typed
 
 INPUT_BLOCKERS: dict[str, tuple[str, Any]] = {
     "SOURCE_COVERAGE": (
@@ -88,13 +90,45 @@ def carousel_blocker(repo: Repository, creator_id: UUID) -> StoryBlocker | None:
     return None
 
 
+def output_blocker(repo: Repository, cycle: dict) -> StoryBlocker | None:
+    """Use the immutable explicit request, never a later influencer preference."""
+    request = cycle["request"]
+    if (
+        request.get("preferred_output_format") == "VIDEO"
+        and request.get("creation_mode") in {"AUTO", "CEO"}
+        and request.get("execution_mode") == "DETERMINISTIC"
+        and "expected_profile_version" in request
+    ):
+        allowance = video_allowance(repo, UUID(str(cycle["influencer_id"])))
+        if allowance["can_plan"]:
+            return None
+        finding = next(iter(allowance["blockers"]), None)
+        return blocker(
+            finding["code"] if finding else "VIDEO_ALLOWANCE_UNAVAILABLE",
+            finding["message"]
+            if finding
+            else "Review this creator's video allowance before research.",
+            "CHECK_PLAN",
+        )
+    return carousel_blocker(repo, UUID(str(cycle["influencer_id"])))
+
+
 def result(detail, *, status, selected=None, workflow=None, blockers=()) -> StoryGenerationResult:
     return StoryGenerationResult(
         status=status,
+        intent=typed(ProductionIntent, detail["cycle"]["intent"])
+        if detail["cycle"].get("intent")
+        else None,
         cycle=ResearchCycleDetail.model_validate(detail),
         selected_proposal_id=selected,
         workflow=RunResponse.model_validate_json(
-            json.dumps({key: workflow[key] for key in RunResponse.model_fields}, default=str)
+            json.dumps(
+                {
+                    **{key: workflow[key] for key in RunResponse.model_fields if key in workflow},
+                    "production_intent": detail["cycle"].get("intent"),
+                },
+                default=str,
+            )
         )
         if workflow
         else None,
@@ -307,6 +341,9 @@ def generate_story(
             influencer_id=request.creator_id,
             idempotency_key=request.idempotency_key,
             topic=request.topic,
+            creation_mode=request.creation_mode,
+            preferred_output_format=request.preferred_output_format,
+            expected_profile_version=request.expected_profile_version,
         ),
         correlation_id,
     )
@@ -344,7 +381,7 @@ def _generate_story(tenant, token, cycle_id, correlation_id, research_factory):
         detail = cycle_detail(repo, cycle_id)
         existing = any(item["workflow_run_id"] for item in detail["proposals"])
         if not existing:
-            limit = carousel_blocker(repo, detail["cycle"]["influencer_id"])
+            limit = output_blocker(repo, detail["cycle"])
             if limit:
                 return result(detail, status="NEEDS_INPUT", blockers=[limit])
     held = research_result(detail)
@@ -397,8 +434,21 @@ def _generate_story(tenant, token, cycle_id, correlation_id, research_factory):
             pinned = next((item for item in detail["proposals"] if item["workflow_run_id"]), None)
             if pinned:
                 workflow = repo.one("workflow_runs", id=pinned["workflow_run_id"])
+                workflow["output_purpose"] = workflow_output_purposes(repo, [workflow["id"]]).get(
+                    workflow["id"]
+                )
+                if workflow["state"] == "SOURCE_CAPTURED":
+                    limit = output_blocker(repo, detail["cycle"])
+                    if limit:
+                        return result(
+                            detail,
+                            status="NEEDS_INPUT",
+                            selected=pinned["id"],
+                            workflow=workflow,
+                            blockers=[limit],
+                        )
                 return workflow_result(detail, pinned["id"], workflow)
-            limit = carousel_blocker(repo, detail["cycle"]["influencer_id"])
+            limit = output_blocker(repo, detail["cycle"])
         return result(
             detail,
             status="NEEDS_INPUT",
@@ -412,4 +462,7 @@ def _generate_story(tenant, token, cycle_id, correlation_id, research_factory):
             ],
         )
     with transaction(tenant, token) as repo:
+        workflow["output_purpose"] = workflow_output_purposes(repo, [workflow["id"]]).get(
+            workflow["id"]
+        )
         return workflow_result(cycle_detail(repo, cycle_id), selected["id"], workflow)

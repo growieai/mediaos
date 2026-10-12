@@ -17,7 +17,7 @@ export function nextCreatorAction(setup: InfluencerSetupState, runs: Workflow[])
   };
   if (!setup.character.has_reference && (setup.dependencies.character_generation_available || setup.dependencies.character_import_available)) return { action: { kind: "setup", stage: "Character" }, label: "Finish their appearance", heading: "Give your influencer a recognizable look.", description: "Keep their appearance attached to this identity so it can be reused in future content.", step: 1 };
   if (setup.character.has_reference && !setup.voice.current) return { action: { kind: "setup", stage: "Voice" }, label: "Choose their voice", heading: "A familiar face. Now a familiar voice.", description: "Listen to a few recommended voices and save the one you like. No generation starts here.", step: 1 };
-  return { action: { kind: "topics" }, label: "Choose a story topic", heading: "What should your influencer share next?", description: "Your story team uses their category, audience and language to find supported topics. Choose one; the team prepares a draft for review.", step: 2 };
+  return { action: { kind: "topics" }, label: "Create content", heading: "Your influencer. Your next story.", description: "Choose Auto mode to let AI pick a supported topic, or CEO mode to choose the topic yourself. Your saved category and identity guide the draft and video journey.", step: 2 };
 }
 
 export default function CreatorHome({ session, data, creatorId, operator, onSelect, onCreate, onSetup, onContent, onStory, onChannels, onInsights }: {
@@ -60,14 +60,14 @@ export default function CreatorHome({ session, data, creatorId, operator, onSele
   }
   if (!creator) return <section className="creator-start" aria-label="Create your first influencer">
     <span className="eyebrow">YOUR FIRST AI INFLUENCER</span><h1>One identity.<br/>A world of stories.</h1>
-    <p>Choose what they talk about, who they reach and their language. We’ll suggest the rest, and you can change it.</p>
+    <p>Choose their category, country and language. We’ll suggest the rest, then help you create their appearance, voice and first video story.</p>
     <button className="button primary" disabled={!!session && (!operator || !data?.creationEnabled)} onClick={onCreate}>Create new<Icon name="arrow" size={18}/></button>
     {session && (!operator || !data?.creationEnabled) && <p className="notice">{!operator ? "An operator or administrator can create your first influencer." : "Influencer creation needs to be enabled by your workspace administrator."}</p>}
     <ol className="creator-route" aria-label="Your creation journey">{["Create influencer", "Create content", "Review & post", "Check results"].map((name, index) => <li key={name}><span>{index + 1}</span><strong>{name}</strong></li>)}</ol>
     <p className="small muted">Build a content portfolio for potential brand partnerships. Audience growth and paid endorsements are not guaranteed.</p>
   </section>;
   return <div className="creator-home">
-    <div className="creator-home-heading"><div><span className="eyebrow">YOUR CREATOR WORKSPACE</span><h1>Let’s make the next story.</h1><p>One influencer. One clear next step.</p></div>
+    <div className="creator-home-heading"><div><span className="eyebrow">YOUR AI INFLUENCER BUSINESS</span><h1>Let’s make the next story.</h1><p>Create your influencer. Make content. Review, post and learn.</p></div>
       <label>Your influencer<select value={creator.id} onChange={event => { if (current.current === key && data?.influencers.some(row => row.id === event.target.value)) { accepted.current = null; onSelect(event.target.value); } }}>{data?.influencers.map(row => <option value={row.id} key={row.id}>{row.name}</option>)}</select></label>
     </div>
     <ol className="creator-route" aria-label="Your creation journey">{["Influencer", "Content", "Post", "Results"].map((name, index) => <li key={name} aria-current={next?.step === index + 1 ? "step" : undefined}><span>{index + 1}</span><strong>{name}</strong><small>{index === 0 ? ready && setup.character.has_reference ? "Profile & appearance saved" : "Profile saved" : index === 1 ? `${runs.length} recent ${runs.length === 1 ? "story" : "stories"}` : index === 2 ? "Exact content review required" : "Actual post observations"}</small></li>)}</ol>

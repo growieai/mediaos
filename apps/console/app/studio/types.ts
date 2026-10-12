@@ -1,7 +1,8 @@
 export type Session = { tenant: string; token: string; email?: string; expiresAt?: string };
 export type Category = { id: string; name: string; description: string; accent: string };
 export type Influencer = { id: string; name: string; category_id: string | null; target_country?: string | null; character_presentation?: "MASCULINE" | "FEMININE" | "NEUTRAL" | null; language: string; tone: string; audience: string[]; objective: string; mission_id: string; influencer_version_id: string; character_config_version_id: string; visual_config_version_id: string | null; opportunity_discovery: boolean; portrait_available?: boolean; created_at: string };
-export type Workflow = { id: string; influencer_id: string; mission_id: string; state: string; title?: string; source_snapshot_id: string; asset_version_id: string | null; research_version_id: string | null; qa_report_id: string | null; created_at: string; updated_at: string };
+export type ProductionIntent = { creation_mode: "AUTO" | "CEO"; preferred_output_format: "VIDEO" | "CAROUSEL"; profile_id: string; profile_version: number };
+export type Workflow = { id: string; influencer_id: string; mission_id: string; state: string; title?: string; source_snapshot_id: string; asset_version_id: string | null; research_version_id: string | null; qa_report_id: string | null; created_at: string; updated_at: string; production_intent?: ProductionIntent | null; output_purpose?: "VIDEO_OUTLINE" | null };
 export type Identity = { tenant_id: string; memberships: { roles: string[] }[] };
 export type Overview = { tenant_id: string; tenant_name?: string; counts: { influencers: number; workflow_runs: number; awaiting_approval: number }; workflows: Workflow[]; capabilities?: { ai_mode: "mock" | "configured" } };
 export type Artifact = { id: string; payload?: Record<string, unknown>; [key: string]: unknown };
@@ -14,6 +15,21 @@ export type Accounts = { connections: Connection[]; revocations: { connection_id
 export type StudioData = { identity: Identity; overview: Overview; influencers: Influencer[]; categories: Category[]; creationEnabled: boolean; accounts: Accounts; dependencies: Record<string, boolean> };
 export type AccountIdentity = { email: string; tenant_id: string; tenant_name: string; roles: string[]; expires_at: string };
 export class SignInRequired extends Error {}
+
+export function workflowOutputFormat(run: Workflow): "VIDEO" | "CAROUSEL" {
+  if (run.output_purpose != null && run.output_purpose !== "VIDEO_OUTLINE") throw new Error("The saved output purpose could not be verified. Refresh before continuing.");
+  const intent = run.production_intent;
+  if (intent === null || intent === undefined) {
+    if (run.output_purpose === "VIDEO_OUTLINE") throw new Error("The video story is missing its saved creation mode. Refresh before continuing.");
+    return "CAROUSEL";
+  }
+  if (typeof intent !== "object" || Array.isArray(intent) || Object.keys(intent).length !== 4 ||
+    !["AUTO", "CEO"].includes(intent.creation_mode) || !["VIDEO", "CAROUSEL"].includes(intent.preferred_output_format) ||
+    typeof intent.profile_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(intent.profile_id) ||
+    !Number.isSafeInteger(intent.profile_version) || intent.profile_version < 1) throw new Error("The saved creation mode could not be verified. Refresh before continuing.");
+  if (run.output_purpose === "VIDEO_OUTLINE" && intent.preferred_output_format !== "VIDEO") throw new Error("The video story does not match its saved creation mode. Refresh before continuing.");
+  return intent.preferred_output_format;
+}
 
 export async function accountRequest(action: "login" | "setup" | "logout" | "session", body?: unknown, signal?: AbortSignal): Promise<AccountIdentity | null> {
   const response = await fetch(`/api/internal/auth/${action}`, { method: action === "session" ? "GET" : "POST", credentials: "same-origin", cache: "no-store", signal, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });

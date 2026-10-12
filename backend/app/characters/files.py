@@ -82,11 +82,15 @@ def decode(value: str) -> tuple[bytes, int, int]:
 def path(tenant: UUID, influencer: UUID, digest: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise MediaFileError("UNSAFE_CHARACTER_PATH")
-    root = _check(get_settings().media_storage_path / "characters")
-    result = _check(root / str(UUID(str(tenant))) / str(UUID(str(influencer))) / f"{digest}.png")
+    # Windows resolve() can retain the extended prefix only for an existing long child.
+    # Compare both checked paths using the same native spelling before containment.
+    root = _native(_check(get_settings().media_storage_path / "characters"))
+    result = _native(
+        _check(root / str(UUID(str(tenant))) / str(UUID(str(influencer))) / f"{digest}.png")
+    )
     if not result.is_relative_to(root):
         raise MediaFileError("UNSAFE_CHARACTER_PATH")
-    return _native(result)
+    return result
 
 
 def store(tenant: UUID, influencer: UUID, data: bytes) -> str:

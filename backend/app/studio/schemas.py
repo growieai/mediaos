@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
-from app.models.schemas import CharacterPresentation, StrictModel
+from app.models.schemas import CharacterPresentation, ProductionIntent, StrictModel
 from app.studio.countries import COUNTRY_CODES
 
 Label = Annotated[str, StringConstraints(min_length=1, max_length=100)]
@@ -319,6 +319,8 @@ class StudioWorkflow(StrictModel):
     research_version_id: UUID | None
     qa_report_id: UUID | None
     source_snapshot_id: UUID | None
+    production_intent: ProductionIntent | None = None
+    output_purpose: Literal["VIDEO_OUTLINE"] | None = None
 
 
 class StudioCounts(StrictModel):

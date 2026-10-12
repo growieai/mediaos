@@ -36,6 +36,7 @@ from app.organization.schemas import (
     DiscoveryOutcome,
     EditorialOutcome,
     EditorialProfile,
+    ProductionIntent,
     ProposalPayload,
     ResearchRequest,
     SaveProfile,
@@ -255,7 +256,8 @@ def profile(repo: Repository, influencer_id: UUID) -> dict[str, Any]:
         "version": latest["version"] if latest else 0,
         "influencer_id": influencer_id,
         "mission_id": creator.mission_id,
-        "profile": payload.model_dump(mode="json"),
+        "profile": payload.model_dump(mode="json", exclude_none=True),
+        "intent": _profile_intent(latest),
         "coverage": coverage,
         "audiences": audiences,
         "mission_policy_ready": bool(policies),
@@ -271,6 +273,24 @@ def profile(repo: Repository, influencer_id: UUID) -> dict[str, Any]:
     }
 
 
+def _profile_intent(preferences: dict[str, Any] | None, request=None) -> dict[str, Any] | None:
+    if preferences is None:
+        return None
+    request = request or {}
+    mode = request.get("creation_mode", preferences["payload"].get("creation_mode"))
+    output_format = request.get(
+        "preferred_output_format", preferences["payload"].get("preferred_output_format")
+    )
+    if mode is None and output_format is None:
+        return None
+    return ProductionIntent(
+        creation_mode=mode,
+        preferred_output_format=output_format,
+        profile_id=preferences["id"],
+        profile_version=preferences["version"],
+    ).model_dump(mode="json")
+
+
 def save_profile(repo: Repository, influencer_id: UUID, request: SaveProfile) -> dict[str, Any]:
     creator = influencer(repo, influencer_id)
     repo.connection.execute(
@@ -279,7 +299,7 @@ def save_profile(repo: Repository, influencer_id: UUID, request: SaveProfile) ->
             "iid": influencer_id,
             "mid": creator.mission_id,
             "version": request.expected_version,
-            "payload": request.profile.model_dump_json(),
+            "payload": request.profile.model_dump_json(exclude_none=True),
         },
     )
     return profile(repo, influencer_id)
@@ -327,6 +347,14 @@ def adopt_policy(repo: Repository, influencer_id: UUID, request: AdoptResearchPo
     return profile(repo, influencer_id)
 
 
+def cycle_request_payload(request: ResearchRequest) -> dict[str, Any]:
+    payload = request.model_dump(mode="json", exclude={"idempotency_key"}, exclude_none=True)
+    if request.creation_mode is not None:
+        # Creation intent never grants model spending or alternate proposal selection.
+        payload.setdefault("execution_mode", "DETERMINISTIC")
+    return payload
+
+
 def create_cycle(tenant, token, request: ResearchRequest, correlation_id):
     with transaction(tenant, token) as repo:
         repo.require("OPERATOR")
@@ -336,10 +364,19 @@ def create_cycle(tenant, token, request: ResearchRequest, correlation_id):
             {"key": f"organization-profile:{tenant}:{request.influencer_id}"},
         )
         current = profile(repo, request.influencer_id)
-        if (
-            not rows(repo, "organization_cycles", idempotency_key=request.idempotency_key)
-            and current["research_default"]["ready"]
-        ):
+        existing = rows(repo, "organization_cycles", idempotency_key=request.idempotency_key)
+        if not existing and request.creation_mode is not None:
+            if current["version"] != request.expected_profile_version:
+                raise ConflictError("Editorial preferences changed; reload before creating content")
+            if (
+                current["profile"].get("creation_mode") != request.creation_mode
+                or current["profile"].get("preferred_output_format")
+                != request.preferred_output_format
+            ):
+                raise ConflictError(
+                    "Save this creation mode and output choice before creating content"
+                )
+        if not existing and current["research_default"]["ready"]:
             repo.connection.execute(
                 text("SELECT organization_apply_default(:iid,:binding)"),
                 {
@@ -363,15 +400,50 @@ def create_cycle(tenant, token, request: ResearchRequest, correlation_id):
             {
                 "pid": current["id"],
                 "key": request.idempotency_key,
-                "payload": request.model_dump_json(exclude={"idempotency_key"}),
+                "payload": json.dumps(cycle_request_payload(request)),
                 "correlation": correlation_id,
             },
         ).scalar_one()
         return cycle_detail(repo, cycle_id)
 
 
+def workflow_intents(repo: Repository, workflow_ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
+    """Resolve the immutable cycle behind a workflow, never its influencer's latest choice."""
+    if not workflow_ids:
+        return {}
+    found = repo.connection.execute(
+        text(
+            "SELECT binding.workflow_run_id, cycle.profile_id, preferences.version AS profile_version, "
+            "COALESCE(cycle.request->>'creation_mode', preferences.payload->>'creation_mode') AS creation_mode, "
+            "COALESCE(cycle.request->>'preferred_output_format', preferences.payload->>'preferred_output_format') AS preferred_output_format "
+            "FROM organization_proposal_workflows binding "
+            "JOIN organization_proposals proposal ON proposal.tenant_id=binding.tenant_id "
+            "AND proposal.id=binding.proposal_id "
+            "JOIN organization_cycles cycle ON cycle.tenant_id=proposal.tenant_id "
+            "AND cycle.id=proposal.cycle_id "
+            "JOIN organization_profiles preferences ON preferences.tenant_id=cycle.tenant_id "
+            "AND preferences.id=cycle.profile_id "
+            "WHERE binding.tenant_id=:tenant AND binding.workflow_run_id=ANY(:ids)"
+        ),
+        {"tenant": repo.tenant_id, "ids": workflow_ids},
+    ).mappings()
+    return {
+        row["workflow_run_id"]: ProductionIntent(
+            profile_id=row["profile_id"],
+            profile_version=row["profile_version"],
+            creation_mode=row["creation_mode"],
+            preferred_output_format=row["preferred_output_format"],
+        ).model_dump(mode="json")
+        for row in found
+        if row["creation_mode"] is not None and row["preferred_output_format"] is not None
+    }
+
+
 def cycle_detail(repo: Repository, cycle_id: UUID):
     cycle = one(repo, "organization_cycles", id=cycle_id)
+    cycle["intent"] = _profile_intent(
+        one(repo, "organization_profiles", id=cycle["profile_id"]), cycle["request"]
+    )
     proposals = rows(repo, "organization_proposals", cycle_id=cycle_id)
     for proposal in proposals:
         proposal["payload"] = typed(ProposalPayload, proposal["payload"]).model_dump(mode="json")
@@ -831,12 +903,15 @@ def create_proposal_workflow(tenant, token, proposal_id, correlation_id):
             repo.require("OPERATOR")
             proposal = one(repo, "organization_proposals", id=proposal_id)
             cycle = one(repo, "organization_cycles", id=proposal["cycle_id"])
-            key = f"organization-profile:{tenant}:{cycle['influencer_id']}"
+            # This connection serializes execution of the exact proposal. The
+            # creation/binding transaction uses another connection and owns the
+            # profile lock there; sharing that key would self-deadlock A -> B.
+            key = f"organization-proposal-workflow:{tenant}:{proposal_id}"
             acquired = lock.execute(
                 text("SELECT pg_try_advisory_lock(hashtextextended(:key,0))"), {"key": key}
             ).scalar_one()
         if not acquired:
-            raise ConflictError("Influencer configuration or another draft is changing; retry")
+            raise ConflictError("This selected story is already being prepared; retry")
         try:
             with transaction(tenant, token) as repo:
                 existing = rows(repo, "organization_proposal_workflows", proposal_id=proposal_id)

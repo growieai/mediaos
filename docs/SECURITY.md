@@ -373,3 +373,22 @@ It grants no table access or exemption mutation. Enrolled customers cannot bypas
 unconfigured portrait commercial offer through internal creation/reservation SQL functions.
 Opaque offer identifiers are not prices or invoices; atomic policy and idempotency locks
 derive and pin private limits. Customer input cannot provide provider USD caps.
+## Auto / CEO and private outline boundaries
+
+Creation mode grants no new permissions. The operator, approver, tenant, paid
+model consent, spending policy and outbound authorization checks remain independent.
+An agent cannot approve itself or convert a QA PASS into human approval.
+
+The VIDEO_OUTLINE purpose table uses composite tenant ownership, forced RLS,
+immutable records and runtime SELECT-only access. Its insertion trigger accepts
+only a new exact verified organization binding before research/artifacts/usage.
+The original immutable CREATED audit record proves the same creation transaction;
+an updated workflow tuple or future timestamp alone cannot establish it.
+Legacy workflows are not backfilled or refunded. The existing render-lineage
+guard also rejects marked outlines, preventing an unbilled video outline from
+being exported or posted as a carousel. Purpose is checked in PostgreSQL, not
+only by hiding a button.
+
+UI callbacks revalidate their current workspace and exact revisions before
+opening saved stories. Logout, tenant switching, permission removal and changed
+artifact revisions invalidate captured actions. API RLS remains authoritative.

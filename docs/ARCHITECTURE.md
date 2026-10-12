@@ -320,3 +320,38 @@ reservation atomically. Customer portrait pricing is not yet configured and fail
 The approved USD 49 plan remains unchanged. The private pricing planner targets 70%
 contribution under explicit complete assumptions, without authorizing a charge or claiming
 that current unmeasured workloads satisfy that margin. See [billing](BILLING.md).
+
+## Persisted creator mode (0039)
+
+An influencer's immutable editorial profile can carry `creation_mode` (`AUTO` or `CEO`)
+and `preferred_output_format` (`VIDEO` or `CAROUSEL`). Auto selects a qualified topic;
+CEO uses the customer's entered topic or exact selected proposal. Category and reviewed
+country coverage still control which sources are usable. A relevance score does not
+promise virality.
+
+New explicit requests pin the mode, format and expected profile version into the existing
+tenant-idempotent research cycle. The independent `execution_mode=DETERMINISTIC` policy
+retains free text execution and exact proposal binding. Mode selection grants no spending,
+approval, scheduling or publishing permission. Matching replays retain their original
+intent after profile edits; new requests require current preferences. Historical profiles
+and requests without these fields retain their original payloads, hashes and unknown intent.
+
+The shared `ProductionIntent` response links mode/format to the exact profile ID and version.
+Workflow detail, list and studio overview resolve it through the bound proposal's cycle and
+immutable profile, never the influencer's latest preference. `VIDEO` describes requested
+output; it does not prove a finished video exists. The console progresses through story
+review, final content, posting and measured results. Content, script, final-media and
+publishing approvals remain separate. Continuously producing finished videos automatically
+is not implemented by this change; provider activation and live verification remain separate.
+## Private video outline allowance (0040)
+
+New explicit VIDEO organization requests bind an immutable VIDEO_OUTLINE purpose
+in the same transaction as workflow creation. Only the actual binding transaction
+holds the profile lock; a separate proposal execution lock serializes orchestration
+without blocking its own database connection. Purpose is tenant-owned and forced-RLS.
+
+The outline uses the existing typed upstream artifacts and QA without consuming a
+carousel unit. The existing render-lineage function keeps its identity and checks,
+and also rejects outlines as carousel deliverables. Final media keeps its original
+VIDEO reservation and guarded reviews. Historical bindings and usage are unchanged.
+See [journey report](AUTO_CEO_JOURNEY_REPORT.md) for verification and remaining limits.

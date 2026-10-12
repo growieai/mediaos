@@ -8,10 +8,10 @@ const id = n => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
 const session = { tenant: id(1), token: "test-operator" };
 const creator = { id: id(2), name: "Test creator", category_id: "business" };
 const category = { id: "business", name: "Business" };
-const profile = { schema_version: 1, id: id(3), version: 1, influencer_id: creator.id, profile: { schema_version: 1, category_ids: ["business"], audience_segment_ids: [id(4)], geography: ["ES"], topics: [] }, coverage: [{ category_id: "business", source: "BDNS", country: "ES", enabled: true }], audiences: [{ id: id(4), code: "GENERIC_SMB" }], mission_policy_ready: true, policy_templates: [] };
+const profile = { schema_version: 1, id: id(3), version: 1, influencer_id: creator.id, profile: { schema_version: 1, category_ids: ["business"], audience_segment_ids: [id(4)], geography: ["ES"], topics: [], creation_mode: "AUTO", preferred_output_format: "VIDEO" }, coverage: [{ category_id: "business", source: "BDNS", country: "ES", enabled: true }], audiences: [{ id: id(4), code: "GENERIC_SMB" }], mission_policy_ready: true, policy_templates: [] };
 const proposal = { id: id(6), status: "VERIFIED", expires_at: "2099-01-01T00:00:00Z", workflow_run_id: null, payload: { title: "Recorded official story", reasons: ["Audience fit verified"], next_action: "CREATE_DRAFT", source_urls: ["https://www.boe.es/official"], score: 75, verification: "VERIFIED", notice: "Evidence checked" } };
 const workflow = { id: id(7), tenant_id: session.tenant, influencer_id: creator.id, mission_id: id(8), state: "AWAITING_APPROVAL", source_snapshot_id: id(9), asset_version_id: id(10), research_version_id: id(11), qa_report_id: id(12) };
-const cycle = { schema_version: 1, cycle: { id: id(5), influencer_id: creator.id, profile_id: profile.id, state: "COMPLETED", retry_at: null, error_category: null }, proposals: [proposal], attempts: [], audit: [] };
+const cycle = { schema_version: 1, cycle: { id: id(5), influencer_id: creator.id, profile_id: profile.id, state: "COMPLETED", retry_at: null, error_category: null, intent: { creation_mode: "AUTO", preferred_output_format: "VIDEO", profile_id: profile.id, profile_version: profile.version } }, proposals: [proposal], attempts: [], audit: [] };
 const clone = value => structuredClone(value);
 const icons = { default: () => null };
 const stubs = { "./Icons": icons, "./Modal": { default: () => null }, "./paddleCheckout": { openPaddleCheckout: async () => {}, closePaddleCheckout() {} } };
@@ -29,6 +29,14 @@ function stories(handler) {
   const host = mount(load("studio/AgentWorkspace.tsx", { ...stubs, "./types": { ...types, request } }), props); return { host, props, calls, created, manual };
 }
 test("story assistant loads saved preferences without starting discovery or paid work", async () => { const v = stories(); await v.host.settle(); assert.ok(v.calls.every(row => row[2] === "GET")); assert.match(text(v.host.tree), /Suggest topics/); assert.ok(!text(v.host.tree).includes("Original source text")); v.host.unmount(); });
+
+test("loading a historical cycle never adds a prospective creation intent to its saved request", async () => {
+  const historical = clone(cycle); delete historical.cycle.intent; historical.cycle.request = { influencer_id: creator.id, topic: "", lookback_days: 7, max_stories: 5 };
+  const legacyProfile = clone(profile); delete legacyProfile.profile.creation_mode; delete legacyProfile.profile.preferred_output_format;
+  const v = stories((_s, route) => route.endsWith("/profile") ? legacyProfile : route === "organization/dashboard" ? { cycles: [{ id: historical.cycle.id, influencer_id: creator.id }] } : route === `organization/research-cycles/${historical.cycle.id}` ? historical : undefined);
+  await v.host.settle(); assert.ok(v.calls.every(call => call[2] === "GET")); assert.match(text(v.host.tree), /Auto mode is suggested/);
+  assert.ok(!("creation_mode" in historical.cycle.request)); assert.ok(!("preferred_output_format" in historical.cycle.request)); assert.equal(historical.cycle.intent, undefined); v.host.unmount();
+});
 test("unsupported saved category preserves setup and keeps source entry optional", async () => {
   const unsupported = clone(profile); unsupported.profile.category_ids = ["beauty"];
   const v = stories((_s, route) => route.endsWith("/profile") ? unsupported : undefined);
@@ -83,13 +91,14 @@ for (const update of [{ status: "BLOCKED" }, { expires_at: "2000-01-01T00:00:00Z
 for (const url of ["javascript:alert(1)", "http://insecure.example", "https://user:password@example.org", "/relative"]) test(`untrusted source link not rendered ${url}`, () => assert.equal(helpers.safeSourceURL(url), null));
 test("mismatched influencer and malformed recommendations fail validation", () => { assert.throws(() => helpers.checkedProfile(profile, id(88))); assert.throws(() => helpers.checkedCycle(cycle, id(88))); const broken = clone(cycle); broken.proposals[0].payload.next_action = "AUTO_PUBLISH"; assert.throws(() => helpers.checkedCycle(broken, creator.id)); });
 
-test("topic suggestions are the primary action and automatic draft selection stays optional", async () => {
+test("Auto preparation is primary and source and topic tools stay optional", async () => {
   const v = stories(); await v.host.settle();
-  const intro = elements(v.host.tree).find(row => row.type === "section" && text(row).includes("topic suggestions"));
-  assert.equal(elements(intro).filter(row => row.type === "button").map(text).join(), "Suggest topics");
+  const intro = elements(v.host.tree).find(row => row.type === "section" && row.props["aria-label"] === "Choose your creation mode");
+  assert.deepEqual(elements(intro).filter(row => row.type === "button").map(text), ["Auto mode", "CEO mode", "Prepare my next story"]);
   const custom = elements(v.host.tree).find(row => row.type === "details" && text(row).includes("Customize · optional"));
   assert.ok(custom && !custom.props.open);
-  assert.ok(elements(custom).some(row => row.type === "button" && text(row) === "Generate stories"));
+  assert.ok(elements(custom).some(row => row.type === "button" && text(row) === "Suggest topics"));
+  assert.ok(elements(custom).some(row => row.type === "button" && text(row) === "I have my own source"));
   assert.ok(!text(intro).includes("Paste a source"));
   assert.match(text(v.host.tree), /actual post insights/); assert.match(text(v.host.tree), /not a guarantee of viral reach/);
   v.host.unmount();
@@ -98,8 +107,8 @@ test("unsupported coverage has no primary source entry or fabricated topic sugge
   const unsupported = clone(profile); unsupported.profile.geography = ["US"];
   const v = stories((_s, route) => route.endsWith("/profile") ? unsupported : undefined); await v.host.settle();
   assert.match(text(v.host.tree), /Your influencer is saved/);
-  const intro = elements(v.host.tree).find(row => row.type === "section" && text(row).includes("topic suggestions"));
-  assert.equal(elements(intro).filter(row => row.type === "button").length, 0);
+  const intro = elements(v.host.tree).find(row => row.type === "section" && row.props["aria-label"] === "Choose your creation mode");
+  assert.ok(!elements(intro).some(row => row.type === "button" && row.props.className === "button primary"));
   assert.equal(v.manual.length, 0); assert.ok(v.calls.every(row => row[2] === "GET"));
   v.host.unmount();
 });
@@ -115,13 +124,13 @@ test("only up to five currently qualified topics are shown without filling missi
 test("a captured topic lookup cannot submit after the requested direction changes", async () => {
   const v = stories(); await v.host.settle();
   const prior = elements(v.host.tree).find(row => row.type === "button" && text(row) === "Suggest topics");
-  change(v.host, "What should we explore?", "Different editorial direction"); prior.props.onClick(); await v.host.settle();
+  const mode = elements(v.host.tree).find(row => row.type === "button" && text(row) === "CEO mode"); mode.props.onClick(); v.host.render(); prior.props.onClick(); await v.host.settle();
   assert.ok(v.calls.every(row => row[2] === "GET")); v.host.unmount();
 });
 test("late topics cannot replace recommendations after an editorial direction edit", async () => {
   const pending = deferred(); const v = stories((_s, route) => route.endsWith("/execute") ? pending.promise : undefined);
   await v.host.settle(); click(v.host, "Suggest topics"); await v.host.settle();
-  change(v.host, "What should we explore?", "Different editorial direction");
+  const mode = elements(v.host.tree).find(row => row.type === "button" && text(row) === "CEO mode"); mode.props.onClick(); v.host.render();
   const result = clone(cycle); result.proposals[0].payload.title = "Superseded recommendation";
   pending.resolve(result); await v.host.settle();
   assert.ok(!text(v.host.tree).includes("Superseded recommendation")); assert.equal(v.created.length, 0); v.host.unmount();
@@ -129,7 +138,7 @@ test("late topics cannot replace recommendations after an editorial direction ed
 test("a changed direction stops lookup before executing a newly created cycle", async () => {
   const pending = deferred(); const v = stories((_s, route) => route === "organization/research-cycles" ? pending.promise : undefined);
   await v.host.settle(); click(v.host, "Suggest topics"); await v.host.settle();
-  change(v.host, "What should we explore?", "Different editorial direction"); pending.resolve(clone(cycle)); await v.host.settle();
+  const mode = elements(v.host.tree).find(row => row.type === "button" && text(row) === "CEO mode"); mode.props.onClick(); v.host.render(); pending.resolve(clone(cycle)); await v.host.settle();
   assert.ok(!v.calls.some(row => row[1].endsWith("/execute"))); v.host.unmount();
 });
 test("a response for another research cycle cannot be displayed", async () => {
@@ -164,7 +173,7 @@ test("adopting a default preserves the original topic cycle and key across backo
 test("a late selected draft cannot open after the editorial direction changes", async () => {
   const pending = deferred(); const v = stories((_s, route) => route.endsWith("/workflow") ? pending.promise : undefined);
   await v.host.settle(); click(v.host, "Suggest topics"); await v.host.settle(); click(v.host, "Create story"); await v.host.settle();
-  change(v.host, "What should we explore?", "New direction"); pending.resolve(clone(workflow)); await v.host.settle();
+  const mode = elements(v.host.tree).find(row => row.type === "button" && text(row) === "CEO mode"); mode.props.onClick(); v.host.render(); pending.resolve(clone(workflow)); await v.host.settle();
   assert.equal(v.created.length, 0); v.host.unmount();
 });
 test("selected draft must be durably linked to the exact chosen topic", async () => {
@@ -202,7 +211,7 @@ test("pending research on an old editorial profile cannot be resumed", async () 
 test("a profile changed remotely during backoff starts fresh research instead of remapping old work", async () => {
   const updated = clone(profile); updated.id = id(90); updated.version = 2;
   const held = clone(cycle); held.cycle.state = "RETRY_WAIT";
-  const fresh = clone(cycle); fresh.cycle.id = id(91); fresh.cycle.profile_id = updated.id;
+  const fresh = clone(cycle); fresh.cycle.id = id(91); fresh.cycle.profile_id = updated.id; fresh.cycle.intent = { ...fresh.cycle.intent, profile_id: updated.id, profile_version: updated.version };
   let starts = 0;
   const v = stories((_s, route) => route.endsWith("/profile") ? starts ? updated : clone(profile) : route === "organization/research-cycles" ? ++starts === 1 ? clone(cycle) : fresh : route.endsWith("/execute") ? starts === 1 ? held : fresh : undefined);
   await v.host.settle(); click(v.host, "Suggest topics"); await v.host.settle();
