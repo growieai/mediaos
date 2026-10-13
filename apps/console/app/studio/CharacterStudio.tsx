@@ -4,7 +4,7 @@ import { request, type Influencer, type Session } from "./types";
 
 type Manifest = { schema_version: 1; angle: "PORTRAIT"; image_sha256: string; size_bytes: number; mime_type: "image/png"; width: number; height: number };
 type CharacterAttempt = { id: string; status: "RUNNING" | "SUCCEEDED" | "FAILED" | "UNKNOWN_OUTCOME"; attempt: number; error_category: string | null; started_at: string; ended_at: string | null };
-export type CharacterRun = { schema_version: 2; id: string; influencer_id: string; character_config_version_id: string; visual_config_version_id: string; mode: "GENERATE" | "UPLOAD"; status: "CREATED" | "GENERATING" | "AWAITING_APPROVAL" | "APPROVED" | "REJECTED" | "BLOCKED" | "FAILED" | "UNKNOWN_OUTCOME"; current: boolean; manifest: Manifest | null; manifest_hash: string | null; resulting_visual_config_version_id: string | null; error_category: string | null; created_at: string; jobs: CharacterAttempt[] };
+export type CharacterRun = { schema_version: 2; id: string; influencer_id: string; character_config_version_id: string; visual_config_version_id: string; mode: "GENERATE" | "UPLOAD"; status: "CREATED" | "GENERATING" | "AWAITING_APPROVAL" | "APPROVED" | "REJECTED" | "BLOCKED" | "FAILED" | "UNKNOWN_OUTCOME"; current: boolean; manifest: Manifest | null; manifest_hash: string | null; resulting_visual_config_version_id: string | null; reconciliation_id: string | null; replacement_run_id: string | null; error_category: string | null; created_at: string; jobs: CharacterAttempt[] };
 type CharacterCollection = { schema_version: 2; runs: CharacterRun[]; dependencies: { import_available: boolean; generation_available: boolean; notice: string; angle_library_available: false; offer: { status: "OWNER_INCLUDED" | "PRICING_NOT_CONFIGURED" | "UNAVAILABLE"; offer_id: string | null; customer_price_cents: 0 | null; currency: "USD"; label: string } } };
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const uuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -17,6 +17,7 @@ export function checkedCharacterRun(value: unknown, creator: Influencer, exact =
     if (!object(m) || m.schema_version !== 1 || m.angle !== "PORTRAIT" || !hash(m.image_sha256) || m.mime_type !== "image/png" || !Number.isInteger(m.size_bytes) || Number(m.size_bytes) <= 0 || Number(m.size_bytes) > 10_000_000 || ![m.width, m.height].every(size => Number.isInteger(size) && Number(size) >= 512 && Number(size) <= 4096)) throw new Error("The portrait bytes have not passed the required checks.");
   }
   if (["AWAITING_APPROVAL", "APPROVED"].includes(String(value.status)) && (!value.manifest || !value.manifest_hash) || value.status === "APPROVED" && !value.resulting_visual_config_version_id) throw new Error("The appearance review is missing its exact image revision.");
+  if (!(value.reconciliation_id === null || uuid(value.reconciliation_id)) || !(value.replacement_run_id === null || uuid(value.replacement_run_id)) || value.replacement_run_id !== null && (!value.reconciliation_id || value.replacement_run_id === value.id) || value.reconciliation_id !== null && (value.status !== "UNKNOWN_OUTCOME" || value.mode !== "GENERATE")) throw new Error("The saved appearance reconciliation could not be validated. Refresh before continuing.");
   if (!value.jobs.every(job => object(job) && uuid(job.id) && ["RUNNING", "SUCCEEDED", "FAILED", "UNKNOWN_OUTCOME"].includes(String(job.status)) && Number.isSafeInteger(job.attempt) && Number(job.attempt) > 0 && (job.error_category === null || typeof job.error_category === "string") && typeof job.started_at === "string" && Number.isFinite(Date.parse(job.started_at)) && (job.ended_at === null || typeof job.ended_at === "string" && Number.isFinite(Date.parse(job.ended_at))))) throw new Error("The saved appearance progress could not be validated.");
   return value as CharacterRun;
 }
@@ -26,6 +27,20 @@ export function checkedCharacterCollection(value: unknown, creator: Influencer):
   if (!["import_available", "generation_available"].every(key => typeof d[key] === "boolean") || d.angle_library_available !== false || typeof d.notice !== "string" || !object(d.offer) || !["OWNER_INCLUDED", "PRICING_NOT_CONFIGURED", "UNAVAILABLE"].includes(String(d.offer.status)) || d.offer.currency !== "USD" || typeof d.offer.label !== "string" || !d.offer.label.trim() || d.offer.status === "OWNER_INCLUDED" && (!uuid(d.offer.offer_id) || d.offer.customer_price_cents !== 0) || d.offer.status !== "OWNER_INCLUDED" && (d.offer.offer_id !== null || d.offer.customer_price_cents !== null) || d.generation_available && d.offer.status !== "OWNER_INCLUDED") throw new Error("Appearance creation options could not be validated.");
   value.runs.forEach(row => checkedCharacterRun(row, creator, false));
   if (new Set(value.runs.map(row => (row as CharacterRun).id)).size !== value.runs.length) throw new Error("The saved appearance history could not be validated.");
+  const runs = value.runs as CharacterRun[], replacementIds = new Set<string>();
+  for (const row of runs) {
+    if (!row.replacement_run_id) continue;
+    const replacement = runs.find(candidate => candidate.id === row.replacement_run_id);
+    if (!replacement || replacement.mode !== "GENERATE" || replacement.character_config_version_id !== row.character_config_version_id || replacement.visual_config_version_id !== row.visual_config_version_id || Date.parse(replacement.created_at) < Date.parse(row.created_at) || replacementIds.has(replacement.id)) throw new Error("The separately saved portrait could not be validated. Refresh before continuing.");
+    replacementIds.add(replacement.id);
+  }
+  for (const row of runs) {
+    const seen = new Set<string>(); let candidate: CharacterRun | undefined = row;
+    while (candidate) {
+      if (seen.has(candidate.id)) throw new Error("The saved appearance replacement history could not be validated.");
+      seen.add(candidate.id); const nextId: string | null = candidate.replacement_run_id; candidate = nextId ? runs.find(item => item.id === nextId) : undefined;
+    }
+  }
   return value as CharacterCollection;
 }
 const reviewChecks = { original_or_authorized: "This is an original fictional character, or I hold permission to use this likeness.", identity_matches: "The appearance matches this influencer’s intended identity and presentation.", adult: "The character is clearly an adult.", no_text_or_logos: "The reference has no generated text, logos or distracting marks." };
@@ -36,7 +51,7 @@ function appearanceNotice(run: CharacterRun): string {
     case "APPROVED": return "This appearance is saved. Content and video still require their own review.";
     case "CREATED": return "Your appearance request is saved. Start the saved portrait when creation is available.";
     case "GENERATING": return "Your saved portrait is being prepared. Recover its saved result before starting another attempt.";
-    case "UNKNOWN_OUTCOME": return run.error_category === "INVALID_OUTPUT" ? "The generation result could not be validated, so there is no portrait to review. The outcome is uncertain; support must review the saved attempt. No new generation will start automatically." : "The appearance result is uncertain. Recover the saved attempt; a new generation will not start automatically.";
+    case "UNKNOWN_OUTCOME": return run.replacement_run_id ? "The uncertain attempt remains in its history. A separate replacement is saved; refresh appearance to load its exact portrait. No generation will start automatically." : run.reconciliation_id ? "The uncertain attempt has been reviewed and preserved. No replacement portrait is saved yet. A new generation will not start automatically." : run.error_category === "INVALID_OUTPUT" ? "The generation result could not be validated, so there is no portrait to review. The outcome is uncertain; support must review the saved attempt. No new generation will start automatically." : "The appearance result is uncertain. Recover the saved attempt; a new generation will not start automatically.";
     case "FAILED": return "Portrait creation failed. No new appearance has been saved.";
     case "BLOCKED": return "This appearance is blocked. It cannot be approved or used.";
     case "REJECTED": return "Appearance rejected. Your previously approved reference remains unchanged.";
@@ -63,7 +78,7 @@ export default function CharacterStudio({ session, creator, direction, canCreate
     void request<unknown>(session, `studio/influencers/${creator.id}/character-runs`, "GET", undefined, controller.signal).then(value => {
       if (current.current !== scope || controller.signal.aborted) return;
       const data = checkedCharacterCollection(value, creator); ready.current = { scope, data, controller }; setCollection(data);
-      const latest = data.runs.filter(row => row.character_config_version_id === creator.character_config_version_id && (row.status === "APPROVED" ? row.resulting_visual_config_version_id : row.visual_config_version_id) === creator.visual_config_version_id && row.current).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]; setSelected(latest ?? null); setNotice(latest ? appearanceNotice(latest) : "");
+      const latest = data.runs.filter(row => !row.replacement_run_id && row.character_config_version_id === creator.character_config_version_id && (row.status === "APPROVED" ? row.resulting_visual_config_version_id : row.visual_config_version_id) === creator.visual_config_version_id && row.current).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]; setSelected(latest ?? null); setNotice(latest ? appearanceNotice(latest) : "");
     }).catch(cause => { if (current.current === scope && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Appearance setup is unavailable."); }).finally(() => { clearTimeout(deadline); if (current.current === scope && !controller.signal.aborted) setLoading(false); });
     return () => { clearTimeout(deadline); controller.abort(); if (ready.current?.controller === controller) ready.current = null; };
   }, [scope, reload]);

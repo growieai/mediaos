@@ -394,6 +394,16 @@ visual dependencies cannot be composed or approved downstream. See [details](GEN
 
 ## Reviewed character setup (0036–0037)
 
+An uncertain portrait remains `UNKNOWN_OUTCOME` with its original reservation. Migration
+`0041` permits an explicit owner-reviewed acknowledgement followed by one exact separately
+created replacement: `immutable reconciliation → CREATED replacement → committed reserved
+attempt → validated private portrait → AWAITING_APPROVAL → human appearance review`.
+The acknowledgement pins the old job/input, current identity, current spend policy,
+expiry and the total retained original plus replacement ceiling. Ordinary creation and
+free recovery cannot use it to replay the old paid attempt. A new uncertain replacement
+remains blocked; the reconciliation cannot authorize a third request. The original
+charge remains unknown, and no content/video/publishing approval is inherited.
+
 Explicit presentation and editable country-local name suggestions → guarded identity creation
 or correction → imported or explicitly generated first portrait candidate → exact human
 appearance review → new current visual reference → compatible curated voice → sourced topics.

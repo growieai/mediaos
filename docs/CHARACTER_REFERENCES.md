@@ -157,3 +157,32 @@ defines these as metadata strings. Routing identifiers, the requested model, typ
 usage accounting, moderation, completion, image count, raster decoding and byte limits
 retain their existing checks. New failures include a fixed rejection-stage category in
 the secret-safe structured log. Historical failed requests do not gain a stage retroactively.
+
+## Reconciled replacement and portrait review
+
+An administrator can record one immutable acknowledgement of a portrait attempt whose
+result remains uncertain, then bind one exact, separately reserved replacement. This is
+an administrative maintenance operation requiring explicit authorization; it is not a
+customer retry button. Reconciliation does not rewrite the original `UNKNOWN_OUTCOME`,
+invent an actual charge, remove the original reservation or turn missing bytes into a
+reviewable image. The replacement has its own run, idempotency key, attempt and result.
+
+The authorized combined test limit continues to include both the original reservation
+and its replacement when they fall on different UTC days. The normal tenant UTC-day
+spending limit applies independently. A receipt acknowledgement alone starts no paid
+work and cannot authorize an unrelated run or another replacement. Generation remains
+an explicit separately guarded action; approval remains a separate human decision.
+
+The customer contract exposes only nullable `reconciliation_id` and `replacement_run_id`
+for this linkage, without internal costs, provider receipts or maintenance comments.
+The console validates that a linked replacement is in the owned history, uses the same
+character and visual pins, is a generated portrait, and cannot form a duplicate or cyclic
+replacement chain. The original uncertain row remains preserved. Reconciliation without
+a bound replacement still blocks portrait creation in the screen.
+
+A saved replacement takes the normal portrait path: its exact private PNG is fetched,
+size and SHA-256 are checked, and browser decoding must match its saved dimensions. Only
+then can an authorized approver complete the four human identity checks and choose
+**Use this appearance & continue**. Neither loading the appearance screen nor fetching
+or retrying a saved preview executes a generation or approves the character. An uncertain
+replacement stays blocked on its own; the screen cannot replay its original attempt.

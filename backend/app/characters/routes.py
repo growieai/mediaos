@@ -8,6 +8,8 @@ from app.api.routes import Context, authenticated, body_as
 from app.billing.privacy import require_platform_operator
 from app.characters import service
 from app.characters.schemas import (
+    CharacterReconciliation,
+    CharacterReplacementInput,
     CharacterReview,
     CustomerCharacterCollection,
     CustomerCharacterInput,
@@ -56,6 +58,26 @@ def execute(run_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
 @router.post("/character-runs/{run_id}/resume-free", response_model=CustomerCharacterRun)
 def resume(run_id: UUID, ctx: Annotated[Context, Depends(authenticated)]):
     return service.customer_run(service.execute(ctx.tenant, ctx.token, run_id, free_only=True))
+
+
+@router.post("/character-runs/{run_id}/reconcile", response_model=CustomerCharacterRun)
+async def reconcile(
+    run_id: UUID, request: Request, ctx: Annotated[Context, Depends(authenticated)]
+):
+    data = await body_as(request, CharacterReconciliation)
+    return await run_in_threadpool(
+        service.reconcile, ctx.tenant, ctx.token, run_id, data, request.state.correlation_id
+    )
+
+
+@router.post("/character-runs/{run_id}/replacement", response_model=CustomerCharacterRun)
+async def replacement(
+    run_id: UUID, request: Request, ctx: Annotated[Context, Depends(authenticated)]
+):
+    data = await body_as(request, CharacterReplacementInput)
+    return await run_in_threadpool(
+        service.replacement, ctx.tenant, ctx.token, run_id, data, request.state.correlation_id
+    )
 
 
 @router.get("/character-runs/{run_id}/portrait")

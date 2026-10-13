@@ -1,5 +1,14 @@
 # Data model
 
+Portrait reconciliation (`0041`) adds forced-RLS, SELECT-only runtime tables:
+`character_reconciliations` pins the exact uncertain run, attempt, input hash, active
+owner, current spend policy, bounded combined reservation and expiry. Its immutable
+acknowledgement accepts an unknown charge without editing the old attempt.
+`character_replacements` links one reconciliation to one new run with composite tenant,
+influencer and lineage foreign keys and unique single-use constraints. Both retain their
+own immutable audit events. Generation, candidate review and visual-reference approval
+use the existing guarded boundaries. Customer views contain only safe linkage IDs.
+
 ## Named user sessions (0021)
 
 `private.user_logins` maps a normalized unique email to an existing tenant/principal membership,

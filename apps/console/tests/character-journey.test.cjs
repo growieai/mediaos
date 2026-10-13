@@ -8,7 +8,7 @@ const creator = { id: id(1), name: "Arjun", character_presentation: "MASCULINE",
 const session = { tenant: id(5), token: "offline-fixture" };
 const bytes = Buffer.from("offline PNG fixture bytes; backend performs actual pixel decoding");
 const digest = crypto.createHash("sha256").update(bytes).digest("hex");
-function run(extra = {}) { return { schema_version: 2, id: id(6), influencer_id: creator.id, character_config_version_id: creator.character_config_version_id, visual_config_version_id: creator.visual_config_version_id, mode: "UPLOAD", status: "AWAITING_APPROVAL", current: true, manifest: { schema_version: 1, angle: "PORTRAIT", image_sha256: digest, size_bytes: bytes.length, mime_type: "image/png", width: 512, height: 512 }, manifest_hash: "b".repeat(64), resulting_visual_config_version_id: null, error_category: null, created_at: "2026-10-01T00:00:00Z", jobs: [], ...extra }; }
+function run(extra = {}) { return { schema_version: 2, id: id(6), influencer_id: creator.id, character_config_version_id: creator.character_config_version_id, visual_config_version_id: creator.visual_config_version_id, mode: "UPLOAD", status: "AWAITING_APPROVAL", current: true, manifest: { schema_version: 1, angle: "PORTRAIT", image_sha256: digest, size_bytes: bytes.length, mime_type: "image/png", width: 512, height: 512 }, manifest_hash: "b".repeat(64), resulting_visual_config_version_id: null, reconciliation_id: null, replacement_run_id: null, error_category: null, created_at: "2026-10-01T00:00:00Z", jobs: [], ...extra }; }
 const includedOffer = { status: "OWNER_INCLUDED", offer_id: id(10), customer_price_cents: 0, currency: "USD", label: "Included for platform administrator" };
 function collection(runs = [], extra = {}) { return { schema_version: 2, runs, dependencies: { import_available: true, generation_available: false, notice: "You can import an authorized portrait now.", angle_library_available: false, offer: { status: "UNAVAILABLE", offer_id: null, customer_price_cents: null, currency: "USD", label: "Appearance creation is unavailable" }, ...extra } }; }
 function studio(handler, extra = {}) {
@@ -272,4 +272,87 @@ for (const [name, changes] of [
     const fresh = elements(v.host.tree).find(node => node.type === "img"); if (fresh) assert.notEqual(fresh.props.src, old.props.src);
     v.host.unmount();
   } finally { global.fetch = prior; }
+});
+
+function uncertainRun(extra = {}) { return run({ mode: "GENERATE", status: "UNKNOWN_OUTCOME", manifest: null, manifest_hash: null, error_category: "INVALID_OUTPUT", ...extra }); }
+
+test("reconciliation alone preserves the uncertain attempt without enabling a paid replacement", async () => {
+  const v = studio(() => collection([uncertainRun({ reconciliation_id: id(30) })], { generation_available: true, offer: includedOffer }));
+  await v.host.settle(); assert.match(text(v.host.tree), /uncertain attempt has been reviewed and preserved.*No replacement portrait is saved yet/);
+  assert.equal(button(v.host, "Generate portrait").props.disabled, true);
+  button(v.host, "Generate portrait").props.onClick(); await v.host.settle();
+  assert.equal(elements(v.host.tree).some(node => node.type === "img" || node.type === "fieldset"), false);
+  assert.equal(v.calls.length, 1); assert.equal(v.calls[0][2], "GET"); assert.deepEqual(v.approved, []); v.host.unmount();
+});
+
+test("a separately saved replacement portrait is visible and only its exact decoded revision can be approved", async () => {
+  const prior = global.fetch, previews = []; global.fetch = async url => { previews.push(url); return imageResponse(); };
+  try {
+    const replacement = run({ id: id(31), mode: "GENERATE", manifest_hash: "c".repeat(64), created_at: "2026-10-02T00:00:00Z" });
+    const old = uncertainRun({ reconciliation_id: id(30), replacement_run_id: replacement.id });
+    const v = studio((_s, route, method) => method === "GET" ? collection([old, replacement]) : route.endsWith("/review") ? { ...replacement, status: "APPROVED", resulting_visual_config_version_id: id(9) } : Promise.reject(new Error("Unexpected mutation")));
+    await settlePortrait(v.host); assert.match(text(v.host.tree), /Review this exact portrait/); assert.doesNotMatch(text(v.host.tree), /support must review|uncertain attempt will not/);
+    assert.deepEqual(previews, [`/api/internal/studio/character-runs/${replacement.id}/portrait`]);
+    assert.equal(button(v.host, "Use this appearance & continue").props.disabled, true); completeReview(v.host);
+    assert.equal(button(v.host, "Use this appearance & continue").props.disabled, true);
+    decodedPortrait(v.host); completeReview(v.host); assert.equal(button(v.host, "Use this appearance & continue").props.disabled, false);
+    button(v.host, "Use this appearance & continue").props.onClick(); await v.host.settle();
+    const mutation = v.calls.find(call => call[2] === "POST"); assert.ok(mutation); assert.equal(mutation[1], `studio/character-runs/${replacement.id}/review`);
+    assert.equal(mutation[3].manifest_hash, replacement.manifest_hash); assert.equal(mutation[3].decision, "APPROVE"); assert.deepEqual(v.approved, [id(9)]);
+    assert.equal(v.calls.some(call => call[1].endsWith("/execute") || call[1].endsWith("/resume-free")), false); v.host.unmount();
+  } finally { global.fetch = prior; }
+});
+
+test("a reserved replacement is never started or approved when appearance loads", async () => {
+  const replacement = run({ id: id(31), mode: "GENERATE", status: "CREATED", manifest: null, manifest_hash: null, created_at: "2026-10-02T00:00:00Z" });
+  const v = studio(() => collection([uncertainRun({ reconciliation_id: id(30), replacement_run_id: replacement.id }), replacement], { generation_available: true, offer: includedOffer }));
+  await v.host.settle(); assert.match(text(v.host.tree), /appearance request is saved/); assert.equal(button(v.host, "Start saved portrait").props.disabled, false);
+  assert.equal(button(v.host, "Generate portrait").props.disabled, true); assert.equal(v.calls.length, 1); assert.equal(v.calls[0][2], "GET");
+  assert.equal(elements(v.host.tree).some(node => node.type === "img" || node.type === "fieldset"), false); assert.deepEqual(v.approved, []); v.host.unmount();
+});
+
+test("an approved replacement remains visible after the influencer moves to its resulting visual revision", async () => {
+  const prior = global.fetch, previews = []; global.fetch = async url => { previews.push(url); return imageResponse(); };
+  try {
+    const replacement = run({ id: id(31), mode: "GENERATE", status: "APPROVED", resulting_visual_config_version_id: id(9), created_at: "2026-10-02T00:00:00Z" });
+    const v = studio(() => collection([uncertainRun({ current: false, reconciliation_id: id(30), replacement_run_id: replacement.id }), replacement]), { creator: { ...creator, visual_config_version_id: id(9) } });
+    await settlePortrait(v.host); decodedPortrait(v.host); assert.match(text(v.host.tree), /This appearance is saved/);
+    assert.match(portrait(v.host).props.alt, /Saved appearance/); assert.deepEqual(previews, [`/api/internal/studio/character-runs/${replacement.id}/portrait`]);
+    assert.equal(elements(v.host.tree).some(node => node.type === "fieldset" || node.type === "button" && /Use this appearance|Recover saved appearance/.test(text(node))), false);
+    assert.equal(v.calls.length, 1); assert.equal(v.calls[0][2], "GET"); assert.deepEqual(v.approved, []); v.host.unmount();
+  } finally { global.fetch = prior; }
+});
+
+test("an uncertain replacement retains its own block and recovery never returns to the original attempt", async () => {
+  const replacement = uncertainRun({ id: id(31), created_at: "2026-10-02T00:00:00Z" });
+  const v = studio((_s, _route, method) => method === "GET" ? collection([uncertainRun({ reconciliation_id: id(30), replacement_run_id: replacement.id }), replacement], { generation_available: true, offer: includedOffer }) : replacement);
+  await v.host.settle(); assert.equal(button(v.host, "Generate portrait").props.disabled, true);
+  button(v.host, "Recover saved appearance · no new generation").props.onClick(); await v.host.settle();
+  assert.equal(v.calls[1][1], `studio/character-runs/${replacement.id}/resume-free`); assert.equal(v.calls[1][2], "POST");
+  assert.equal(v.calls.some(call => call[1].endsWith("/execute") || call[1].endsWith("/review")), false); assert.deepEqual(v.approved, []); v.host.unmount();
+});
+
+test("malformed or unrelated reconciliation links cannot hide an uncertain paid attempt", async () => {
+  const replacement = run({ id: id(31), mode: "GENERATE", created_at: "2026-10-02T00:00:00Z" });
+  const old = uncertainRun({ reconciliation_id: id(30), replacement_run_id: replacement.id });
+  const malformed = [
+    [uncertainRun({ reconciliation_id: "invalid" })],
+    [uncertainRun({ replacement_run_id: replacement.id }), replacement],
+    [uncertainRun({ reconciliation_id: id(30), replacement_run_id: id(6) })],
+    [old],
+    [old, { ...replacement, influencer_id: id(99) }],
+    [old, { ...replacement, character_config_version_id: id(99) }],
+    [old, { ...replacement, visual_config_version_id: id(99) }],
+    [old, { ...replacement, mode: "UPLOAD" }],
+    [old, { ...replacement, created_at: "2026-09-30T00:00:00Z" }],
+    [old, { ...replacement, reconciliation_id: id(32) }],
+    [old, uncertainRun({ id: id(32), reconciliation_id: id(33), replacement_run_id: replacement.id }), replacement],
+    [old, uncertainRun({ id: replacement.id, reconciliation_id: id(32), replacement_run_id: old.id })],
+  ];
+  for (const rows of malformed) {
+    const v = studio(() => collection(rows, { generation_available: true, offer: includedOffer })); await v.host.settle();
+    assert.ok(elements(v.host.tree).some(node => node.props.role === "alert"));
+    assert.equal(elements(v.host.tree).some(node => node.type === "button" && /Generate portrait|Start saved portrait|Use this appearance/.test(text(node))), false);
+    assert.equal(v.calls.length, 1); assert.equal(v.calls[0][2], "GET"); assert.deepEqual(v.approved, []); v.host.unmount();
+  }
 });

@@ -110,6 +110,8 @@ def metadata():
             "character_jobs",
             "character_approvals",
             "character_events",
+            "character_reconciliations",
+            "character_replacements",
             "video_plans",
             "video_plan_steps",
             "video_plan_claims",

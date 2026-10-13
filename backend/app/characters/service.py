@@ -16,6 +16,8 @@ from app.characters.schemas import (
     CharacterDependencies,
     CharacterInput,
     CharacterJobView,
+    CharacterReconciliation,
+    CharacterReplacementInput,
     CharacterReview,
     CharacterRunView,
     CustomerCharacterCollection,
@@ -27,11 +29,17 @@ from app.characters.schemas import (
     CustomerPortraitManifest,
     GenerationPolicy,
     PortraitManifest,
+    ReservedCharacterInput,
 )
 from app.config import get_settings
 from app.db.repository import Repository, canonical_hash, engine, transaction
 from app.media.files import MediaFileError, _check
-from app.media_providers.gemini import Gemini, GeminiFailureMetadata, GeminiPortraitInput
+from app.media_providers.gemini import (
+    Gemini,
+    GeminiFailureMetadata,
+    GeminiPortraitInput,
+    GeminiProviderFailure,
+)
 from app.media_providers.http import ProviderError
 from app.models.schemas import CharacterConfig
 from app.services.workflows import ConflictError, typed
@@ -86,6 +94,8 @@ def _current(repo: Repository, row: dict) -> bool:
 def detail(repo: Repository, run_id: UUID) -> CharacterRunView:
     row = repo.one("character_runs", id=run_id)
     jobs = repo.all("character_jobs", character_run_id=run_id)
+    reconciliation = repo.all("character_reconciliations", character_run_id=run_id)
+    replacement = repo.all("character_replacements", original_run_id=run_id)
     views = []
     for job in jobs:
         views.append(
@@ -102,11 +112,52 @@ def detail(repo: Repository, run_id: UUID) -> CharacterRunView:
         **{
             key: row[key]
             for key in CharacterRunView.model_fields
-            if key not in {"schema_version", "current", "jobs"}
+            if key
+            not in {"schema_version", "current", "jobs", "reconciliation_id", "replacement_run_id"}
         },
         current=_current(repo, row),
         jobs=views,
+        reconciliation_id=reconciliation[0]["id"] if reconciliation else None,
+        replacement_run_id=replacement[0]["replacement_run_id"] if replacement else None,
     )
+
+
+def reconcile(
+    tenant: UUID, token: str, run_id: UUID, data: CharacterReconciliation, correlation: UUID
+):
+    from app.billing.privacy import require_platform_operator
+
+    with transaction(tenant, token) as repo:
+        repo.one("character_runs", id=run_id)
+        require_platform_operator(repo)
+        repo.require("APPROVER")
+        repo.connection.execute(
+            text("SELECT reconcile_character_run(:r,CAST(:p AS jsonb),:c)"),
+            {"r": run_id, "p": data.model_dump_json(), "c": correlation},
+        ).scalar_one()
+        return customer_run(detail(repo, run_id))
+
+
+def replacement(
+    tenant: UUID, token: str, run_id: UUID, data: CharacterReplacementInput, correlation: UUID
+):
+    from app.billing.privacy import require_platform_operator
+
+    with transaction(tenant, token) as repo:
+        repo.one("character_runs", id=run_id)
+        require_platform_operator(repo)
+        repo.require("APPROVER")
+        result = repo.connection.execute(
+            text("SELECT start_character_replacement(:r,:q,:o,:k,:c)"),
+            {
+                "r": run_id,
+                "q": data.reconciliation_id,
+                "o": data.offer_id,
+                "k": data.idempotency_key,
+                "c": correlation,
+            },
+        ).scalar_one()
+        return customer_run(detail(repo, result))
 
 
 def collection(repo: Repository, influencer_id: UUID) -> CharacterCollection:
@@ -397,6 +448,60 @@ def _provider_rejection_stage(error: ProviderError):
         return None
 
 
+def generate_reserved_portrait(tenant: UUID, row: dict, job: dict, adapter=None):
+    """Submit once for an already committed reservation; caller holds its execution lock.
+
+    Explicit maintenance uses the same typed adapter, raster store and durable receipt.
+    This function does not reserve, reconcile, retry, finish, approve or refund a job.
+    """
+    settings = get_settings()
+    if not settings.character_generation_live_enabled or not settings.gemini_api_key:
+        raise ConflictError("AI appearance generation is not activated")
+    ReservedCharacterInput.model_validate_json(json.dumps(job["input"]))
+    if (
+        UUID(str(row["tenant_id"])) != UUID(str(tenant))
+        or UUID(str(job["tenant_id"])) != UUID(str(tenant))
+        or job["character_run_id"] != row["id"]
+        or job["influencer_id"] != row["influencer_id"]
+        or row["mode"] != "GENERATE"
+        or row["status"] != "GENERATING"
+        or job["status"] != "RUNNING"
+        or job["attempt"] != 1
+        or job["provider"] != "gemini"
+        or job["model"] != "gemini-3.1-flash-image"
+        or job["is_mock"] is not False
+        or job["retryable"] is not False
+        or not 0 < Decimal(job["expected_max_cost"]) <= Decimal(row["maximum_cost_usd"])
+        or canonical_hash(job["input"]) != job["input_hash"]
+        or job["input"].get("request_hash") != row["input_hash"]
+        or str(job["input"].get("character_config_version_id"))
+        != str(row["character_config_version_id"])
+        or str(job["input"].get("visual_config_version_id")) != str(row["visual_config_version_id"])
+    ):
+        raise ConflictError("An exact committed current portrait reservation is required")
+    provider = adapter or Gemini(settings.gemini_api_key)
+    generated = provider.generate_portrait(_parameters(job["input"]))
+    usage = generated.usage.model_dump(mode="json")
+    try:
+        content, width, height = files.normalized(generated.image)
+        digest = files.store(tenant, row["influencer_id"], content)
+        manifest = PortraitManifest(
+            image_sha256=digest,
+            size_bytes=len(content),
+            width=width,
+            height=height,
+            provider="gemini",
+            model=job["model"],
+        ).model_dump(mode="json")
+        result = {"manifest": manifest, "usage": usage}
+        _receipt(tenant, row, job, result)
+    except (OSError, ValueError):
+        raise GeminiProviderFailure(
+            "LOCAL_EXECUTION_FAILED", metadata=GeminiFailureMetadata(usage=generated.usage)
+        ) from None
+    return result
+
+
 def execute(tenant: UUID, token: str, run_id: UUID, free_only: bool = False):
     """One explicitly requested paid call. Recovery never resubmits an uncertain attempt."""
     lock_key = f"character:{tenant}:{run_id}"
@@ -454,22 +559,11 @@ def execute(tenant: UUID, token: str, run_id: UUID, free_only: bool = False):
                     text("SELECT reserve_character_job(:r)"), {"r": run_id}
                 ).scalar_one()
                 job = repo.one("character_jobs", id=jid)
+                row = repo.one("character_runs", id=run_id)
             usage = None
             try:
-                generated = adapter.generate_portrait(_parameters(job["input"]))
-                usage = generated.usage.model_dump(mode="json")
-                content, width, height = files.normalized(generated.image)
-                digest = files.store(tenant, row["influencer_id"], content)
-                manifest = PortraitManifest(
-                    image_sha256=digest,
-                    size_bytes=len(content),
-                    width=width,
-                    height=height,
-                    provider="gemini",
-                    model=job["model"],
-                ).model_dump(mode="json")
-                result = {"manifest": manifest, "usage": usage}
-                _receipt(tenant, row, job, result)
+                result = generate_reserved_portrait(tenant, row, job, adapter)
+                usage = result["usage"]
             except ProviderError as exc:
                 metadata = getattr(exc, "usage", None)
                 usage = metadata.model_dump(mode="json") if metadata else usage

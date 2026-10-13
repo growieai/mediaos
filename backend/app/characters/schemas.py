@@ -7,7 +7,7 @@ from pydantic import Field, field_validator, model_validator
 
 from app.media.schemas import Digest, Money, utc
 from app.media_providers.gemini import GeminiUsage
-from app.models.schemas import StrictModel
+from app.models.schemas import CharacterConfig, StrictModel
 
 
 class GenerationPolicy(StrictModel):
@@ -134,6 +134,8 @@ class CharacterRunView(StrictModel):
     error_category: str | None
     created_at: datetime
     jobs: list[CharacterJobView]
+    reconciliation_id: UUID | None = None
+    replacement_run_id: UUID | None = None
 
 
 class CharacterDependencies(StrictModel):
@@ -224,6 +226,57 @@ class CustomerCharacterRun(StrictModel):
     error_category: str | None
     created_at: datetime
     jobs: list[CustomerCharacterJob]
+    reconciliation_id: UUID | None = None
+    replacement_run_id: UUID | None = None
+
+
+class CharacterReconciliation(StrictModel):
+    """Internal owner acknowledgement; private reservations are not customer prices."""
+
+    schema_version: Literal[1] = 1
+    job_id: UUID
+    input_hash: Digest
+    character_config_version_id: UUID
+    visual_config_version_id: UUID
+    spend_policy_id: UUID
+    maximum_combined_cost_usd: Money
+    expires_at: datetime
+    accepted_unknown_charge: Literal[True]
+    reason: str = Field(min_length=20, max_length=2000)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+    _utc = field_validator("expires_at")(utc)
+
+    @field_validator("reason")
+    @classmethod
+    def plain_reason(cls, value):
+        if value != value.strip() or any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise ValueError("A trimmed plain-text reconciliation reason is required")
+        return value
+
+    @field_validator("maximum_combined_cost_usd")
+    @classmethod
+    def bounded_total(cls, value):
+        if not 0 < Decimal(value) <= 1000:
+            raise ValueError("A bounded positive combined authorization is required")
+        return value
+
+
+class CharacterReplacementInput(StrictModel):
+    reconciliation_id: UUID
+    offer_id: UUID
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class ReservedCharacterInput(StrictModel):
+    schema_version: Literal[1] = 1
+    model: Literal["gemini-3.1-flash-image"]
+    character: CharacterConfig
+    direction: str | None
+    policy_hash: Digest
+    request_hash: Digest
+    character_config_version_id: UUID
+    visual_config_version_id: UUID
 
 
 class CustomerCharacterOffer(StrictModel):

@@ -21,7 +21,7 @@ function continueTopics(host) { const chooser = elements(host.tree).find(node =>
 test("creation setup reads only exact saved identity and never asks for source passages", async () => {
   const v = setup(); await v.host.settle();
   assert.equal(v.calls.length, 1); assert.equal(v.calls[0][1], `studio/influencers/${creator.id}/setup`); assert.equal(v.calls[0][2], "GET");
-  assert.match(text(v.host.tree), /India/); assert.match(text(v.host.tree), /Character brief saved/); assert.match(text(v.host.tree), /No face has been generated/);
+  assert.match(text(v.host.tree), /India/); assert.match(text(v.host.tree), /Character brief saved/); assert.match(text(v.host.tree), /No approved portrait is saved yet/); assert.doesNotMatch(text(v.host.tree), /No face has been generated/);
   assert.ok(!text(v.host.tree).includes("Paste your source")); assert.ok(!text(v.host.tree).includes("Stored")); assert.deepEqual(v.topics, []);
   assert.match(text(v.host.tree), /Indian presenter/); v.host.unmount();
 });
@@ -54,7 +54,7 @@ test("appearance creation comes before optional identity controls and raw direct
 
 test("a missing portrait offers a text story without pretending images or videos are ready", async () => {
   const v = setup(); await v.host.settle();
-  assert.match(text(v.host.tree), /A portrait is still needed/);
+  assert.match(text(v.host.tree), /Review and save a portrait to continue/);
   assert.match(text(v.host.tree), /images and talking videos need a saved portrait/);
   click(v.host, "Start a text story");
   assert.deepEqual(v.topics, [creator.id]); assert.equal(v.calls.length, 1); v.host.unmount();

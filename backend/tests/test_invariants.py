@@ -15,7 +15,7 @@ from app.services.workflows import Runner, create_run
 
 def test_migration_and_runtime_role(database):
     with database.connect() as c:
-        assert c.execute(text("select version_num from alembic_version")).scalar_one() == "0040"
+        assert c.execute(text("select version_num from alembic_version")).scalar_one() == "0041"
         unprotected = c.execute(
             text(
                 "select tablename from pg_tables where schemaname='public' and not rowsecurity and tablename not in ('principals','alembic_version')"
@@ -351,7 +351,7 @@ def test_api_auth_schema_and_limits(client, identities):
     )
     readiness = client.get("/v1/readiness", headers=headers(a))
     assert readiness.status_code == 200
-    assert readiness.json()["schema"] == "0040"
+    assert readiness.json()["schema"] == "0041"
     payload = request_data(a)
     payload["source"]["is_fixture"] = "false"
     assert client.post("/v1/workflow-runs", headers=headers(a), json=payload).status_code == 422

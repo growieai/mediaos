@@ -1,5 +1,20 @@
 # Security
 
+Migration `0041` adds an explicit, single-use portrait reconciliation boundary. An active
+platform-owner administrator acknowledges the exact uncertain run/job/input and retained
+unknown charge; the database appends an immutable acknowledgement and one separately
+reserved replacement link. The original run, attempt, usage and cost are never edited or
+refunded. A combined reservation ceiling covers both attempts across UTC-day changes, in
+addition to the normal tenant spending lock and current daily policy. Reconciliation does
+not grant approval, replay the old request or permit an arbitrary new generation.
+
+The private maintenance context entry requires the separate `mediaos_admin` session user,
+the active exempt billing-account owner with tenant ADMIN membership and the exact owned
+run. It is not granted to the runtime role and does not issue credentials, change roles or
+create a browser session. Maintenance acknowledgement events identify their authorization
+mode. Read-only service tokens cannot be used for these writes. The customer contract
+exposes only safe reconciliation/replacement IDs; internal retained costs remain private.
+
 Creator Studio does not add anonymous signup or bypass membership. Creator creation requires
 the server feature flag plus OPERATOR/ADMIN authorization. The SQL guard validates the typed
 allowlist and constructs disclosure/creative policy itself; callers cannot supply arbitrary
