@@ -28,7 +28,8 @@
   "altTexts": [
    "Somewhere on this street is a kitchen that deserves a queue. We're going to help people find it."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09c5e5437395ca6ef05fb4"
  },
  {
   "seq": 3,
@@ -77,7 +78,8 @@
    "2. Something you can't pay rent with. Your landlord has checked.",
    "3. A three-hour shoot, an evening of editing, one complimentary starter. Main course not included."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09c5e6d5bf252ef540a371"
  },
  {
   "piece": "L1",
@@ -97,8 +99,9 @@
    "People approve anything that touches money or a plan. An agent proposes. A person decides. Disputes are always decided by a person.",
    "We're building Growie this way from day one. Follow along. We'll share how it works, including what doesn't."
   ],
-  "status": "pending",
-  "seq": 5
+  "status": "scheduled",
+  "seq": 5,
+  "bufferPostId": "6b09c5e5f34d25de1e366354"
  },
  {
   "seq": 6,
