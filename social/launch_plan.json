@@ -12,7 +12,8 @@
   "altTexts": [
    "Somewhere on this street is a kitchen that deserves a queue. We're going to help people find it."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a440b83ec61257dcb2b8"
  },
  {
   "seq": 2,
@@ -39,7 +40,8 @@
    "Your time has a price. Your audience is real. Being paid for it shouldn't be the exception.",
    "Tag a creator who's been 'exposed' this month. Something better is coming to Mumbai."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a46d34d224b14a96665b"
  },
  {
   "seq": 3,
@@ -54,7 +56,8 @@
   "altTexts": [
    "Word of mouth is the best marketing there is. It's also the least reliable. We think that can change."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a46e015034238d3b3549"
  },
  {
   "seq": 4,
@@ -69,7 +72,8 @@
   "altTexts": [
    "Word of mouth is the best marketing there is. It's also the least reliable."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a46e32c212878fe169fd"
  },
  {
   "seq": 5,
@@ -84,7 +88,8 @@
   "altTexts": [
    "Guess the street. Hint: there's great food on it. Answer in Stories tomorrow."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a46f015034238d3b3585"
  },
  {
   "seq": 6,
@@ -99,7 +104,8 @@
   "altTexts": [
    "Good food is the easy part. (Said no chef ever. But compared to getting found…)"
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a46fbb117e5ba75b1c6c"
  },
  {
   "seq": 7,
@@ -130,7 +136,8 @@
    "Nobody ever 'found' you on a flyer.",
    "Number 4 and 5 are why we exist. Send this to a kitchen that would get it."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a470015034238d3b35d0"
  },
  {
   "seq": 8,
@@ -145,7 +152,8 @@
   "altTexts": [
    "Tuesday lunch. Table 6. Again. To every owner keeping the lights on between weekends: we see the bookings sheet."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a47132c212878fe16aa9"
  },
  {
   "seq": 9,
@@ -174,7 +182,8 @@
    "Add it up. Divide by Line 5. That's what one new guest from 'free' marketing really costs you.",
    "We're building a way where you never fill in this worksheet again. Save this. Do it tonight after close."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a47234d224b14a966769"
  },
  {
   "seq": 10,
@@ -189,7 +198,8 @@
   "altTexts": [
    "Paid in exposure. Rent still due. Your audience took years to build. That's worth a fee."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b09a47234d224b14a966795"
  },
  {
   "seq": 11,
