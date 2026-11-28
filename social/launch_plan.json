@@ -132,7 +132,8 @@
   "altTexts": [
    "Word of mouth is the best marketing there is. It's also the least reliable. We think that can change."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b0a5d0023fb5b77001d3ba7"
  },
  {
   "seq": 8,
@@ -220,8 +221,9 @@
    "People approve. Payments, plans, refunds and disputes wait for a person.",
    "Speed where mistakes are cheap. Care where they aren't. That's the whole design principle."
   ],
-  "status": "pending",
-  "seq": 12
+  "status": "scheduled",
+  "seq": 12,
+  "bufferPostId": "6b0a5d0141454797eaeefe82"
  },
  {
   "seq": 13,
