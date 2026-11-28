@@ -147,8 +147,9 @@
   "altTexts": [
    "Guess the street. Hint: there's great food on it. Answer in Stories tomorrow."
   ],
-  "status": "scheduled",
-  "bufferPostId": "6b09a46f015034238d3b3585"
+  "status": "hold",
+  "bufferPostId": "6b09a46f015034238d3b3585",
+  "holdReason": "hold: placeholder street, draw a real one first"
  },
  {
   "seq": 9,
@@ -163,7 +164,8 @@
   "altTexts": [
    "Guess the street. Hint: there's great food on it. Answer in Stories tomorrow."
   ],
-  "status": "pending"
+  "status": "hold",
+  "holdReason": "hold: placeholder street, draw a real one first"
  },
  {
   "seq": 10,
@@ -178,8 +180,9 @@
   "altTexts": [
    "Good food is the easy part. (Said no chef ever. But compared to getting found…)"
   ],
-  "status": "scheduled",
-  "bufferPostId": "6b09a46fbb117e5ba75b1c6c"
+  "status": "hold",
+  "bufferPostId": "6b09a46fbb117e5ba75b1c6c",
+  "holdReason": "moved to Buffer drafts on 28 Nov during the corrections pass; confirm before rescheduling"
  },
  {
   "seq": 11,
@@ -194,7 +197,8 @@
   "altTexts": [
    "Good food is the easy part. (Said no chef ever. But compared to getting found…)"
   ],
-  "status": "pending"
+  "status": "hold",
+  "holdReason": "moved to Buffer drafts on 28 Nov during the corrections pass; confirm before rescheduling"
  },
  {
   "piece": "L2",
@@ -309,7 +313,7 @@
   "network": "instagram",
   "channelId": "6b040cc78541f09ecb73e01b",
   "dueAt": "2026-12-05T15:30:00+05:30",
-  "text": "No figures from us on this one. Every kitchen's numbers are different, and we'd rather you do the maths than take our word for it.\n\nFill it in with the last 'free meal for a post' you did. It's the kind of cost that rarely gets added up.\n\nWhat did you get? Reply or DM us. We read everything.\n\n#MumbaiRestaurants #MumbaiFood #RestaurantOwners #WorthTheVisit",
+  "text": "No figures from us on this one. Every kitchen's numbers are different, and we'd rather you do the maths than take our word for it.\n\nFill it in with the last 'free meal for a post' you did. Most owners we've talked to have never added it up.\n\nWhat did you get? Reply or DM us. We read everything.\n\n#MumbaiRestaurants #MumbaiFood #RestaurantOwners #WorthTheVisit",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-c03-01.jpg",
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-c03-02.jpg",
@@ -321,7 +325,7 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-c03-08.jpg"
   ],
   "altTexts": [
-   "The 'free' influencer meal. A worksheet. Grab a pen. Use your own numbers.",
+   "Kitchen Maths · 01 The 'free' influencer meal. A worksheet. Grab a pen. Use your own numbers.",
    "Line 1 — Finding them Hours spent scrolling for local creators, checking if followers look real.",
    "Line 2 — The DMs Back-and-forth on dates, what they'll post, what you'll give.",
    "Line 3 — The meal Food cost of what was comped, plus the table you didn't sell.",
@@ -346,7 +350,7 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-c03-04.jpg"
   ],
   "altTexts": [
-   "The 'free' influencer meal. A worksheet. Grab a pen. Use your own numbers.",
+   "Kitchen Maths · 01 The 'free' influencer meal. A worksheet. Grab a pen. Use your own numbers.",
    "Line 1 — Finding them Hours spent scrolling for local creators, checking if followers look real.",
    "Line 2 — The DMs Back-and-forth on dates, what they'll post, what you'll give.",
    "Line 3 — The meal Food cost of what was comped, plus the table you didn't sell."
@@ -619,7 +623,7 @@
   "network": "instagram",
   "channelId": "6b040cc78541f09ecb73e01b",
   "dueAt": "2026-12-12T12:30:00+05:30",
-  "text": "This is Growie. 🟠\n\nEvery 30 days, five checked local food creators eat at a restaurant. Each posts an honest Reel with the restaurant as collaborator (so it appears on both grids) and two Stories, labelled as an ad.\n\nRestaurants are verified through Google Business Profile. Creators connect their Instagram read-only so we can check real, local reach. Creators are paid for each post, never for praise, and a post that isn't delivered is refunded.\n\nWe're starting in Mumbai. Link in bio to join.\n\n#Mumbai #WorthTheVisit #GrowieAI #MumbaiFood",
+  "text": "This is Growie. 🟠\n\nEvery 30 days, five local food creators eat at a restaurant. Each posts an honest Reel, with the restaurant invited as collaborator (on both grids once it accepts), and two Stories, labelled as an ad.\n\nRestaurants confirm the listing is theirs before any creator is invited. Creators connect their Instagram read-only, so every post can be checked. Creators are paid for each post, never for praise, and a post that isn't delivered is refunded.\n\nWe're starting in Mumbai. Link in bio to join.\n\n#Mumbai #WorthTheVisit #GrowieAI #MumbaiFood",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p1-01.jpg",
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p1-02.jpg",
@@ -628,9 +632,9 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p1-05.jpg"
   ],
   "altTexts": [
-   "Local food creators, matched to local restaurants. Every restaurant verified. Every creator checked. Every visit tracked to the post.",
-   "Two sides. One visit.",
-   "One visit = ",
+   "Meet Growie Local food creators, matched to local restaurants. Every restaurant verified. Every post checked. Every visit tracked to the post.",
+   "Two sides. One visit. Restaurants: Get a local food creator through the door, and a collab Reel on your grid once you accept it. Creators: Get matched with restaurants near you, with the fee shown before you say yes.",
+   "One visit = Invited through Growie Visit + meal 1 collab Reel 2 Stories within 7 days Labelled as an ad Checked, then paid",
    "Run by AI. Built for people who cook and people who film. Growie's AI does the routine work: suggestions, reminders, checks. Anything touching a payment or your plan waits for approval.",
    "Mumbai first. Restaurants and creators: join from the link in bio."
   ],
@@ -642,7 +646,7 @@
   "network": "twitter",
   "channelId": "6b040cf48541f09ecb73e136",
   "dueAt": "2026-12-12T13:30:00+05:30",
-  "text": "Meet Growie AI: local food creators at Mumbai's restaurant tables.\n\nEvery 30 days. Honest, labelled videos. Paid per post, never for praise.\n\n#WorthTheVisit #Mumbai\ngrowie.ai",
+  "text": "Meet Growie. Local food creators, matched to local restaurants.\n\nThis is Growie. 🟠\n\n#WorthTheVisit #Mumbai\ngrowie.ai",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p1-01.jpg",
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p1-02.jpg",
@@ -650,9 +654,9 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p1-04.jpg"
   ],
   "altTexts": [
-   "Local food creators, matched to local restaurants. Every restaurant verified. Every creator checked. Every visit tracked to the post.",
-   "Two sides. One visit.",
-   "One visit = ",
+   "Meet Growie Local food creators, matched to local restaurants. Every restaurant verified. Every post checked. Every visit tracked to the post.",
+   "Two sides. One visit. Restaurants: Get a local food creator through the door, and a collab Reel on your grid once you accept it. Creators: Get matched with restaurants near you, with the fee shown before you say yes.",
+   "One visit = Invited through Growie Visit + meal 1 collab Reel 2 Stories within 7 days Labelled as an ad Checked, then paid",
    "Run by AI. Built for people who cook and people who film. Growie's AI does the routine work: suggestions, reminders, checks. Anything touching a payment or your plan waits for approval."
   ],
   "status": "pending"
@@ -663,7 +667,7 @@
   "network": "instagram",
   "channelId": "6b040cc78541f09ecb73e01b",
   "dueAt": "2026-12-13T15:30:00+05:30",
-  "text": "If you run a restaurant or café in Mumbai, this one's for you. 🟢\n\n1. Verify with your Google Business Profile.\n2. Growie suggests checked local creators; you invite the ones who fit.\n3. Five creators visit every 30 days. Each posts a Reel with you as collaborator and two Stories, labelled as an ad.\n4. A post that isn't delivered is refunded, and nothing renews by itself.\n\nCreators are paid for each post, never for praise.\n\nLink in bio.\n\n#MumbaiRestaurants #MumbaiFood #RestaurantOwners #WorthTheVisit",
+  "text": "If you run a restaurant or café in Mumbai, this one's for you. 🟢\n\n1. Join with your invitation code and confirm the restaurant is yours.\n2. Growie invites local creators near you who are free when you host.\n3. Five creators visit every 30 days. Each posts a Reel with you invited as collaborator and two Stories, labelled as an ad.\n4. A post that isn't delivered is refunded, and nothing renews by itself.\n\nCreators are paid for each post, never for praise.\n\nLink in bio.\n\n#MumbaiRestaurants #MumbaiFood #RestaurantOwners #WorthTheVisit",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p2-01.jpg",
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p2-02.jpg",
@@ -673,10 +677,10 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p2-06.jpg"
   ],
   "altTexts": [
-   "Five local creators at your tables. Every 30 days. Here's how it works →",
-   "Verify your restaurant with Google Business Profile. That's how creators know every visit is with a real, open restaurant.",
-   "Growie suggests checked creators who live nearby. You invite the ones who fit. No cold DMs, no guessing who's real.",
-   "They visit. You cook. Each posts a Reel with you as collaborator and two Stories within 7 days, labelled as an ad.",
+   "For restaurants Five local creators at your tables. Every 30 days. Here's how it works →",
+   "Join with your invitation code, then confirm the listing is yours. No code yet? DM us or email support@growie.ai.",
+   "Growie invites creators near you who are free when you host. No cold DMs, no chasing.",
+   "They visit. You cook and confirm. Each posts a Reel with you invited as collaborator and two Stories within 7 days, labelled as an ad.",
    "A missing post is refunded. And nothing renews by itself. A plan ends when it ends.",
    "Founding restaurants are joining now. Start from the link in bio."
   ],
@@ -696,10 +700,10 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p2-04.jpg"
   ],
   "altTexts": [
-   "Five local creators at your tables. Every 30 days. Here's how it works →",
-   "Verify your restaurant with Google Business Profile. That's how creators know every visit is with a real, open restaurant.",
-   "Growie suggests checked creators who live nearby. You invite the ones who fit. No cold DMs, no guessing who's real.",
-   "They visit. You cook. Each posts a Reel with you as collaborator and two Stories within 7 days, labelled as an ad."
+   "For restaurants Five local creators at your tables. Every 30 days. Here's how it works →",
+   "Join with your invitation code, then confirm the listing is yours. No code yet? DM us or email support@growie.ai.",
+   "Growie invites creators near you who are free when you host. No cold DMs, no chasing.",
+   "They visit. You cook and confirm. Each posts a Reel with you invited as collaborator and two Stories within 7 days, labelled as an ad."
   ],
   "status": "pending"
  },
@@ -708,7 +712,7 @@
   "network": "linkedin",
   "channelId": "6b040d298541f09ecb73e283",
   "dueAt": "2026-12-14T09:00:00+05:30",
-  "text": "Growie AI is now open in Mumbai.\n\nEvery 30 days, five checked local food creators eat at a restaurant. Each posts an honest Reel with the restaurant as collaborator and two Stories, labelled as an ad. Restaurants verify through Google Business Profile; creators connect Instagram read-only. Creators are paid per post, never for praise, and a post that isn't delivered is refunded.\n\nBehind it: an AI-native operation where agents do the routine work and people approve anything that touches money.\n\nIf you run a restaurant in Mumbai, or know someone who does, I'd value an introduction.\n\n#Launch #Mumbai #Startups #AINative #RestaurantMarketing",
+  "text": "Growie AI is now open in Mumbai.\n\nEvery 30 days, five local food creators eat at a restaurant. Each posts an honest Reel with the restaurant invited as collaborator and two Stories, labelled as an ad. Restaurants join by invitation and confirm the listing is theirs; creators connect Instagram read-only, so every post can be checked. Creators are paid per post, never for praise, and a post that isn't delivered is refunded.\n\nBehind it: an AI-native operation where agents do the routine work and people approve anything that touches money.\n\nIf you run a restaurant in Mumbai, or know someone who does, I'd value an introduction.\n\n#Launch #Mumbai #Startups #AINative #RestaurantMarketing",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/li-l5-01.jpg",
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/li-l5-02.jpg",
@@ -716,8 +720,8 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/li-l5-04.jpg"
   ],
   "altTexts": [
-   "Local food creators at Mumbai's restaurant tables. Every 30 days. Honest, labelled videos. Paid per post, never for praise.",
-   "Restaurants verify with Google Business Profile. Five checked local creators visit every 30 days.",
+   "Now live Local food creators at Mumbai's restaurant tables. Every 30 days. Honest, labelled videos. Paid per post, never for praise.",
+   "Restaurants join by invitation and confirm their listing. Five local creators visit every 30 days.",
    "Creators connect Instagram, read-only. They see the fee and the meal before they accept.",
    "Each visit: a collab Reel and two Stories, labelled as an ad. A missing post is refunded. Nothing renews by itself."
   ],
@@ -730,7 +734,7 @@
   "network": "instagram",
   "channelId": "6b040cc78541f09ecb73e01b",
   "dueAt": "2026-12-14T20:00:00+05:30",
-  "text": "Food creators in Mumbai: this one's yours. 🟠\n\n1. Connect your Instagram (read-only; we check real reach and a local audience).\n2. Get invitations from restaurants near you.\n3. See the fee and the meal before you accept.\n4. Post what you honestly think. When the Reel and both Stories are done, your fee is credited.\n\nWe can't promise how many invitations you'll get; that depends on how many restaurants join near you, which is why we're starting in one city. What we can promise: no haggling, and a fee that never depends on praise.\n\nLink in bio.\n\n#MumbaiFoodBlogger #MumbaiFoodies #FoodCreator #WorthTheVisit",
+  "text": "Food creators in Mumbai: this one's yours. 🟠\n\n1. Connect your Instagram (read-only, so every post can be checked).\n2. Get invitations to restaurants near you.\n3. See the fee and the meal before you accept.\n4. Post what you honestly think. When the Reel and both Stories are done, your fee is credited.\n\nWe can't promise how many invitations you'll get; that depends on how many restaurants join near you, which is why we're starting in one city. What we can promise: no haggling, and a fee that never depends on praise.\n\nLink in bio.\n\n#MumbaiFoodBlogger #MumbaiFoodies #FoodCreator #WorthTheVisit",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p3-01.jpg",
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p3-02.jpg",
@@ -740,12 +744,12 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p3-06.jpg"
   ],
   "altTexts": [
-   "Restaurants near you. Fee shown before you say yes. Here's how it works →",
-   "Connect your Instagram. Read-only: Growie can't post, edit or message. We check real reach and how local your audience is.",
-   "Get invitations from restaurants nearby. No cold pitching. Restaurants near you invite you.",
+   "For creators Restaurants near you. Fee shown before you say yes. Here's how it works →",
+   "Connect your Instagram. Read-only: Growie can't post, edit or message. We check every post: that it's yours, its format, the ad label and timing.",
+   "Get invitations to restaurants nearby. No cold pitching. Growie sends them when you're free.",
    "See the fee and the meal. Then decide. Every visit: one Reel with the restaurant as collaborator, two Stories on different days, labelled as an ad.",
    "Post what you honestly think. Get paid. When the Reel and both Stories are done, your fee is credited and goes to your bank. Never for praise.",
-   "Creators: Mumbai. Apply from the link in bio. Every application is checked."
+   "Creators: Mumbai. Join from the link in bio."
   ],
   "status": "pending"
  },
@@ -763,9 +767,9 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-p3-04.jpg"
   ],
   "altTexts": [
-   "Restaurants near you. Fee shown before you say yes. Here's how it works →",
-   "Connect your Instagram. Read-only: Growie can't post, edit or message. We check real reach and how local your audience is.",
-   "Get invitations from restaurants nearby. No cold pitching. Restaurants near you invite you.",
+   "For creators Restaurants near you. Fee shown before you say yes. Here's how it works →",
+   "Connect your Instagram. Read-only: Growie can't post, edit or message. We check every post: that it's yours, its format, the ad label and timing.",
+   "Get invitations to restaurants nearby. No cold pitching. Growie sends them when you're free.",
    "See the fee and the meal. Then decide. Every visit: one Reel with the restaurant as collaborator, two Stories on different days, labelled as an ad."
   ],
   "status": "pending"
@@ -788,10 +792,10 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-c06-08.jpg"
   ],
   "altTexts": [
-   "Anatomy of a Visit. Every Growie visit, step by step →",
-   "The match Growie's AI pairs a verified restaurant with a checked creator nearby whose audience fits.",
+   "The Visit · 01 Anatomy of a Visit. Every Growie visit, step by step → Match Visit Reel Stories Check Pay",
+   "The match Growie's AI pairs a restaurant that has confirmed its listing with a creator nearby who's free when it hosts.",
    "The visit The creator books, turns up, eats. The restaurant cooks like it does for anyone.",
-   "The Reel One Reel, posted as a collab with the restaurant, so it shows on both Instagram grids.",
+   "The Reel One Reel, with the restaurant invited as collaborator, so it shows on both grids once accepted.",
    "The Stories Two Stories, on different days, within seven days of the visit. Every post is labelled as an ad.",
    "The check Growie checks every post went live as agreed. Missed one? We follow up, not you.",
    "The payout When the Reel and both Stories are done, the creator's fee is credited and goes to their bank. Never for praise.",
@@ -813,10 +817,10 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-c06-04.jpg"
   ],
   "altTexts": [
-   "Anatomy of a Visit. Every Growie visit, step by step →",
-   "The match Growie's AI pairs a verified restaurant with a checked creator nearby whose audience fits.",
+   "The Visit · 01 Anatomy of a Visit. Every Growie visit, step by step → Match Visit Reel Stories Check Pay",
+   "The match Growie's AI pairs a restaurant that has confirmed its listing with a creator nearby who's free when it hosts.",
    "The visit The creator books, turns up, eats. The restaurant cooks like it does for anyone.",
-   "The Reel One Reel, posted as a collab with the restaurant, so it shows on both Instagram grids."
+   "The Reel One Reel, with the restaurant invited as collaborator, so it shows on both grids once accepted."
   ],
   "status": "pending"
  },
@@ -826,12 +830,12 @@
   "network": "instagram",
   "channelId": "6b040cc78541f09ecb73e01b",
   "dueAt": "2026-12-16T12:30:00+05:30",
-  "text": "Trust has to start somewhere. For us, it starts before an account even exists.\n\nRestaurants sign in with the Google account behind their Google Business Profile. If it's not a restaurant or café, it doesn't get in.\n\nCreators: that's how you know every visit on Growie is with a real, open business.\n\n#Mumbai #WorthTheVisit #GrowieAI",
+  "text": "Trust has to start somewhere. For us, it starts before any creator is invited.\n\nRestaurants join with an invitation from us, then confirm the listing is theirs: through Google, a code sent to the listing's phone, or a check by our team.\n\nCreators: that's how you know every visit on Growie is with a real business.\n\n#Mumbai #WorthTheVisit #GrowieAI",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-s08-01.jpg"
   ],
   "altTexts": [
-   "Every restaurant is verified through Google Business Profile. No verification, no account. That's how creators know a visit is real."
+   "Proof, Not Promises · 01 Every restaurant confirms it's theirs before any creator is invited. No confirmation, no creators. That's how creators know a visit is real."
   ],
   "status": "pending"
  },
@@ -841,12 +845,12 @@
   "network": "twitter",
   "channelId": "6b040cf48541f09ecb73e136",
   "dueAt": "2026-12-16T13:30:00+05:30",
-  "text": "Every restaurant on Growie is verified through Google Business Profile.\n\nTrust has to start somewhere. For us, it starts before an account even exists.\n\n#WorthTheVisit #Mumbai\ngrowie.ai",
+  "text": "Every restaurant on Growie confirms it's theirs before any creator is invited.\n\nTrust has to start somewhere. For us, it starts before any creator is invited.\n\n#WorthTheVisit #Mumbai\ngrowie.ai",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-s08-01.jpg"
   ],
   "altTexts": [
-   "Every restaurant is verified through Google Business Profile. No verification, no account. That's how creators know a visit is real."
+   "Proof, Not Promises · 01 Every restaurant confirms it's theirs before any creator is invited. No confirmation, no creators. That's how creators know a visit is real."
   ],
   "status": "pending"
  },
@@ -855,7 +859,7 @@
   "network": "linkedin",
   "channelId": "6b040d298541f09ecb73e283",
   "dueAt": "2026-12-17T09:00:00+05:30",
-  "text": "In a marketplace built on recommendations, trust isn't marketing. It's the product.\n\nFive things we built into Growie AI first:\n1. Restaurants verified through Google Business Profile\n2. Creators checked through read-only Instagram data\n3. Every creator post labelled as an ad\n4. Paid per post, never for praise\n5. A missing post is refunded, and a person decides every dispute\n\nNone of these are growth hacks. All of them make growth slower in the short term. We think that's the point.\n\n#Trust #Marketplaces #CreatorEconomy #ASCI #Startups",
+  "text": "In a marketplace built on recommendations, trust isn't marketing. It's the product.\n\nFive things we built into Growie AI first:\n1. Every restaurant confirms its listing before any creator is invited\n2. Every creator post checked through read-only Instagram data\n3. Every creator post labelled as an ad\n4. Paid per post, never for praise\n5. A missing post is refunded, and a person decides every dispute\n\nNone of these are growth hacks. All of them make growth slower in the short term. We think that's the point.\n\n#Trust #Marketplaces #CreatorEconomy #ASCI #Startups",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/li-l6-01.jpg",
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/li-l6-02.jpg",
@@ -865,9 +869,9 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/li-l6-06.jpg"
   ],
   "altTexts": [
-   "Trust is a product feature. Five things we built in before we built anything else.",
-   "Verified restaurants. Google Business Profile, before an account exists.",
-   "Checked creators. Read-only Instagram: real reach, local audience.",
+   "Operating Notes · 05 Trust is a product feature. Five things we built in before we built anything else.",
+   "Confirmed restaurants. Every listing confirmed before any creator is invited.",
+   "Checked posts. Read-only Instagram: format, ad label and timing.",
    "Labelled as an ad. Every creator post, in line with ASCI's disclosure rules.",
    "Paid per post, never for praise. Creators post what they honestly think.",
    "Refunds and human decisions. A missing post is refunded. A person decides every dispute."
@@ -900,7 +904,8 @@
    "The bar protects restaurants and the creators who earned their audience honestly. Not in yet? You can apply again after 90 days.",
    "Real audience in Mumbai? You're who we built this for."
   ],
-  "status": "pending"
+  "status": "hold",
+  "holdReason": "hold: creator bar only true once the creator check is on (Meta approval)"
  },
  {
   "seq": 46,
@@ -921,7 +926,8 @@
    "You connect your Instagram. Read-only, with your permission. No screenshots, no self-reported numbers.",
    "Real reach, real locals. A typical reach of 1,000+, with at least 40% of your audience local."
   ],
-  "status": "pending"
+  "status": "hold",
+  "holdReason": "hold: creator bar only true once the creator check is on (Meta approval)"
  },
  {
   "seq": 47,
@@ -929,12 +935,12 @@
   "network": "instagram",
   "channelId": "6b040cc78541f09ecb73e01b",
   "dueAt": "2026-12-18T15:30:00+05:30",
-  "text": "Instagram collabs put one post on two profiles, with both names on top.\n\nEvery Growie visit includes a collab Reel, so the content lands on your grid as well as the creator's. Your page gets fresh, real content, made by someone who actually ate there.\n\n#MumbaiRestaurants #MumbaiFood #RestaurantOwners #WorthTheVisit",
+  "text": "Instagram collabs put one post on two profiles, with both names on top.\n\nEvery Growie visit includes a Reel with your Instagram invited as collaborator. Accept it, and the Reel lands on your grid as well as the creator's. Your page gets fresh, real content, made by someone who actually ate there.\n\n#MumbaiRestaurants #MumbaiFood #RestaurantOwners #WorthTheVisit",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-s09-01.jpg"
   ],
   "altTexts": [
-   "The Reel doesn't just go on their page. It goes on yours. Every Growie Reel is posted as an Instagram collab."
+   "For restaurants The Reel doesn't just go on their page. Accept the collab, and it goes on yours too. Every Growie Reel is posted as an Instagram collab."
   ],
   "status": "pending"
  },
@@ -944,12 +950,12 @@
   "network": "twitter",
   "channelId": "6b040cf48541f09ecb73e136",
   "dueAt": "2026-12-18T16:30:00+05:30",
-  "text": "The Reel doesn't just go on their page. It goes on yours.\n\nInstagram collabs put one post on two profiles, with both names on top.\n\n#WorthTheVisit #Mumbai\ngrowie.ai",
+  "text": "Accept the collab, and the Reel goes on your page too.\n\nInstagram collabs put one post on two profiles, with both names on top.\n\n#WorthTheVisit #Mumbai\ngrowie.ai",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-s09-01.jpg"
   ],
   "altTexts": [
-   "The Reel doesn't just go on their page. It goes on yours. Every Growie Reel is posted as an Instagram collab."
+   "For restaurants The Reel doesn't just go on their page. Accept the collab, and it goes on yours too. Every Growie Reel is posted as an Instagram collab."
   ],
   "status": "pending"
  },
@@ -1073,11 +1079,11 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-c09-07.jpg"
   ],
   "altTexts": [
-   "Founding restaurants: Mumbai. Everything you need to decide. Swipe →",
-   "What you get Five checked local creators every 30 days. Each posts a Reel with you as collaborator and two Stories, labelled as an ad.",
-   "What we ask A verified Google Business Profile, a table and a meal for each visit, and accepting the collab invite.",
+   "Founding restaurants Founding restaurants: Mumbai. Everything you need to decide. Swipe →",
+   "What you get Five local creators every 30 days. Each posts a Reel with you invited as collaborator and two Stories, labelled as an ad.",
+   "What we ask An invitation code and proof the listing is yours, a table and a meal for each visit, and accepting the collab invite.",
    "What we guarantee A post that isn't delivered is refunded. 100% refund before the start date. Nothing renews by itself.",
-   "What we never do No fake reviews. No bought followers. No paying for praise.",
+   "What we never do No fake reviews. No paying for praise.",
    "Why 'founding'? Because Mumbai is our first city, and the first restaurants will shape how Growie works. We'll be asking for your feedback, a lot.",
    "Founding restaurants are joining now."
   ],
@@ -1097,9 +1103,9 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-c09-04.jpg"
   ],
   "altTexts": [
-   "Founding restaurants: Mumbai. Everything you need to decide. Swipe →",
-   "What you get Five checked local creators every 30 days. Each posts a Reel with you as collaborator and two Stories, labelled as an ad.",
-   "What we ask A verified Google Business Profile, a table and a meal for each visit, and accepting the collab invite.",
+   "Founding restaurants Founding restaurants: Mumbai. Everything you need to decide. Swipe →",
+   "What you get Five local creators every 30 days. Each posts a Reel with you invited as collaborator and two Stories, labelled as an ad.",
+   "What we ask An invitation code and proof the listing is yours, a table and a meal for each visit, and accepting the collab invite.",
    "What we guarantee A post that isn't delivered is refunded. 100% refund before the start date. Nothing renews by itself."
   ],
   "status": "pending"
@@ -1117,7 +1123,8 @@
   "altTexts": [
    "Wanted: Mumbai food creators with real audiences. Bring your appetite and your standards. We'll bring the restaurants."
   ],
-  "status": "pending"
+  "status": "hold",
+  "holdReason": "hold: creator applications/checks only true once the creator check is on"
  },
  {
   "seq": 57,
@@ -1132,7 +1139,8 @@
   "altTexts": [
    "Wanted: Mumbai food creators with real audiences. Bring your appetite and your standards. We'll bring the restaurants."
   ],
-  "status": "pending"
+  "status": "hold",
+  "holdReason": "hold: creator applications/checks only true once the creator check is on"
  },
  {
   "seq": 58,
@@ -1159,7 +1167,8 @@
    "Check your calendar. Two Stories on different days within 7 days of each visit.",
    "Done? Apply in bio. Every application is reviewed."
   ],
-  "status": "pending"
+  "status": "hold",
+  "holdReason": "hold: presents the creator bar and applications as enforced; same reason as C07"
  },
  {
   "seq": 59,
@@ -1180,7 +1189,8 @@
    "Make your area obvious. Restaurants want local reach. Say where you're based in your bio.",
    "Pin your best food Reels. It's what restaurants will look at first."
   ],
-  "status": "pending"
+  "status": "hold",
+  "holdReason": "hold: presents the creator bar and applications as enforced; same reason as C07"
  },
  {
   "piece": "L8",
@@ -1205,12 +1215,12 @@
   "network": "instagram",
   "channelId": "6b040cc78541f09ecb73e01b",
   "dueAt": "2026-12-24T12:30:00+05:30",
-  "text": "You know the place. The one you recommend to everyone.\n\nSend them this. Growie matches independent restaurants with checked local food creators, so more people find out what you already know. 💌\n\n#Mumbai #WorthTheVisit #GrowieAI",
+  "text": "You know the place. The one you recommend to everyone.\n\nSend them this. Growie matches independent restaurants with local food creators, so more people find out what you already know. 💌\n\n#Mumbai #WorthTheVisit #GrowieAI",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-s12-01.jpg"
   ],
   "altTexts": [
-   "Send this to the owner of your favourite local. (They'll know why.)"
+   "For diners Send this to the owner of your favourite local. (They'll know why.)"
   ],
   "status": "pending"
  },
@@ -1225,7 +1235,7 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-s12-01.jpg"
   ],
   "altTexts": [
-   "Send this to the owner of your favourite local. (They'll know why.)"
+   "For diners Send this to the owner of your favourite local. (They'll know why.)"
   ],
   "status": "pending"
  },
@@ -1270,7 +1280,7 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-x4-01.jpg"
   ],
   "altTexts": [
-   "Restaurant owners in Mumbai: this is for you. Five checked local food creators every 30 days. A collab Reel on your grid and two Stories per visit. A missing post is refunded. Start at growie.ai"
+   "Experiment 04 · Forward this Restaurant owners in Mumbai: this is for you. Five local food creators every 30 days. A collab Reel for your grid once you accept it, and two Stories per visit. A missing post is refunded. Start at growie.ai"
   ],
   "status": "pending"
  },
@@ -1285,7 +1295,7 @@
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-x4-01.jpg"
   ],
   "altTexts": [
-   "Restaurant owners in Mumbai: this is for you. Five checked local food creators every 30 days. A collab Reel on your grid and two Stories per visit. A missing post is refunded. Start at growie.ai"
+   "Experiment 04 · Forward this Restaurant owners in Mumbai: this is for you. Five local food creators every 30 days. A collab Reel for your grid once you accept it, and two Stories per visit. A missing post is refunded. Start at growie.ai"
   ],
   "status": "pending"
  },
@@ -1340,12 +1350,12 @@
   "network": "instagram",
   "channelId": "6b040cc78541f09ecb73e01b",
   "dueAt": "2026-12-28T15:30:00+05:30",
-  "text": "Two weeks ago we posted an empty Table 6. 🟢\n\nThis is the version we're working towards with every restaurant that joins: not a miracle, just more of the right people finding out you exist.\n\nFounding restaurants, Mumbai: link in bio.\n\n#MumbaiRestaurants #MumbaiFood #RestaurantOwners #WorthTheVisit",
+  "text": "A few weeks ago we posted an empty Table 6. 🟢\n\nThis is the version we're working towards with every restaurant that joins: not a miracle, just more of the right people finding out you exist.\n\nFounding restaurants, Mumbai: link in bio.\n\n#MumbaiRestaurants #MumbaiFood #RestaurantOwners #WorthTheVisit",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-s15-01.jpg"
   ],
   "altTexts": [
-   "Table 6. Booked. What we're working towards, one visit at a time."
+   "Table for None · 02 Table 6. Booked. What we're working towards, one visit at a time."
   ],
   "status": "pending"
  },
@@ -1355,12 +1365,12 @@
   "network": "twitter",
   "channelId": "6b040cf48541f09ecb73e136",
   "dueAt": "2026-12-28T16:30:00+05:30",
-  "text": "Table 6. Booked.\n\nTwo weeks ago we posted an empty Table 6. 🟢\n\n#WorthTheVisit #Mumbai\ngrowie.ai",
+  "text": "Table 6. Booked.\n\nA few weeks ago we posted an empty Table 6. 🟢\n\n#WorthTheVisit #Mumbai\ngrowie.ai",
   "assets": [
    "https://raw.githubusercontent.com/growieai/mediaos/social-assets/social/2026-11-27/wtv-s15-01.jpg"
   ],
   "altTexts": [
-   "Table 6. Booked. What we're working towards, one visit at a time."
+   "Table for None · 02 Table 6. Booked. What we're working towards, one visit at a time."
   ],
   "status": "pending"
  },
