@@ -338,7 +338,8 @@
    "Add it up. Divide by Line 5. That's what one new guest from 'free' marketing really costs you.",
    "We're building a way where you never fill in this worksheet again. Save this. Do it tonight after close."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b0d00353e3c74012218b694"
  },
  {
   "seq": 18,
@@ -359,7 +360,8 @@
    "Line 2 — The DMs Back-and-forth on dates, what they'll post, what you'll give.",
    "Line 3 — The meal Food cost of what was comped, plus the table you didn't sell."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b0d0040fdca5b489433bd83"
  },
  {
   "seq": 19,
@@ -374,7 +376,8 @@
   "altTexts": [
    "Paid in exposure. Rent still due. Your audience took years to build. That's worth a fee."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b0d0048f3fb6202569acd7d"
  },
  {
   "seq": 20,
