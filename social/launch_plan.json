@@ -392,7 +392,8 @@
   "altTexts": [
    "Paid in exposure. Rent still due. Your audience took years to build. That's worth a fee."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b0e51a548bc0a8b6edea576"
  },
  {
   "piece": "L3",
@@ -414,8 +415,9 @@
    "of Indian influencers earn income from their creative work.",
    "A dense market, a fragmented supply of local creators, and no fair way for them to meet."
   ],
-  "status": "pending",
-  "seq": 21
+  "status": "scheduled",
+  "seq": 21,
+  "bufferPostId": "6b0e51a5ea667602cb89b272"
  },
  {
   "seq": 22,
