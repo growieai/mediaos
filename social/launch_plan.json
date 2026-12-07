@@ -546,7 +546,8 @@
    "Shooting Light, angles, the dish going cold while you get the shot.",
    "Editing Cutting, captions, cover frame, the music hunt."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b163a99c706e62d5632389d"
  },
  {
   "piece": "L4",
@@ -568,8 +569,9 @@
    "Every agent has a boundary. What it may do alone, what it must propose, and what it never touches.",
    "Small team. Big surface area. Clear boundaries."
   ],
-  "status": "pending",
-  "seq": 28
+  "status": "scheduled",
+  "seq": 28,
+  "bufferPostId": "6b163a9a1a952c2c384f4c55"
  },
  {
   "seq": 29,
@@ -584,7 +586,8 @@
   "altTexts": [
    "Tag a kitchen that deserves a queue. Not the famous one. The one you'd defend in an argument."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b163a9a1a952c2c384f4cc9"
  },
  {
   "seq": 30,
@@ -599,7 +602,8 @@
   "altTexts": [
    "Tag a kitchen that deserves a queue. Not the famous one. The one you'd defend in an argument."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b163a9bc54b0ff2c9864456"
  },
  {
   "seq": 31,
@@ -614,7 +618,8 @@
   "altTexts": [
    "Both of you are doing the work. Neither of you is getting found. Tomorrow, we connect the dots."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b163a9bc54b0ff2c986449e"
  },
  {
   "seq": 32,
