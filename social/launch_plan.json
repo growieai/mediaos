@@ -680,7 +680,8 @@
    "One visit = Invited through Growie Visit + meal 1 collab Reel 2 Stories within 7 days Labelled as an ad Checked, then paid",
    "Run by AI. Built for people who cook and people who film. Growie's AI does the routine work: suggestions, reminders, checks. Anything touching a payment or your plan waits for approval."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b18dd7fe1411cd08778b64b"
  },
  {
   "seq": 35,
@@ -705,7 +706,8 @@
    "A missing post is refunded. And nothing renews by itself. A plan ends when it ends.",
    "Founding restaurants are joining now. Start from the link in bio."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b18dd87ee4647a4ea5af2a0"
  },
  {
   "seq": 36,
