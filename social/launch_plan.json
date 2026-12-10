@@ -728,7 +728,8 @@
    "Growie invites creators near you who are free when you host. No cold DMs, no chasing.",
    "They visit. You cook and confirm. Each posts a Reel with you invited as collaborator and two Stories within 7 days, labelled as an ad."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b1a2efeeaf8fcd7aca5467e"
  },
  {
   "piece": "L5",
@@ -748,8 +749,9 @@
    "Creators connect Instagram, read-only. They see the fee and the meal before they accept.",
    "Each visit: a collab Reel and two Stories, labelled as an ad. A missing post is refunded. Nothing renews by itself."
   ],
-  "status": "pending",
-  "seq": 37
+  "status": "scheduled",
+  "seq": 37,
+  "bufferPostId": "6b1a2f0c563a660e279afc19"
  },
  {
   "seq": 38,
@@ -774,7 +776,8 @@
    "Post what you honestly think. Get paid. When the Reel and both Stories are done, your fee is credited and goes to your bank. Never for praise.",
    "Creators: Mumbai. Join from the link in bio."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b1a2f0dea9a707d39440d51"
  },
  {
   "seq": 39,
