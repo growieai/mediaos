@@ -850,7 +850,8 @@
    "The visit The creator books, turns up, eats. The restaurant cooks like it does for anyone.",
    "The Reel One Reel, with the restaurant invited as collaborator, so it shows on both grids once accepted."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b1cd312f30f22d706a7fc6a"
  },
  {
   "seq": 42,
@@ -865,7 +866,8 @@
   "altTexts": [
    "Proof, Not Promises · 01 Every restaurant confirms it's theirs before any creator is invited. No confirmation, no creators. That's how creators know a visit is real."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b1cd317f30f22d706a7fc71"
  },
  {
   "seq": 43,
