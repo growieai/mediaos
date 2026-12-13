@@ -882,7 +882,8 @@
   "altTexts": [
    "Proof, Not Promises · 01 Every restaurant confirms it's theirs before any creator is invited. No confirmation, no creators. That's how creators know a visit is real."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b1e24924e5641fbcc9fa4bc"
  },
  {
   "piece": "L6",
@@ -906,8 +907,9 @@
    "Paid per post, never for praise. Creators post what they honestly think.",
    "Refunds and human decisions. A missing post is refunded. A person decides every dispute."
   ],
-  "status": "pending",
-  "seq": 44
+  "status": "scheduled",
+  "seq": 44,
+  "bufferPostId": "6b1e249b74fb13340930c8bc"
  },
  {
   "seq": 45,
