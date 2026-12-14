@@ -974,7 +974,8 @@
   "altTexts": [
    "For restaurants The Reel doesn't just go on their page. Accept the collab, and it goes on yours too. Every Growie Reel is posted as an Instagram collab."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b1f761ebee0e9daae217b06"
  },
  {
   "seq": 48,
@@ -989,7 +990,8 @@
   "altTexts": [
    "For restaurants The Reel doesn't just go on their page. Accept the collab, and it goes on yours too. Every Growie Reel is posted as an Instagram collab."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b1f762a4e5641fbcc03f4de"
  },
  {
   "seq": 49,
@@ -1016,7 +1018,8 @@
    "Knowing if it worked",
    "Keep cooking. We'll handle the rest."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b1f762a5f81751efe4b9142"
  },
  {
   "seq": 50,
