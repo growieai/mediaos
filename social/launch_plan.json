@@ -1040,7 +1040,8 @@
    "Agreeing the deal",
    "Getting the post"
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b20c79e54d6a426ba9cdf9a"
  },
  {
   "seq": 51,
@@ -1055,7 +1056,8 @@
   "altTexts": [
    "You'll see the fee before you say yes. Every visit. No 'let's discuss rates'. No surprises."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b20c79eeb329bc9ebc569a8"
  },
  {
   "seq": 52,
