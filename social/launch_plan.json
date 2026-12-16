@@ -1072,7 +1072,8 @@
   "altTexts": [
    "You'll see the fee before you say yes. Every visit. No 'let's discuss rates'. No surprises."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b2219123bd148c2c9abc4e9"
  },
  {
   "piece": "L7",
@@ -1096,8 +1097,9 @@
    "Say what's true, even when it's slower.",
    "If this is how you want to work, say hello. Message the Growie AI page."
   ],
-  "status": "pending",
-  "seq": 53
+  "status": "scheduled",
+  "seq": 53,
+  "bufferPostId": "6b2219191052e0dcc4198bc1"
  },
  {
   "seq": 54,
