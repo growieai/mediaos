@@ -1126,7 +1126,8 @@
    "Why 'founding'? Because Mumbai is our first city, and the first restaurants will shape how Growie works. We'll be asking for your feedback, a lot.",
    "Founding restaurants are joining now."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b236a9df2e4ce8c6e5eb9bc"
  },
  {
   "seq": 55,
@@ -1147,7 +1148,8 @@
    "What we ask An invitation code and proof the listing is yours, a table and a meal for each visit, and accepting the collab invite.",
    "What we guarantee A post that isn't delivered is refunded. 100% refund before the start date. Nothing renews by itself."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b236aad7f34d5a51fd7467c"
  },
  {
   "seq": 56,
@@ -1245,8 +1247,9 @@
    "Five rules we won't break.",
    "No fake reviews. No paying for praise. No unlabelled ads. No automatic renewals. No machine deciding a dispute."
   ],
-  "status": "pending",
-  "seq": 60
+  "status": "scheduled",
+  "seq": 60,
+  "bufferPostId": "6b236aae9e2b71323a166bf8"
  },
  {
   "seq": 61,
