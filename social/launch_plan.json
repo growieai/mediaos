@@ -1264,7 +1264,8 @@
   "altTexts": [
    "For diners Send this to the owner of your favourite local. (They'll know why.)"
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b260d9287352906befe82d1"
  },
  {
   "seq": 62,
@@ -1279,7 +1280,8 @@
   "altTexts": [
    "For diners Send this to the owner of your favourite local. (They'll know why.)"
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b260d97d0c4ec9f2a38d6da"
  },
  {
   "seq": 63,
