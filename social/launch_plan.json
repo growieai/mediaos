@@ -1296,7 +1296,8 @@
   "altTexts": [
    "'What if the creator doesn't post?' Every visit has a set brief and a 7-day deadline: a collab Reel plus two Stories. Growie checks each one and sends the reminders. The creator is paid only when all three are done, and a post that is never delivered is refunded to you."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b275f30544619e160e2b1c6"
  },
  {
   "seq": 64,
@@ -1311,7 +1312,8 @@
   "altTexts": [
    "'What if the creator doesn't post?' Every visit has a set brief and a 7-day deadline: a collab Reel plus two Stories. Growie checks each one and sends the reminders. The creator is paid only when all three are done, and a post that is never delivered is refunded to you."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b275f38c7a6e541bd0ed1d4"
  },
  {
   "seq": 65,
