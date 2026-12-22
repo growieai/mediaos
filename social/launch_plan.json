@@ -1247,7 +1247,7 @@
    "Five rules we won't break. 3D illustration of a lively rooftop restaurant held up by five brass columns, tended by people in green aprons.",
    "No fake reviews. No paying for praise. No unlabelled ads. No renewal you didn't choose. No machine deciding a dispute. 3D illustration of a restaurant on five brass columns."
   ],
-  "status": "scheduled",
+  "status": "hold",
   "seq": 60,
   "bufferPostId": "6b236aae9e2b71323a166bf8"
  },
@@ -1390,7 +1390,7 @@
   "altTexts": [
    "Mumbai first. London next. Good food deserves to be found. 3D illustration of a Mumbai waterfront restaurant joined by a bridge to a London one."
   ],
-  "status": "pending",
+  "status": "hold",
   "seq": 69
  },
  {
