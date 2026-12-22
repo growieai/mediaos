@@ -1376,7 +1376,8 @@
   "altTexts": [
    "Content is work. Work gets paid. That's the whole policy. 3D illustration of a food creator photographing a table of dishes with lights and a helper holding a reflector."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b2a0216b73269c56620deba"
  },
  {
   "piece": "L9",
