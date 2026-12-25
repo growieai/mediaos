@@ -1423,7 +1423,8 @@
   "altTexts": [
    "Table 6. Booked. What we're working towards, one visit at a time. 3D illustration of a full restaurant with four friends at a bright orange table in front."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b2df6a21190b2fe8472c9bd"
  },
  {
   "seq": 72,
@@ -1454,6 +1455,7 @@
   "altTexts": [
    "Good food deserves to be found. Local creators, matched to local restaurants. Mumbai first. 3D illustration of a restaurant street in the evening with busy outdoor tables."
   ],
-  "status": "pending"
+  "status": "scheduled",
+  "bufferPostId": "6b2df6a920526577bb33a84a"
  }
 ]
